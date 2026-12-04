@@ -490,7 +490,7 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için (✅ Ekonomi → Tahminler, M4
   - Dokun: seç.
   - Uzun bas: bilgi.
 - ✅ **Masaüstü:** WASD/oklar, fare tekerleği, Q/E ile döndürme. Kısayollar: B inşa, J işler, K köy, G ekonomi, N bildirimler, Y yol, Esc menü/kapat.
-- ✅ **İki düzen, tek kod:** Ekran 900 px'ten darsa telefon düzeni (alt sekme çubuğu ekrana yayılır, paneller alttan çekmece olarak açılır, aynı anda tek şey görünür). Genişse masaüstü düzeni (paneller sağa yaslanır, bina kartı solda, köy günlüğü sol altta; harita ile yan yana kullanılır).
+- ✅ **İki düzen, tek kod:** Ekran 900 px'ten darsa telefon düzeni (alt sekme çubuğu ekrana yayılır, paneller alttan çekmece olarak açılır, aynı anda tek şey görünür). Genişse masaüstü düzeni (paneller sağa yaslanır, bina kartı solda, köy günlüğü sol altta; harita ile yan yana kullanılır). Yatay telefonda (yükseklik 500 px'ten az) üst çubuk ve kaynak çipleri tek satıra iner, alt çubuk küçülüp ortaya toplanır, paneller sağdan açılır.
 - 💡 **Arayüz** prototipin parşömen stilini korur:
   - **Üst çubuk:** Tarih/mevsim, hız, kritik kaynaklar, uyarı zili.
   - ✅ **Alt menü:** İnşa, İşler (meslek başına − / + ile işçi isteği), Köy (özet, yaş piramidi, köylü listesi), Ekonomi (stoklar ve 12 aylık değişim, tahminler, grafikler), Bildirimler, Menü. Teknoloji M6'da eklenecek.

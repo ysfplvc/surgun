@@ -35,7 +35,7 @@ Tarayıcıda http://localhost:5173 adresini aç. Telefondan denemek için bilgis
 | Kaynak ayrıntısı | Üstteki çiplere tıkla | Çiplere dokun |
 | Menü (kaydet / yükle) | Esc veya ☰ | ☰ |
 
-Ekran 900 px'ten genişse paneller sağa yaslanır ve haritayla yan yana kullanılır; daha darsa alttan açılır. Kritik bir uyarı (açlık, yakacak bitmesi, kışın evsizlik) çıkınca oyun kendiliğinden duraklar; Bildirimler panelinden kapatılabilir.
+Ekran 900 px'ten genişse paneller sağa yaslanır ve haritayla yan yana kullanılır; daha darsa alttan açılır. Telefon yan çevrilince üst çubuk tek satıra iner ve paneller sağdan açılır. Kritik bir uyarı (açlık, yakacak bitmesi, kışın evsizlik) çıkınca oyun kendiliğinden duraklar; Bildirimler panelinden kapatılabilir.
 
 Oyun her mevsim başında otomatik kaydeder (3 dönen yuva). Elle kayıt için 5 yuva vardır; kayıtlar dosyaya aktarılıp başka cihazda açılabilir.
 

@@ -1287,3 +1287,127 @@ body.in-menu .alert-banner {
     display: none;
   }
 }
+
+/* ---------- Yatay telefon (kısa ekran) ----------
+   Yükseklik az: üst çubuk ve kaynak çipleri tek satıra iner, alt çubuk
+   küçülüp ortaya toplanır, paneller sağa yaslanır (masaüstü gibi). */
+@media (orientation: landscape) and (max-height: 500px) {
+  :root {
+    --nav-h: calc(52px + var(--safe-bottom));
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+  }
+
+  .top-bar {
+    top: calc(6px + var(--safe-top));
+    left: calc(6px + var(--safe-left));
+    right: calc(6px + var(--safe-right));
+  }
+
+  .date-pill {
+    padding: 4px 8px;
+  }
+
+  .speed-group .btn {
+    min-height: 36px;
+  }
+
+  /* Çipler tarih ile hız düğmeleri arasına, tek satıra. */
+  .resource-bar {
+    top: calc(6px + var(--safe-top));
+    left: calc(214px + var(--safe-left));
+    right: calc(186px + var(--safe-right));
+  }
+
+  .chip {
+    padding: 3px 8px;
+    min-height: 44px;
+  }
+
+  .chip-sub {
+    display: none;
+  }
+
+  .camera-controls {
+    top: calc(60px + var(--safe-top));
+    right: calc(6px + var(--safe-right));
+    gap: 2px;
+    padding: 3px;
+  }
+
+  .camera-controls .btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .nav-bar {
+    left: 50%;
+    right: auto;
+    bottom: calc(4px + var(--safe-bottom));
+    height: 48px;
+    padding: 2px;
+    transform: translateX(-50%);
+    grid-template-columns: repeat(6, 64px);
+    border-radius: 12px;
+  }
+
+  .nav-btn {
+    min-height: 44px;
+    gap: 0;
+  }
+
+  .nav-icon {
+    font-size: 17px;
+  }
+
+  .nav-label {
+    font-size: 9px;
+  }
+
+  .side-panel {
+    top: calc(6px + var(--safe-top));
+    right: calc(6px + var(--safe-right));
+    bottom: calc(6px + var(--safe-bottom));
+    left: auto;
+    width: min(380px, 48vw);
+    max-height: none;
+    border-radius: 14px;
+    z-index: 30;
+  }
+
+  body.panel-open .nav-bar {
+    left: calc((100% - min(380px, 48vw)) / 2);
+  }
+
+  body.panel-open .camera-controls {
+    display: none;
+  }
+
+  .building-card {
+    left: calc(6px + var(--safe-left));
+    right: auto;
+    top: calc(60px + var(--safe-top));
+    bottom: calc(var(--nav-h) + 6px);
+    width: min(320px, 45vw);
+    max-height: none;
+    border-radius: 14px;
+  }
+
+  .placement-bar {
+    bottom: calc(var(--nav-h) + 4px);
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .alert-banner {
+    top: calc(60px + var(--safe-top));
+  }
+
+  #toast-host {
+    top: calc(100px + var(--safe-top));
+  }
+
+  .log-box {
+    display: none !important;
+  }
+}
