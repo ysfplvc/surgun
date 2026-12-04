@@ -34,6 +34,13 @@ const M = {
   vegRipe: mat(0x3d7f35),
   scaffold: mat(0xe2c48f, { transparent: true, opacity: 0.55 }),
   foundation: mat(0x9b7b55),
+  dark: mat(0x2b2622),
+  iron: mat(0x55585c),
+  glow: new THREE.MeshBasicMaterial({ color: 0xff7a2a }),
+  leather: mat(0x8b5a33),
+  cloth: mat(0x7d8fb0),
+  crate: mat(0x9a7448),
+  sapling: mat(0x6aa043),
   selection: new THREE.LineBasicMaterial({ color: 0xfbbf24 }),
 };
 
@@ -137,6 +144,71 @@ function modelFor(type: BuildingType, r: Rect, b: Building, map: WorldMap): THRE
       break;
     case 'field':
       fieldModel(g, w, d, b);
+      break;
+    case 'mill': {
+      // Yel değirmeni: taş gövde, ahşap başlık, dört kanat.
+      g.add(part(cyl, M.stone, [w * 0.6, 1.8, d * 0.6]));
+      g.add(part(cone, M.roof, [w * 0.65, 0.9, d * 0.65], [0, 1.8, 0]));
+      const hub = new THREE.Group();
+      hub.position.set(0, 1.9, d * 0.33);
+      for (let i = 0; i < 4; i++) {
+        const blade = part(box, M.canvas, [0.28, 1.5, 0.04], [0, 0, 0]);
+        blade.geometry = box;
+        blade.rotation.z = (i * Math.PI) / 2 + 0.3;
+        hub.add(blade);
+      }
+      g.add(hub);
+      break;
+    }
+    case 'bakery':
+      house(g, w * 0.8, d * 0.75, 0.9, 0.8, M.roof);
+      g.add(part(box, M.stone, [0.3, 1.9, 0.3], [w * 0.25, 0, -d * 0.2]));
+      g.add(part(cyl, M.stone, [0.6, 0.45, 0.6], [-w * 0.32, 0, d * 0.38]));
+      break;
+    case 'forester_lodge':
+      house(g, w * 0.65, d * 0.65, 0.8, 0.8, M.thatch);
+      for (let i = 0; i < 3; i++) g.add(part(cone, M.sapling, [0.25, 0.55, 0.25], [-w * 0.35 + i * 0.35, 0, d * 0.4]));
+      break;
+    case 'iron_mine':
+      g.add(part(pyramid, M.stone, [w * 0.95, 1.2, d * 0.95]));
+      g.add(part(box, M.dark, [0.8, 0.75, 0.2], [0, 0, d * 0.42]));
+      g.add(part(box, M.wood, [1.0, 0.12, 0.25], [0, 0.75, d * 0.45]));
+      for (const x of [-0.45, 0.45]) g.add(part(box, M.wood, [0.12, 0.8, 0.12], [x, 0, d * 0.47]));
+      g.add(part(box, M.iron, [0.5, 0.25, 0.4], [w * 0.3, 0, d * 0.3]));
+      break;
+    case 'smelter':
+      g.add(part(cyl, M.stone, [w * 0.6, 1.2, d * 0.6]));
+      g.add(part(cyl, M.stone, [0.35, 1.0, 0.35], [0, 1.2, 0]));
+      g.add(part(box, M.glow, [0.35, 0.3, 0.05], [0, 0.15, d * 0.31]));
+      break;
+    case 'blacksmith':
+      house(g, w * 0.8, d * 0.7, 0.85, 0.75, M.roof);
+      g.add(part(box, M.iron, [0.35, 0.3, 0.2], [-w * 0.25, 0, d * 0.42]));
+      g.add(part(box, M.stone, [0.25, 1.7, 0.25], [w * 0.28, 0, -d * 0.2]));
+      break;
+    case 'tannery':
+      house(g, w * 0.6, d * 0.6, 0.75, 0.7, M.thatch);
+      for (let i = 0; i < 2; i++) g.add(part(box, M.leather, [0.6, 0.5, 0.04], [-w * 0.15 + i * 0.7, 0.2, d * 0.42]));
+      break;
+    case 'tailor':
+      house(g, w * 0.78, d * 0.72, 0.9, 0.8, M.thatch);
+      g.add(part(box, M.cloth, [0.5, 0.45, 0.04], [w * 0.2, 0.2, d * 0.37]));
+      break;
+    case 'stockpile': {
+      g.add(part(box, M.foundation, [w - 0.2, 0.05, d - 0.2]));
+      // Köşelerde çit kazıkları, ortada kütük, taş ve sandık yığınları.
+      for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+        g.add(part(box, M.wood, [0.1, 0.5, 0.1], [(x * (w - 0.4)) / 2, 0, (z * (d - 0.4)) / 2]));
+      }
+      for (let i = 0; i < 3; i++) g.add(part(cyl, M.wood, [0.25, 1.4, 0.25], [-w * 0.2, 0.15 + i * 0.22, -d * 0.18]).rotateZ(Math.PI / 2));
+      g.add(part(pyramid, M.stone, [0.9, 0.5, 0.9], [w * 0.2, 0, -d * 0.15]));
+      g.add(part(box, M.crate, [0.5, 0.5, 0.5], [w * 0.15, 0, d * 0.22]));
+      g.add(part(box, M.crate, [0.45, 0.45, 0.45], [-w * 0.18, 0, d * 0.22]));
+      break;
+    }
+    case 'storehouse':
+      house(g, w * 0.9, d * 0.85, 1.4, 1.1, M.roof);
+      g.add(part(box, M.wood, [0.8, 0.9, 0.05], [0, 0, (d * 0.85) / 2 + 0.01]));
       break;
   }
   return g;
@@ -254,5 +326,5 @@ function signature(b: Building): string {
   const progress = b.complete ? 'done' : Math.floor((b.buildProgress / Math.max(1, BUILDINGS[b.type].buildWork)) * 10);
   const f = b.field;
   const field = f ? `${f.crop}|${f.stage}|${Math.round(f.sownTiles / 4)}|${Math.round(f.harvestedTiles / 4)}` : '';
-  return `${b.type}|${b.x}|${b.y}|${b.rot}|${progress}|${field}`;
+  return `${b.type}|${b.x}|${b.y}|${b.w}|${b.h}|${b.rot}|${progress}|${field}`;
 }

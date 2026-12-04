@@ -14,7 +14,10 @@ import {
   settleHomeless,
 } from './systems/lifecycle';
 import { runProduction, type WorkDay } from './systems/production';
+import { homeOf, travelFactor } from './systems/logistics';
+import { monthlyNature } from './systems/nature';
 import { monthlySpoilage } from './systems/spoilage';
+import { equipCitizens, wearOut } from './systems/wear';
 import { monthlyWeather } from './systems/weather';
 import { assignWorkers, efficiency, laborers } from './systems/workforce';
 
@@ -44,6 +47,7 @@ export function step(state: GameState): void {
 function runMonth(state: GameState, month: number): void {
   monthlyWeather(state, month);
   monthlyFarming(state, month);
+  monthlyNature(state);
   monthlySpoilage(state);
   monthlyMortality(state);
   monthlyHomeUpgrades(state);
@@ -55,16 +59,25 @@ function runDay(state: GameState, month: number): void {
   settleHomeless(state);
   assignWorkers(state);
 
+  const workers = state.citizens.filter((c) => c.jobBuildingId !== null);
+  const idle = laborers(state);
+  const working = [...workers, ...idle].sort((a, b) => a.id - b.id);
+  equipCitizens(state, working);
+
+  const byId = new Map(state.buildings.map((b) => [b.id, b]));
   const day: WorkDay = { month, effort: new Map(), laborEffort: 0 };
-  for (const c of state.citizens) {
-    if (c.jobBuildingId === null) continue;
-    day.effort.set(c.jobBuildingId, (day.effort.get(c.jobBuildingId) ?? 0) + efficiency(state, c));
+  for (const c of workers) {
+    const job = byId.get(c.jobBuildingId!)!;
+    const e = efficiency(state, c) * travelFactor(state, homeOf(state, c, byId), job);
+    day.effort.set(job.id, (day.effort.get(job.id) ?? 0) + e);
   }
-  for (const c of laborers(state)) day.laborEffort += efficiency(state, c);
+  for (const c of idle) day.laborEffort += efficiency(state, c);
 
   runProduction(state, day);
   const spareFarmers = dailyFarming(state, day);
   dailyConstruction(state, day.laborEffort + spareFarmers);
+
+  wearOut(state, working);
 
   const consumption = dailyConsumption(state, month);
   dailyHealth(state, consumption);

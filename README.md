@@ -25,6 +25,8 @@ Tarayıcıda http://localhost:5173 adresini aç. Telefondan denemek için bilgis
 | Hız | Boşluk (duraklat), 1 / 2 / 3 | Üstteki hız düğmeleri |
 | İnşa et | B veya sağ alttaki 🔨 | 🔨 İnşa et |
 | Yerleştirme | Tıkla: yeri seç, R: döndür, Enter: onayla, Esc: iptal | Dokun: yeri seç, ↻ ✓ ✕ düğmeleri |
+| Tarla çizme | İki köşeye tıkla, Enter | İki köşeye dokun, ✓ |
+| Yol / köprü | Y veya İnşa et → Yollar; başa ve sona tıkla, Enter | İnşa et → Yollar; başa ve sona dokun, ✓ |
 | Bina bilgisi | Binaya tıkla | Binaya dokun |
 | Menü (kaydet / yükle) | Esc veya ☰ | ☰ |
 

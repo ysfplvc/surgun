@@ -28,6 +28,7 @@ function totalDeaths(s: Sample): number {
 }
 
 const pct = (x: number) => `%${(x * 100).toFixed(1)}`;
+const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN);
 
 export function runChecks(byBot: Record<string, RunResult[]>, years: number): CheckResult[] {
   const results: CheckResult[] = [];
@@ -49,6 +50,28 @@ export function runChecks(byBot: Record<string, RunResult[]>, years: number): Ch
       return Math.pow(b.population / a.population, 1 / (b.year - a.year)) - 1;
     });
     const g = median(growth);
+    // M3: alet ve giysi zincirleri ihtiyacı karşılıyor mu?
+    const late = (r: RunResult) => r.samples.filter((s) => s.year >= 3 && s.population > 0);
+    const noTools = median(reasonable.map((r) => avg(late(r).map((s) => s.noTools))));
+    const noClothes = median(reasonable.map((r) => avg(late(r).map((s) => s.noClothes))));
+    results.push({
+      name: 'Makul oyuncu: alet ve giysi (3. yıldan sonra)',
+      target: 'aletsiz çalışan ve giysisiz köylü %5 altında',
+      actual: `aletsiz ${pct(noTools)}, giysisiz ${pct(noClothes)}`,
+      pass: noTools < 0.05 && noClothes < 0.05,
+    });
+    const alive30 = reasonable.filter((r) => (at(r.samples, 30)?.population ?? 0) > 0);
+    const chains = alive30.filter((r) => {
+      const st = r.final.stats;
+      return st.toolsUsed > 12 && st.clothesUsed > 12 && r.samples.some((s) => s.bread > 0);
+    }).length;
+    results.push({
+      name: 'Makul oyuncu: üretim zincirleri çalışır',
+      target: '30 yılı gören her köyde alet, giysi ve ekmek üretilir',
+      actual: `${chains}/${alive30.length} köyde`,
+      pass: alive30.length > 0 && chains === alive30.length,
+    });
+
     results.push({
       name: 'Makul oyuncu: nüfus artışı (10.–60. yıl)',
       target: 'yıllık %1–4',

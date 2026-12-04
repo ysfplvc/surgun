@@ -1,11 +1,12 @@
+import { ROAD_SPEED } from '../data/economy';
 import { MAP_SIZE } from '../data/map';
 import { inBounds, tileIndex, type WorldMap } from './map';
-import { isWalkable } from './placement';
+import { isWalkable, type Grids } from './placement';
 
 /**
  * Karo ızgarasında A* yol bulma (GDD 13). 8 yönlü; köşeden kesmez.
- * Şimdilik görselleştirmedeki köylü yürüyüşü kullanıyor; M3'te taşıma
- * işleri de bunu kullanacak (yollar o zaman daha ucuz maliyet alacak).
+ * Yol karoları daha ucuzdur (ROAD_SPEED kat hızlı yürünür); köprüler suyu geçer.
+ * Hem lojistik (sim/systems/logistics.ts) hem görsel köylü yürüyüşü kullanır.
  */
 
 export interface Tile {
@@ -68,24 +69,30 @@ class Heap {
   }
 }
 
+/** Kabul edilebilir sezgisel: en hızlı (yol üstü) yürüyüşle kuş uçuşu mesafe. */
 function heuristic(x: number, y: number, tx: number, ty: number): number {
   const dx = Math.abs(x - tx);
   const dy = Math.abs(y - ty);
-  return Math.max(dx, dy) + (SQRT2 - 1) * Math.min(dx, dy);
+  return (Math.max(dx, dy) + (SQRT2 - 1) * Math.min(dx, dy)) / ROAD_SPEED;
 }
 
 /**
  * `from`'dan `to`'ya karo yolu (iki uç dahil). Yol yoksa null.
  * Başlangıç ve hedef karosu engelli olsa bile kabul edilir (köylü bina kapısında olabilir).
  */
-export function findPath(
-  map: WorldMap,
-  blocking: Int32Array,
-  from: Tile,
-  to: Tile,
-  maxExpanded = 20_000,
-): Tile[] | null {
-  if (!inBounds(from.x, from.y) || !inBounds(to.x, to.y)) return null;
+export function findPath(map: WorldMap, grids: Grids, from: Tile, to: Tile, maxExpanded = 20_000): Tile[] | null {
+  return search(map, grids, from, to, maxExpanded) ? reconstruct(tileIndex(to.x, to.y)) : null;
+}
+
+/**
+ * İki karo arasındaki yürüme maliyeti (düz karo = 1, yol = 1/ROAD_SPEED). Yol yoksa null.
+ */
+export function pathCost(map: WorldMap, grids: Grids, from: Tile, to: Tile, maxExpanded = 20_000): number | null {
+  return search(map, grids, from, to, maxExpanded) ? gScore[tileIndex(to.x, to.y)]! : null;
+}
+
+function search(map: WorldMap, grids: Grids, from: Tile, to: Tile, maxExpanded: number): boolean {
+  if (!inBounds(from.x, from.y) || !inBounds(to.x, to.y)) return false;
   stamp++;
   const start = tileIndex(from.x, from.y);
   const goal = tileIndex(to.x, to.y);
@@ -98,10 +105,10 @@ export function findPath(
   let expanded = 0;
   while (open.size > 0) {
     const cur = open.pop();
-    if (cur === goal) return reconstruct(goal);
+    if (cur === goal) return true;
     if (closedStamp[cur] === stamp) continue;
     closedStamp[cur] = stamp;
-    if (++expanded > maxExpanded) return null;
+    if (++expanded > maxExpanded) return false;
 
     const cx = cur % MAP_SIZE;
     const cy = (cur - cx) / MAP_SIZE;
@@ -110,14 +117,17 @@ export function findPath(
         if (dx === 0 && dy === 0) continue;
         const nx = cx + dx;
         const ny = cy + dy;
+        if (!inBounds(nx, ny)) continue;
         const ni = tileIndex(nx, ny);
-        if (ni !== goal && !isWalkable(map, blocking, nx, ny)) continue;
+        if (ni !== goal && !isWalkable(map, grids, nx, ny)) continue;
         // Çaprazda köşe kesme yok: iki yan karo da açık olmalı.
-        if (dx !== 0 && dy !== 0 && (!isWalkable(map, blocking, cx + dx, cy) || !isWalkable(map, blocking, cx, cy + dy))) {
+        if (dx !== 0 && dy !== 0 && (!isWalkable(map, grids, cx + dx, cy) || !isWalkable(map, grids, cx, cy + dy))) {
           continue;
         }
         if (closedStamp[ni] === stamp) continue;
-        const g = gScore[cur]! + (dx !== 0 && dy !== 0 ? SQRT2 : 1);
+        // Adımın maliyeti: iki karonun da yol olması gerekir ki hızlı yürünsün.
+        const onRoad = grids.road[ni] && grids.road[cur];
+        const g = gScore[cur]! + (dx !== 0 && dy !== 0 ? SQRT2 : 1) / (onRoad ? ROAD_SPEED : 1);
         if (visitStamp[ni] !== stamp || g < gScore[ni]!) {
           visitStamp[ni] = stamp;
           gScore[ni] = g;
@@ -127,7 +137,7 @@ export function findPath(
       }
     }
   }
-  return null;
+  return false;
 }
 
 function reconstruct(goal: number): Tile[] {
@@ -137,4 +147,51 @@ function reconstruct(goal: number): Tile[] {
     path.push({ x, y: (i - x) / MAP_SIZE });
   }
   return path.reverse();
+}
+
+const reachCache = new WeakMap<object, { key: string; grid: Uint8Array }>();
+
+/**
+ * Bir karodan yürüyerek ulaşılabilen tüm karolar (1 = ulaşılır). Çapraz adım
+ * yalnızca iki yanı da açıksa atıldığı için 4 komşulu taşma yeterlidir.
+ * Sonuç `cacheOwner` + `version` için önbelleğe alınır.
+ */
+export function reachableFrom(
+  map: WorldMap,
+  grids: Grids,
+  from: Tile,
+  cacheOwner?: object,
+  version?: number,
+): Uint8Array {
+  const key = `${version}:${from.x},${from.y}`;
+  if (cacheOwner) {
+    const c = reachCache.get(cacheOwner);
+    if (c && c.key === key) return c.grid;
+  }
+  const n = MAP_SIZE * MAP_SIZE;
+  const grid = new Uint8Array(n);
+  const queue = new Int32Array(n);
+  let head = 0;
+  let tail = 0;
+  if (isWalkable(map, grids, from.x, from.y)) {
+    const s = from.y * MAP_SIZE + from.x;
+    grid[s] = 1;
+    queue[tail++] = s;
+  }
+  while (head < tail) {
+    const i = queue[head++]!;
+    const x = i % MAP_SIZE;
+    const y = (i - x) / MAP_SIZE;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const nx = x + dx;
+      const ny = y + dy;
+      if (!isWalkable(map, grids, nx, ny)) continue;
+      const j = ny * MAP_SIZE + nx;
+      if (grid[j]) continue;
+      grid[j] = 1;
+      queue[tail++] = j;
+    }
+  }
+  if (cacheOwner) reachCache.set(cacheOwner, { key, grid });
+  return grid;
 }

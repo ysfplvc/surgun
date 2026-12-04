@@ -8,11 +8,13 @@ export function newId(state: GameState): number {
   return state.nextId++;
 }
 
-/** Binanın haritadaki yeri. */
+/** Binanın haritadaki yeri. w/h verilmezse tanımdaki boyut kullanılır (tarlayı oyuncu çizer). */
 export interface Site {
   x: number;
   y: number;
   rot: 0 | 1;
+  w?: number;
+  h?: number;
 }
 
 export function createBuilding(
@@ -28,12 +30,21 @@ export function createBuilding(
     x: site.x,
     y: site.y,
     rot: site.rot,
+    w: site.w ?? def.size.w,
+    h: site.h ?? def.size.h,
+    stock: def.job === 'hunter' || def.job === 'fisher' ? 1 : 0,
+    cut: null,
+    nearTrees: -1,
     complete,
     buildProgress: complete ? def.buildWork : 0,
     desiredWorkers: 0,
-    field: type === 'field' ? { crop: 'wheat', stage: 'fallow', sownTiles: 0, harvestedTiles: 0 } : null,
+    field:
+      type === 'field'
+        ? { crop: 'wheat', stage: 'fallow', sownTiles: 0, harvestedTiles: 0, soil: 1, lastCrop: null }
+        : null,
   };
   state.buildings.push(b);
+  state.layoutVersion++;
   return b;
 }
 
@@ -80,6 +91,8 @@ export function createCitizen(state: GameState, init: CitizenInit): Citizen {
     lastBirthTick: null,
     widowedTick: null,
     lastHarm: null,
+    tool: 0,
+    clothes: 0,
   };
   state.citizens.push(c);
   return c;

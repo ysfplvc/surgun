@@ -2,13 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { runBot } from '../src/ai/bots';
 import { BUILDINGS } from '../src/data/buildings';
 import { TICKS_PER_MONTH } from '../src/data/calendar';
-import { FIELD_TILES } from '../src/data/crops';
 import { MAP_SIZE, TERRAIN } from '../src/data/map';
 import { deserialize, serialize } from '../src/save/serialize';
 import { demolishBuilding, placeBuilding } from '../src/sim/commands';
 import { generateMap, getMap, tileIndex } from '../src/sim/map';
 import { findPath } from '../src/sim/pathfinding';
-import { blockingGrid, buildingRect, doorTile, findSite, placementProblem } from '../src/sim/placement';
+import { buildingRect, doorTile, findSite, layoutGrids, placementProblem } from '../src/sim/placement';
 import { createInitialState, runTicks } from '../src/sim/simulation';
 import type { GameState } from '../src/sim/state';
 
@@ -58,9 +57,6 @@ describe('harita üretimi (GDD 4)', () => {
     expect(Math.max(...m.fertility)).toBeLessThanOrEqual(100);
   });
 
-  it('tarlanın kapladığı alan FIELD_TILES ile aynı', () => {
-    expect(BUILDINGS.field.size.w * BUILDINGS.field.size.h).toBe(FIELD_TILES);
-  });
 });
 
 describe('bina yerleştirme', () => {
@@ -144,12 +140,13 @@ describe('yol bulma', () => {
   it('evden iş yerine yol bulunur ve yol yalnızca yürünebilir karolardan geçer', () => {
     const s = createInitialState(21);
     const m = getMap(s);
-    const blocking = blockingGrid(s);
+    const grids = layoutGrids(s);
+    const blocking = grids.blocking;
     const tent = s.buildings.find((b) => b.type === 'tent')!;
     const hut = s.buildings.find((b) => b.type === 'woodcutter_camp')!;
-    const from = doorTile(tent, m, blocking)!;
-    const to = doorTile(hut, m, blocking)!;
-    const path = findPath(m, blocking, from, to)!;
+    const from = doorTile(tent, m, grids)!;
+    const to = doorTile(hut, m, grids)!;
+    const path = findPath(m, grids, from, to)!;
     expect(path).not.toBeNull();
     expect(path[0]).toEqual(from);
     expect(path[path.length - 1]).toEqual(to);
@@ -162,10 +159,10 @@ describe('yol bulma', () => {
     }
   });
 
-  it('nehrin karşı yakasına yol yoktur (köprü M3\'te)', () => {
+  it('köprü yoksa nehrin karşı yakasına yol yoktur', () => {
     const s = createInitialState(22);
     const m = getMap(s);
-    const blocking = blockingGrid(s);
+    const grids = layoutGrids(s);
     // Başlangıçtan yatay olarak en yakın suya git, nehri geç.
     const y = m.start.y;
     const water = (x: number) => m.terrain[tileIndex(x, y)] === TERRAIN.water;
@@ -180,7 +177,7 @@ describe('yol bulma', () => {
     while (water(x)) x += dir;
     x += dir * 2;
     if (m.terrain[tileIndex(x, y)] !== TERRAIN.grass) return;
-    expect(findPath(m, blocking, m.start, { x, y }, 50_000)).toBeNull();
+    expect(findPath(m, grids, m.start, { x, y }, 50_000)).toBeNull();
   });
 });
 

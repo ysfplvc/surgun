@@ -38,10 +38,12 @@ export function dailyConsumption(state: GameState, month: number): ConsumptionRe
   let remaining = need;
   for (const id of FOOD_EAT_ORDER) {
     if (remaining <= 0) break;
-    const take = Math.min(state.resources[id], remaining);
+    // İhtiyaç doyuruculuk birimiyle ölçülür: ekmek (1,4) daha az birimle doyurur.
+    const value = FOODS[id].nutrition;
+    const take = Math.min(state.resources[id], remaining / value);
     state.resources[id] -= take;
-    eatenByGroup[FOODS[id].group] += take;
-    remaining -= take;
+    eatenByGroup[FOODS[id].group] += take * value;
+    remaining -= take * value;
   }
   const eaten = need - remaining;
   const foodRatio = need > 0 ? eaten / need : 1;

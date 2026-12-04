@@ -34,4 +34,7 @@ export const MAP_GEN = {
   startClearing: 13,
   /** Başlangıç noktasından bu uzaklıkta en az bir taş yatağı garanti edilir. */
   startRockMaxDistance: 26,
+  /** Başlangıca yakın (aynı yakada) demir yatağının uzaklık aralığı ve yarıçapı. */
+  oreNearDistance: [20, 32] as const,
+  oreRadius: 2.5,
 } as const;

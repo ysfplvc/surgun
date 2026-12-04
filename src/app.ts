@@ -1,5 +1,7 @@
 import { runBot } from './ai/bots';
-import type { BuildingType } from './data/buildings';
+import { BUILDINGS, type BuildingType } from './data/buildings';
+import { FIELD_MAX_SIZE, FIELD_MIN_SIZE } from './data/economy';
+import type { MaterialId } from './data/resources';
 import { TICKS_PER_MONTH } from './data/calendar';
 import type { Difficulty } from './data/difficulty';
 import { t } from './i18n';
@@ -15,18 +17,32 @@ import {
   type SlotId,
 } from './save/storage';
 import { dateFromTick, monthDef } from './sim/calendar';
-import { canAfford, demolishBuilding, placeBuilding, setFieldCrop, setWorkers } from './sim/commands';
+import { buildRoad, canAfford, demolishBuilding, placeBuilding, removeRoad, setFieldCrop, setWorkers } from './sim/commands';
 import type { Site } from './sim/entities';
-import { buildingAt, footprintOf, placementProblem } from './sim/placement';
+import { buildingAt, footprintOf, maxWorkersOf, placementProblem } from './sim/placement';
+import { planRoad, roadLine } from './sim/roads';
 import { createInitialState, FixedStepClock, runTicks } from './sim/simulation';
 import type { GameState, Speed } from './sim/state';
 import { BuildingCard } from './ui/building-card';
-import { BuildMenu, PlacementBar } from './ui/build-menu';
+import { BUILDING_ICONS, BuildMenu, costText, materialsText, PlacementBar } from './ui/build-menu';
 import { toast } from './ui/dom';
 import { Hud } from './ui/hud';
 import { GameMenu, MainMenu, SavePanel } from './ui/menus';
 
 const STEWARD_KEY = 'surgun.steward';
+
+type Tile = { x: number; y: number };
+
+/**
+ * Yerleştirme modları:
+ *  - building: tek dokunuşla yer seç, döndür, onayla.
+ *  - field: iki dokunuşla tarlanın köşeleri (4–12 karo kenar).
+ *  - road: iki dokunuşla yolun başı ve sonu; onaydan sonra çizgi sondan devam eder.
+ */
+type Placing =
+  | { kind: 'building'; type: BuildingType; site: Site }
+  | { kind: 'field'; a: Tile; b: Tile; taps: number }
+  | { kind: 'road'; remove: boolean; a: Tile | null; b: Tile | null };
 
 /**
  * Oyun oturumu: simülasyon, görselleştirme, arayüz ve kayıt katmanlarını bir araya getirir.
@@ -41,7 +57,7 @@ export class App {
   private steward = localStorage.getItem(STEWARD_KEY) === '1';
   private lastStewardMonth = -1;
   private lastSeasonKey = -1;
-  private placing: { type: BuildingType; site: Site } | null = null;
+  private placing: Placing | null = null;
   private savePanelFrom: 'main' | 'game' = 'game';
 
   private readonly renderer: GameRenderer;
@@ -67,6 +83,7 @@ export class App {
     });
     this.buildMenu = new BuildMenu(uiRoot, {
       startPlacing: (type) => this.startPlacing(type),
+      startRoad: (remove) => this.startRoad(remove),
       openMenu: () => this.openGameMenu(),
     });
     this.placementBar = new PlacementBar(uiRoot, {
@@ -292,8 +309,20 @@ export class App {
     if (!this.playing) return;
     const tile = this.renderer.pickTile(clientX, clientY);
     if (!tile) return;
-    if (this.placing) {
-      this.placing.site = centeredSite(this.placing.type, tile, this.placing.site.rot);
+    const p = this.placing;
+    if (p) {
+      if (p.kind === 'building') p.site = centeredSite(p.type, tile, p.site.rot);
+      else if (p.kind === 'field') {
+        if (p.taps % 2 === 0) {
+          p.a = tile;
+          p.b = { x: tile.x + 7, y: tile.y + 7 };
+        } else p.b = clampCorner(p.a, tile);
+        p.taps++;
+      } else if (p.a === null || p.b !== null) {
+        // Yeni çizgi başlar.
+        p.a = tile;
+        p.b = null;
+      } else p.b = tile;
       return;
     }
     this.selectBuilding(this.renderer.pickBuilding(clientX, clientY) ?? buildingAt(this.state, tile.x, tile.y)?.id ?? null);
@@ -306,7 +335,19 @@ export class App {
 
   private startPlacing(type: BuildingType): void {
     this.selectBuilding(null);
-    this.placing = { type, site: centeredSite(type, this.renderer.centerTile(), 0) };
+    if (type === 'field') {
+      const c = this.renderer.centerTile();
+      const { w, h } = BUILDINGS.field.size;
+      const a = { x: c.x - Math.floor(w / 2), y: c.y - Math.floor(h / 2) };
+      this.placing = { kind: 'field', a, b: { x: a.x + w - 1, y: a.y + h - 1 }, taps: 0 };
+      return;
+    }
+    this.placing = { kind: 'building', type, site: centeredSite(type, this.renderer.centerTile(), 0) };
+  }
+
+  private startRoad(remove: boolean): void {
+    this.selectBuilding(null);
+    this.placing = { kind: 'road', remove, a: null, b: null };
   }
 
   private stopPlacing(): void {
@@ -316,26 +357,71 @@ export class App {
   }
 
   private rotatePlacement(): void {
-    if (!this.placing) return;
     const p = this.placing;
+    if (p?.kind !== 'building') return;
     const center = footprintOf(p.type, p.site);
     const tile = { x: center.x + Math.floor(center.w / 2), y: center.y + Math.floor(center.h / 2) };
     p.site = centeredSite(p.type, tile, p.site.rot === 0 ? 1 : 0);
   }
 
   private confirmPlacement(): void {
-    if (!this.placing) return;
-    const r = placeBuilding(this.state, this.placing.type, this.placing.site);
+    const p = this.placing;
+    if (!p) return;
+    if (p.kind === 'road') {
+      if (!p.a || !p.b) return;
+      const r = p.remove ? removeRoad(this.state, p.a, p.b) : buildRoad(this.state, p.a, p.b);
+      if (!r.ok) toast(t(r.reason), 'error');
+      else {
+        // Yol çizgisi bittiği yerden devam eder.
+        p.a = p.b;
+        p.b = null;
+      }
+      return;
+    }
+    const r = p.kind === 'field' ? placeBuilding(this.state, 'field', fieldSite(p.a, p.b)) : placeBuilding(this.state, p.type, p.site);
     if (!r.ok) toast(t(r.reason), 'error');
   }
 
   private updatePlacement(): void {
     const p = this.placing!;
-    const problem = !canAfford(this.state, p.type)
-      ? 'cmd.notEnoughMaterials'
-      : placementProblem(this.state, p.type, p.site);
-    this.renderer.showGhost(p.type, p.site, problem === null);
-    this.placementBar.show(p.type, problem);
+    if (p.kind === 'road') {
+      const path = p.a ? roadLine(p.a, p.b ?? p.a) : [];
+      const plan = planRoad(this.state, path);
+      const cost = plan.cost;
+      const affordable = (Object.keys(cost) as MaterialId[]).every((k) => this.state.resources[k] >= (cost[k] ?? 0));
+      const problem = !p.b ? null : p.remove ? null : plan.problem ?? (affordable ? null : 'cmd.notEnoughMaterials');
+      if (path.length) this.renderer.showTileGhost(path, problem === null);
+      else this.renderer.hideGhost();
+      const info = !p.b
+        ? t('ui.roadHint')
+        : p.remove
+          ? t('ui.roadRemoveInfo')
+          : `${t('ui.roadInfo', { tiles: plan.tiles.length - plan.bridges, bridges: plan.bridges })} ${materialsText(cost)}`;
+      this.placementBar.show({
+        title: `${p.remove ? '🚫' : '🛤️'} ${t(p.remove ? 'ui.roadRemove' : 'ui.road')}`,
+        info,
+        problem: p.b ? problem : null,
+        canRotate: false,
+      });
+      // Onay yalnızca iki uç seçilince.
+      if (!p.b) this.placementBar.disableConfirm();
+      return;
+    }
+    const type = p.kind === 'field' ? 'field' : p.type;
+    const site = p.kind === 'field' ? fieldSite(p.a, p.b) : p.site;
+    const problem = placementProblem(this.state, type, site) ?? (canAfford(this.state, type, site) ? null : 'cmd.notEnoughMaterials');
+    this.renderer.showGhost(type, site, problem === null);
+    const r = footprintOf(type, site);
+    const info =
+      p.kind === 'field'
+        ? `${t('ui.fieldInfo', { w: r.w, h: r.h, workers: maxWorkersOf({ type, w: r.w, h: r.h }) })} · ${t('ui.fieldHint')}`
+        : t('ui.placeHint');
+    this.placementBar.show({
+      title: `${BUILDING_ICONS[type]} ${t(BUILDINGS[type].nameKey)}  ${costText(type, site)}`,
+      info,
+      problem,
+      canRotate: p.kind === 'building',
+    });
   }
 
   private onKey(e: KeyboardEvent): void {
@@ -348,6 +434,7 @@ export class App {
     else if (e.code === 'Digit2') this.speed = 2;
     else if (e.code === 'Digit3') this.speed = 4;
     else if (e.code === 'KeyR' && this.placing) this.rotatePlacement();
+    else if (e.code === 'KeyY') this.startRoad(false);
     else if (e.code === 'Enter' && this.placing) this.confirmPlacement();
     else if (e.code === 'Escape') {
       if (this.placing) this.stopPlacing();
@@ -385,6 +472,20 @@ export class App {
 function centeredSite(type: BuildingType, tile: { x: number; y: number }, rot: 0 | 1): Site {
   const r = footprintOf(type, { x: 0, y: 0, rot });
   return { x: tile.x - Math.floor(r.w / 2), y: tile.y - Math.floor(r.h / 2), rot };
+}
+
+/** Tarla köşelerinden yer: kenarlar 4–12 karo arasında tutulur. */
+function fieldSite(a: Tile, b: Tile): Site {
+  return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), rot: 0, w: Math.abs(b.x - a.x) + 1, h: Math.abs(b.y - a.y) + 1 };
+}
+
+function clampCorner(a: Tile, b: Tile): Tile {
+  const clamp = (from: number, to: number) => {
+    const d = to - from;
+    const len = Math.max(FIELD_MIN_SIZE, Math.min(FIELD_MAX_SIZE, Math.abs(d) + 1)) - 1;
+    return from + (d < 0 ? -len : len);
+  };
+  return { x: clamp(a.x, b.x), y: clamp(a.y, b.y) };
 }
 
 function seasonKey(state: GameState): number {

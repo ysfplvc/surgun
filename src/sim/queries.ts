@@ -1,7 +1,7 @@
 import { BUILDINGS, type BuildingType } from '../data/buildings';
 import { TICKS_PER_YEAR } from '../data/calendar';
 import { consumptionFactor, FOOD_PER_ADULT_PER_MONTH } from '../data/population';
-import { FOOD_IDS } from '../data/resources';
+import { FOOD_IDS, FOODS } from '../data/resources';
 import type { Building, Citizen, GameState, Household } from './state';
 
 /**
@@ -12,9 +12,10 @@ export function ageOf(state: GameState, c: Citizen): number {
   return (state.tick - c.birthTick) / TICKS_PER_YEAR;
 }
 
+/** Stoktaki yiyeceğin doyuruculuk karşılığı (ekmek 1,4 sayılır). */
 export function totalFood(state: GameState): number {
   let sum = 0;
-  for (const id of FOOD_IDS) sum += state.resources[id];
+  for (const id of FOOD_IDS) sum += state.resources[id] * FOODS[id].nutrition;
   return sum;
 }
 

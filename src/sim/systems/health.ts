@@ -1,3 +1,4 @@
+import { NO_CLOTHES_COLD_EXPOSURE, NO_CLOTHES_EXTRA_EXPOSURE } from '../../data/economy';
 import {
   AGE_CHILD,
   COLD_HEALTH_LOSS_PER_DAY,
@@ -42,7 +43,9 @@ export function dailyHealth(state: GameState, food: ConsumptionResult): void {
     }
     if (food.cold > 0) {
       const home = c.householdId !== null ? homeOf.get(c.householdId) ?? null : null;
-      const exposure = home === null ? HOMELESS_COLD_MULTIPLIER : food.coldHomes.has(home) ? 1 : 0;
+      let exposure = home === null ? HOMELESS_COLD_MULTIPLIER : food.coldHomes.has(home) ? 1 : 0;
+      // Giysisiz köylü ısınan evde de üşür (GDD 7.6).
+      if (c.clothes <= 0) exposure = exposure > 0 ? exposure + NO_CLOTHES_EXTRA_EXPOSURE : NO_CLOTHES_COLD_EXPOSURE;
       if (exposure > 0) {
         c.health -= COLD_HEALTH_LOSS_PER_DAY * food.cold * exposure * vulnerable;
         c.lastHarm = 'cold';

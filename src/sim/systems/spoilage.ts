@@ -1,15 +1,13 @@
-import { BUILDINGS } from '../../data/buildings';
 import { FOOD_IDS, FOODS } from '../../data/resources';
 import type { GameState } from '../state';
+import { granaryProtected } from '../storage';
 
 /**
  * Ay başı bozulma (GDD 7.5). Ambar kapasitesi kadar gıda yarı hızla bozulur.
  * Ambar, en çabuk bozulan gıdalara öncelik verir.
  */
 export function monthlySpoilage(state: GameState): void {
-  let granaryLeft = 0;
-  for (const b of state.buildings) if (b.complete) granaryLeft += BUILDINGS[b.type].granaryCapacity ?? 0;
-
+  let granaryLeft = granaryProtected(state);
   const byPerishability = [...FOOD_IDS].sort((a, b) => FOODS[b].spoilOpen - FOODS[a].spoilOpen);
   for (const id of byPerishability) {
     const amount = state.resources[id];

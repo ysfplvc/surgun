@@ -1,11 +1,13 @@
 import { BUILDINGS, type BuildingType } from '../data/buildings';
+import { FIELD_MAX_SIZE, FIELD_MIN_SIZE, FIELD_TILES_PER_LOG, FIELD_TILES_PER_WORKER } from '../data/economy';
 import { MAP_SIZE, TERRAIN } from '../data/map';
+import type { MaterialId } from '../data/resources';
 import type { Site } from './entities';
 import { getMap, inBounds, tileIndex, type WorldMap } from './map';
 import type { Building, GameState } from './state';
 
 /**
- * Bina yerleştirme kuralları (GDD 4 ve 12.4). Durumu DEĞİŞTİRMEZ.
+ * Bina yerleştirme kuralları (GDD 4 ve 12.4) ve yerleşim ızgaraları. Durumu DEĞİŞTİRMEZ.
  * Arayüz (hayalet önizleme), komutlar ve botlar aynı kuralları kullanır.
  */
 
@@ -17,7 +19,8 @@ export interface Rect {
 }
 
 export function footprintOf(type: BuildingType, site: Site): Rect {
-  const { w, h } = BUILDINGS[type].size;
+  const w = site.w ?? BUILDINGS[type].size.w;
+  const h = site.h ?? BUILDINGS[type].size.h;
   return site.rot === 1 ? { x: site.x, y: site.y, w: h, h: w } : { x: site.x, y: site.y, w, h };
 }
 
@@ -25,44 +28,83 @@ export function buildingRect(b: Building): Rect {
   return footprintOf(b.type, b);
 }
 
-/** Her karoda duran binanın kimliği (0 = boş). */
-export function occupancyGrid(state: GameState): Int32Array {
-  const grid = new Int32Array(MAP_SIZE * MAP_SIZE);
-  for (const b of state.buildings) {
-    const r = buildingRect(b);
-    for (let y = r.y; y < r.y + r.h; y++) {
-      for (let x = r.x; x < r.x + r.w; x++) {
-        if (inBounds(x, y)) grid[tileIndex(x, y)] = b.id;
-      }
-    }
-  }
-  return grid;
+// ---------- Yerleşim ızgaraları (önbellekli) ----------
+
+/** Yerleşimden türetilen ızgaralar. layoutVersion değişince yeniden hesaplanır. */
+export interface Grids {
+  /** Her karodaki binanın kimliği (0 = boş). */
+  occupancy: Int32Array;
+  /** Yürümeyi engelleyen binalar (tarla, meydan, stok alanı engellemez). */
+  blocking: Int32Array;
+  /** 1 = yol (su üstünde köprü). */
+  road: Uint8Array;
 }
 
-/**
- * Yürümeyi engelleyen binaların ızgarası (tarla ve meydan engellemez).
- * isWalkable ve findPath bu ızgarayla çağrılır.
- */
-export function blockingGrid(state: GameState): Int32Array {
-  const grid = new Int32Array(MAP_SIZE * MAP_SIZE);
+const gridCache = new WeakMap<GameState, { version: number; grids: Grids }>();
+
+export function layoutGrids(state: GameState): Grids {
+  const cached = gridCache.get(state);
+  if (cached && cached.version === state.layoutVersion) return cached.grids;
+  const n = MAP_SIZE * MAP_SIZE;
+  const grids: Grids = { occupancy: new Int32Array(n), blocking: new Int32Array(n), road: new Uint8Array(n) };
   for (const b of state.buildings) {
-    if (BUILDINGS[b.type].walkable) continue;
     const r = buildingRect(b);
+    const blocks = !BUILDINGS[b.type].walkable;
     for (let y = r.y; y < r.y + r.h; y++) {
       for (let x = r.x; x < r.x + r.w; x++) {
-        if (inBounds(x, y)) grid[tileIndex(x, y)] = b.id;
+        if (!inBounds(x, y)) continue;
+        const i = tileIndex(x, y);
+        grids.occupancy[i] = b.id;
+        if (blocks) grids.blocking[i] = b.id;
       }
     }
   }
-  return grid;
+  for (const i of state.roads) grids.road[i] = 1;
+  gridCache.set(state, { version: state.layoutVersion, grids });
+  return grids;
+}
+
+/** Her karoda duran binanın kimliği (0 = boş). */
+export function occupancyGrid(state: GameState): Int32Array {
+  return layoutGrids(state).occupancy;
+}
+
+/** Yürümeyi engelleyen binaların ızgarası. */
+export function blockingGrid(state: GameState): Int32Array {
+  return layoutGrids(state).blocking;
+}
+
+/** Yürünebilir karo mu? Çimen (bina engeli yoksa) ya da yol/köprü. */
+export function isWalkable(map: WorldMap, grids: Grids, x: number, y: number): boolean {
+  if (!inBounds(x, y)) return false;
+  const i = tileIndex(x, y);
+  if (grids.road[i]) return true;
+  return map.terrain[i] === TERRAIN.grass && grids.blocking[i] === 0;
 }
 
 export function buildingAt(state: GameState, x: number, y: number): Building | undefined {
-  return state.buildings.find((b) => {
-    const r = buildingRect(b);
-    return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
-  });
+  if (!inBounds(x, y)) return undefined;
+  const id = occupancyGrid(state)[tileIndex(x, y)];
+  return id ? state.buildings.find((b) => b.id === id) : undefined;
 }
+
+// ---------- Maliyet ve işçi sınırı ----------
+
+/** Binanın maliyeti. Tarlanın maliyeti alanına göredir. */
+export function costOf(type: BuildingType, site?: Pick<Site, 'w' | 'h'>): Partial<Record<MaterialId, number>> {
+  if (type === 'field' && site?.w && site.h) {
+    return { logs: Math.max(1, Math.round((site.w * site.h) / FIELD_TILES_PER_LOG)) };
+  }
+  return BUILDINGS[type].cost;
+}
+
+/** Binanın alabileceği en fazla işçi. Tarlada alanla orantılıdır. */
+export function maxWorkersOf(b: Pick<Building, 'type' | 'w' | 'h'>): number {
+  if (b.type === 'field') return Math.max(1, Math.ceil((b.w * b.h) / FIELD_TILES_PER_WORKER));
+  return BUILDINGS[b.type].maxWorkers ?? 0;
+}
+
+// ---------- Yerleştirme kuralları ----------
 
 /** Yerleştirme engelinin metin anahtarı. */
 export type PlacementProblem =
@@ -70,8 +112,11 @@ export type PlacementProblem =
   | 'place.water'
   | 'place.rock'
   | 'place.occupied'
+  | 'place.road'
+  | 'place.fieldSize'
   | 'place.needsWater'
   | 'place.needsStone'
+  | 'place.needsOre'
   | 'place.needsForest';
 
 /**
@@ -82,21 +127,28 @@ export function placementProblem(
   state: GameState,
   type: BuildingType,
   site: Site,
-  occupancy: Int32Array = occupancyGrid(state),
+  grids: Grids = layoutGrids(state),
   map: WorldMap = getMap(state),
 ): PlacementProblem | null {
   const r = footprintOf(type, site);
+  if (type === 'field') {
+    const ok = (n: number) => Number.isInteger(n) && n >= FIELD_MIN_SIZE && n <= FIELD_MAX_SIZE;
+    if (!ok(r.w) || !ok(r.h)) return 'place.fieldSize';
+  }
   if (r.x < 1 || r.y < 1 || r.x + r.w > MAP_SIZE - 1 || r.y + r.h > MAP_SIZE - 1) return 'place.outOfMap';
 
   let minRock = 255;
+  let minOre = 255;
   let minForest = 255;
   for (let y = r.y; y < r.y + r.h; y++) {
     for (let x = r.x; x < r.x + r.w; x++) {
       const i = tileIndex(x, y);
       if (map.terrain[i] === TERRAIN.water) return 'place.water';
       if (map.terrain[i] === TERRAIN.rock) return 'place.rock';
-      if (occupancy[i] !== 0) return 'place.occupied';
+      if (grids.occupancy[i] !== 0) return 'place.occupied';
+      if (grids.road[i]) return 'place.road';
       minRock = Math.min(minRock, map.distRock[i]!);
+      minOre = Math.min(minOre, map.distOre[i]!);
       minForest = Math.min(minForest, map.distForest[i]!);
     }
   }
@@ -108,6 +160,8 @@ export function placementProblem(
       return touchesWater(map, r) ? null : 'place.needsWater';
     case 'nearStone':
       return minRock <= rule.distance ? null : 'place.needsStone';
+    case 'nearOre':
+      return minOre <= rule.distance ? null : 'place.needsOre';
     case 'nearForest':
       return minForest <= rule.distance ? null : 'place.needsForest';
   }
@@ -151,6 +205,12 @@ export interface SiteSearch {
   /** Diğer binalarla arada bırakılacak boşluk (yürüme yolu). */
   margin?: number;
   maxRadius?: number;
+  /** Tarla gibi boyutu değişen binalar için boyut. */
+  size?: { w: number; h: number };
+  /** Ormanın içine kurmaktan kaçınma (oduncu, toplayıcı, avcı ormanda olmalı). */
+  inForest?: boolean;
+  /** Ek şart (ör. köyden ulaşılabilir olmak). */
+  accept?: (site: Site) => boolean;
 }
 
 /**
@@ -159,14 +219,15 @@ export interface SiteSearch {
  */
 export function findSite(state: GameState, type: BuildingType, opts: SiteSearch = {}): Site | null {
   const map = getMap(state);
-  const occupancy = occupancyGrid(state);
+  const grids = layoutGrids(state);
   const center = opts.near ?? villageCenter(state, map);
   const margin = opts.margin ?? 1;
   const maxRadius = opts.maxRadius ?? 60;
-  const { w, h } = BUILDINGS[type].size;
+  const { w, h } = opts.size ?? BUILDINGS[type].size;
   const rots: (0 | 1)[] = w === h ? [0] : [0, 1];
+  const sized = opts.size !== undefined;
 
-  for (const maxForest of [0.2, 1]) {
+  for (const maxForest of opts.inForest ? [1] : [0.2, 1]) {
     for (let radius = 0; radius <= maxRadius; radius++) {
       for (let dy = -radius; dy <= radius; dy++) {
         for (let dx = -radius; dx <= radius; dx++) {
@@ -175,10 +236,15 @@ export function findSite(state: GameState, type: BuildingType, opts: SiteSearch 
             const fw = rot === 1 ? h : w;
             const fh = rot === 1 ? w : h;
             const site: Site = { x: center.x + dx - Math.floor(fw / 2), y: center.y + dy - Math.floor(fh / 2), rot };
-            if (placementProblem(state, type, site, occupancy, map)) continue;
+            if (sized) {
+              site.w = w;
+              site.h = h;
+            }
+            if (placementProblem(state, type, site, grids, map)) continue;
             const r = footprintOf(type, site);
-            if (hasNeighbour(occupancy, r, margin)) continue;
+            if (hasNeighbour(grids.occupancy, r, margin)) continue;
             if (forestShare(map, r) > maxForest) continue;
+            if (opts.accept && !opts.accept(site)) continue;
             return site;
           }
         }
@@ -196,30 +262,24 @@ export function villageCenter(state: GameState, map: WorldMap = getMap(state)): 
   return { x: r.x + Math.floor(r.w / 2), y: r.y + Math.floor(r.h / 2) };
 }
 
-/** Yürünebilir karo mu? (Su, kaya ve engelleyen bina dışı.) `blocking`: blockingGrid. */
-export function isWalkable(map: WorldMap, blocking: Int32Array, x: number, y: number): boolean {
-  if (!inBounds(x, y)) return false;
-  const i = tileIndex(x, y);
-  return map.terrain[i] === TERRAIN.grass && blocking[i] === 0;
-}
-
 /**
  * Binanın kapısının önündeki yürünebilir karo. Önce ön (güney) kenarın ortası,
- * olmazsa çevredeki ilk yürünebilir karo.
+ * olmazsa çevredeki ilk yürünebilir karo. Üzerine yürünebilen binalarda (tarla,
+ * meydan) binanın ortası.
  */
-export function doorTile(
-  b: Building,
-  map: WorldMap,
-  blocking: Int32Array,
-): { x: number; y: number } | null {
+export function doorTile(b: Building, map: WorldMap, grids: Grids): { x: number; y: number } | null {
   const r = buildingRect(b);
+  if (BUILDINGS[b.type].walkable) {
+    const mid = { x: r.x + Math.floor(r.w / 2), y: r.y + Math.floor(r.h / 2) };
+    if (isWalkable(map, grids, mid.x, mid.y)) return mid;
+  }
   const front = { x: r.x + Math.floor(r.w / 2), y: r.y + r.h };
-  if (isWalkable(map, blocking, front.x, front.y)) return front;
+  if (isWalkable(map, grids, front.x, front.y)) return front;
   for (let ring = 1; ring <= 3; ring++) {
     for (let y = r.y - ring; y < r.y + r.h + ring; y++) {
       for (let x = r.x - ring; x < r.x + r.w + ring; x++) {
         const onEdge = y === r.y - ring || y === r.y + r.h + ring - 1 || x === r.x - ring || x === r.x + r.w + ring - 1;
-        if (onEdge && isWalkable(map, blocking, x, y)) return { x, y };
+        if (onEdge && isWalkable(map, grids, x, y)) return { x, y };
       }
     }
   }

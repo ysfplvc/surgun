@@ -1,10 +1,15 @@
 import { BUILDINGS, type BuildingType } from '../data/buildings';
+import { TICKS_PER_YEAR } from '../data/calendar';
 import { JOBS } from '../data/jobs';
 import { FIREWOOD_PER_HOUSE_PER_COLD_MONTH, HARSH_WINTER_FIREWOOD_MULTIPLIER } from '../data/population';
-import { canAfford, placeBuilding, setFieldCrop, setWorkers } from '../sim/commands';
-import { findSite } from '../sim/placement';
+import { canAfford, demolishBuilding, placeBuilding, setFieldCrop, setWorkers } from '../sim/commands';
+import { maxWorkersOf } from '../sim/placement';
 import { annualFoodNeed, countBuildings, emptyHomes, foodMonthsLeft, occupancyByHome } from '../sim/queries';
+import { suggestSite } from '../sim/siting';
 import type { GameState } from '../sim/state';
+import { storageUse } from '../sim/storage';
+import { fieldTiles, yieldPerTile } from '../sim/systems/farming';
+import { treesAround } from '../sim/systems/nature';
 import { canWork } from '../sim/systems/workforce';
 
 /**
@@ -30,8 +35,8 @@ export const BOTS: Record<Exclude<BotId, 'passive'>, BotParams> = {
   foodNeglect: { foodFactor: 0.7, extraHomes: 0 },
 };
 
-/** Bir gıda işçisinin yıllık ortalama üretimi (kabaca; data/jobs.ts ile uyumlu). */
-const FOOD_PER_WORKER_YEAR = 450;
+/** Bir gıda işçisinin yıllık ortalama üretimi (kabaca; yürüme ve toprak kayıpları dahil). */
+const FOOD_PER_WORKER_YEAR = 400;
 /** Konut başına yıllık yakacak ihtiyacı (soğuk katsayıları toplamı ≈ 3,9 ay). */
 const COLD_MONTHS_PER_YEAR = 3.9;
 /** Bot bu stokların üstünde malzeme üretimini kısar. */
@@ -68,7 +73,7 @@ function decide(state: GameState, p: BotParams): void {
   // Stoğa bakarak ayarlar: makul bir oyuncu ambar taşarken daha çok çiftçi koymaz.
   const need = annualFoodNeed(state);
   const months = foodMonthsLeft(state);
-  const stockAdjust = months > 18 ? 0.8 : months > 12 ? 0.95 : months < 6 ? 1.15 : 1;
+  const stockAdjust = months > 15 ? 0.75 : months > 11 ? 0.92 : months < 6 ? 1.15 : 1;
   let foodWorkers = Math.ceil((need * p.foodFactor * stockAdjust) / FOOD_PER_WORKER_YEAR);
   if (months < 4) foodWorkers += 1;
   foodWorkers = Math.min(foodWorkers, budget);
@@ -77,17 +82,19 @@ function decide(state: GameState, p: BotParams): void {
   const farmers = Math.round(foodWorkers * 0.5);
   const gatherers = Math.round(foodWorkers * 0.25);
   const protein = foodWorkers - farmers - gatherers;
-  const fishers = Math.ceil(protein / 2);
-  const hunters = protein - fishers;
+  // Avcı post da getirir (giysi zinciri): önce avcı.
+  const hunters = Math.ceil(protein / 2);
+  const fishers = protein - hunters;
 
   staff(state, 'field', farmers, 2);
   staff(state, 'gatherer_hut', gatherers);
   staff(state, 'fishing_dock', fishers);
   staff(state, 'hunter_cabin', hunters);
-  // Tarlaların yarısı sebze ekilsin (çeşitlilik).
+  // Tarlaların yarısı sebze ekilsin (çeşitlilik); her yıl nöbetleşe değişir (toprak yorulmasın).
+  const year = Math.floor(state.tick / TICKS_PER_YEAR);
   state.buildings
     .filter((b) => b.field)
-    .forEach((b, i) => setFieldCrop(state, b.id, i % 2 === 0 ? 'wheat' : 'vegetable'));
+    .forEach((b, i) => setFieldCrop(state, b.id, (i + year) % 2 === 0 ? 'wheat' : 'vegetable'));
 
   // ---------- Yakacak ve odun ----------
   const homes = state.households.filter((h) => h.homeId !== null).length;
@@ -104,19 +111,100 @@ function decide(state: GameState, p: BotParams): void {
   staff(state, 'firewood_splitter', splitters);
 
   // Kütük stoğu hedefin üstündeyse yalnızca yakacak için gereken kadar kesilir.
-  const logsNeeded = splitters * 360 + (state.resources.logs < LOG_TARGET ? 300 : 0);
+  const logs = state.resources.logs;
+  const logsNeeded = splitters * 360 * (logs > LOG_TARGET * 2 ? 0.3 : 1) + (logs < LOG_TARGET ? 300 : 0);
   const woodcutters = Math.min(budget, Math.ceil(logsNeeded / ((JOBS.woodcutter.output.logs ?? 0) * 340)));
   budget -= woodcutters;
+  relocateWoodcutters(state);
   staff(state, 'woodcutter_camp', woodcutters);
+
+  // Ormancı: kesilen ormanı yeniden diker.
+  const foresters = state.citizens.length >= 20 ? Math.min(budget, state.citizens.length >= 50 ? 2 : 1) : 0;
+  budget -= foresters;
+  staff(state, 'forester_lodge', foresters);
 
   // ---------- Taş ----------
   const quarriers = Math.min(budget, state.resources.stone < STONE_TARGET * 0.5 ? 2 : state.resources.stone < STONE_TARGET ? 1 : 0);
   budget -= quarriers;
   staff(state, 'quarry', quarriers);
 
-  // ---------- Ambar ----------
-  if (state.citizens.length >= 20 && countBuildings(state, 'granary', true) === 0 && canAfford(state, 'granary')) {
-    build(state, 'granary');
+  // ---------- Zanaat zincirleri ----------
+  budget -= crafts(state, budget, workforce);
+
+  // ---------- Depolama ----------
+  storage(state);
+}
+
+/** Bir yıllık alet/giysi ihtiyacının bu oranı stokta tutulur. */
+const TOOL_STOCK_PER_WORKER = 0.4;
+const CLOTHES_STOCK_PER_PERSON = 0.35;
+
+/**
+ * Demir (alet), deri (giysi) ve ekmek zincirleri. Stok hedefin altına inince
+ * çalıştırılır. Kullanılan işçi sayısını döndürür.
+ */
+function crafts(state: GameState, budget: number, workforce: number): number {
+  const pop = state.citizens.length;
+  const r = state.resources;
+  let used = 0;
+  const assign = (type: BuildingType, want: number) => {
+    const n = Math.min(Math.max(0, budget - used), want);
+    used += n;
+    staff(state, type, n);
+  };
+
+  // Alet: maden → izabe → demirci.
+  const needTools = r.tools < workforce * TOOL_STOCK_PER_WORKER;
+  assign('iron_mine', needTools && r.iron_ore < 8 ? 1 : 0);
+  assign('smelter', needTools && r.iron < 4 && r.iron_ore >= 0.8 ? 1 : 0);
+  assign('blacksmith', needTools && r.iron >= 0.2 ? 1 : 0);
+
+  // Giysi: post → deri → giysi.
+  const needClothes = r.clothes < pop * CLOTHES_STOCK_PER_PERSON;
+  assign('tannery', needClothes && r.hide >= 0.4 && r.leather < 4 ? 1 : 0);
+  assign('tailor', needClothes && r.leather >= 0.25 ? 1 : 0);
+
+  // Ekmek: buğday → un → ekmek. Ekmek çabuk bozulur: bir aylık tahıl kadar.
+  // Koşul sağlanmasa da staff() 0 ile çağrılır; yoksa önceki işçi değirmende kalır.
+  const bread = pop >= 24 && countBuildings(state, 'field', true) >= 2;
+  const grainPerMonth = (annualFoodNeed(state) / 12) * state.diet.grain;
+  const wheatReserve = annualFoodNeed(state) * 0.15;
+  assign('mill', bread && r.flour < 40 && r.wheat > wheatReserve ? 1 : 0);
+  // Un bozulmaz ama boşa beklemesin: nüfus düşse de eldeki un ekmeğe çevrilir.
+  assign('bakery', r.bread < grainPerMonth && r.flour >= 8 ? 1 : 0);
+  return used;
+}
+
+/** Depo yetmiyorsa yenisini kurar: gıda için ambar, mal için depo, ikisi için stok alanı. */
+function storage(state: GameState): void {
+  if (state.buildings.some((b) => !b.complete && BUILDINGS[b.type].storage)) return;
+  const use = storageUse(state);
+  // Hasat yaklaşırken beklenen ürüne yer açılmalı.
+  let harvest = 0;
+  for (const b of state.buildings) {
+    if (b.field && b.field.stage !== 'fallow') harvest += (b.field.sownTiles - b.field.harvestedTiles) * yieldPerTile(state, b);
+    else if (b.field) harvest += fieldTiles(b) * yieldPerTile(state, b) * 0.5;
+  }
+  const foodLow = use.roomFood < Math.max(300, harvest + 150);
+  const goodsLow = use.roomGoods < 250;
+  if (foodLow && goodsLow) build(state, 'stockpile');
+  else if (foodLow) {
+    if (!build(state, 'granary')) build(state, 'stockpile');
+  } else if (goodsLow) {
+    if (state.citizens.length < 40 || !build(state, 'storehouse')) build(state, 'stockpile');
+  }
+}
+
+/** Çevresinde ağaç kalmayan oduncu kampının yerine ormanın içinde yenisini kurar. */
+function relocateWoodcutters(state: GameState): void {
+  const camps = state.buildings.filter((b) => b.type === 'woodcutter_camp');
+  const done = camps.filter((b) => b.complete);
+  if (done.length === 0) return;
+  const building = camps.length > done.length;
+  if (!building && done.some((b) => treesAround(state, b) < 15)) build(state, 'woodcutter_camp');
+  // Tükenmiş kamp, yenisi bitince yıkılır.
+  if (done.length > 1) {
+    for (const b of done) if (treesAround(state, b) === 0) demolishBuilding(state, b.id);
   }
 }
 
@@ -125,17 +213,20 @@ function decide(state: GameState, p: BotParams): void {
  * (ve malzeme varsa) yeni bina inşaatı başlatır.
  */
 function staff(state: GameState, type: BuildingType, workers: number, perBuilding?: number): void {
-  const max = perBuilding ?? BUILDINGS[type].maxWorkers ?? 0;
   const all = state.buildings.filter((b) => b.type === type);
-  const done = all.filter((b) => b.complete);
+  let done = all.filter((b) => b.complete);
   const unfinished = all.length - done.length;
+  const cap = (b: (typeof all)[number]) => Math.min(perBuilding ?? Infinity, maxWorkersOf(b));
+  // Oduncular önce ağacı bol kamplara gider.
+  if (type === 'woodcutter_camp') done = [...done].sort((a, b) => treesAround(state, b) - treesAround(state, a) || a.id - b.id);
 
-  if (workers > done.length * max && unfinished === 0 && canAfford(state, type)) {
+  const capacity = done.reduce((sum, b) => sum + cap(b), 0);
+  if (workers > capacity && unfinished === 0 && canAfford(state, type)) {
     build(state, type);
   }
   let left = workers;
   for (const b of done) {
-    const n = Math.min(max, left);
+    const n = Math.min(cap(b), left);
     setWorkers(state, b.id, n);
     left -= n;
   }
@@ -144,6 +235,6 @@ function staff(state: GameState, type: BuildingType, workers: number, perBuildin
 /** Köy meydanına en yakın uygun yere inşaat başlatır (oyuncunun yapacağı gibi). */
 function build(state: GameState, type: BuildingType): boolean {
   if (!canAfford(state, type)) return false;
-  const site = findSite(state, type);
+  const site = suggestSite(state, type);
   return site !== null && placeBuilding(state, type, site).ok;
 }

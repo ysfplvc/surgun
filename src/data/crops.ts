@@ -1,8 +1,8 @@
 import type { FoodId } from './resources';
 
 /**
- * Tarım (GDD Bölüm 8). M1'de tarlalar sabit boyutludur; M2'de oyuncu
- * alanı kendisi çizecek ve verim haritadaki toprak veriminden gelecek.
+ * Tarım (GDD Bölüm 8). Tarla alanını oyuncu çizer (4–12 karo kenar);
+ * verim haritadaki toprak verimine ve toprak yorgunluğuna bağlıdır (sim/systems/farming.ts).
  */
 
 export type CropId = 'wheat' | 'vegetable';
@@ -19,8 +19,6 @@ export const CROPS: Record<CropId, CropDef> = {
   vegetable: { nameKey: 'crop.vegetable', food: 'vegetable', yieldPerTile: 13 },
 };
 
-/** M1 sabit tarla boyutu: 8×8 karo. */
-export const FIELD_TILES = 64;
 
 /** Bir karoyu ekmek / hasat etmek için gereken işçi-günü. */
 export const SOW_WORK_PER_TILE = 0.5;

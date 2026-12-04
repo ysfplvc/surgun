@@ -226,6 +226,10 @@ body {
   color: #d6c7a8;
 }
 
+.chip-value.warn {
+  color: #fca5a5;
+}
+
 /* Köy günlüğü */
 .log-box {
   position: absolute;
@@ -469,6 +473,7 @@ body.in-menu .log-box {
 .card-detail {
   font-size: 12px;
   color: #5b4330;
+  white-space: pre-line;
 }
 
 .card-detail:empty {

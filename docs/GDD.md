@@ -224,7 +224,7 @@ Her köylü ayrı bir varlık olarak simüle edilir. Mobil hedef 500 köylü, ma
 
 ### 7.3 Kaynak korunumu kuralı
 ✅ **Hiçbir tarif yoktan kaynak üretemez.** Her dönüşümde girdi ve çıktı açıkça tanımlıdır. Tarifler tek bir veri dosyasında tutulur ve otomatik testle doğrulanır.
-- Örnek: 10 un + 2 yakacak → 12 ekmek. İşlem değer katar (ekmek daha doyurucu ve daha geç bozulur) ama miktar kontrolsüz büyümez.
+- ✅ Örnek (M3): fırıncı günde 8 un + 0,5 yakacak → 8 ekmek. Birim sayısı artmaz; değer doyuruculuktan gelir (1 ekmek = 1,4 öğün). Ekmek tahıldan çabuk bozulur (%8/ay), bu yüzden ihtiyaç kadar pişirilir.
 - Prototipteki "un ekmeğe 2,2 kat dönüşür" kaçağı bu kuralla engellenir.
 
 ### 7.4 Depolama
@@ -237,6 +237,7 @@ Her köylü ayrı bir varlık olarak simüle edilir. Mobil hedef 500 köylü, ma
   - **Ambar:** Yiyecek için; bozulmayı yarıya indirir.
   - **Depo:** Eşya ve malzeme için.
   - **Kiler:** İleride; tütsülenmiş ve tuzlanmış gıdayı uzun korur.
+- ✅ **M3 kapasiteleri:** köy meydanı 1000 (genel), stok alanı 800 (genel, 4×4, ucuz), ambar 1500 (yalnızca gıda, bozulma yarıya iner), depo 1500 (yalnızca mal). Depo dolunca üretim durur, var olan stok silinmez. Avcının postu gibi yan ürünler sığmazsa atılır ama işi durdurmaz.
 
 ### 7.5 Bozulma
 💡 Aylık bozulma oranları (bolluğun ana dengeleyicisi):
@@ -255,8 +256,9 @@ Doğal sonuç:
 - Aşırı stok kendiliğinden erir; sınırsız birikim olmaz.
 
 ### 7.6 Aşınma
-- 💡 **Alet:** Her işçinin kendi aleti olur. Dayanıklılığı yaklaşık 2–3 yıl. Aletsiz işçi **%50 verimle** çalışır.
-- 💡 **Giysi:** Dayanıklılığı yaklaşık 2 yıl. Giysisiz köylü kışın ciddi soğuk hasarı alır.
+- ✅ **Alet:** Her işçinin kendi aleti olur; 900 çalışma günü dayanır (~2,5 yıl). Biten alet stoktan yenilenir. Aletsiz işçi **%50 verimle** çalışır.
+- ✅ **Giysi:** Herkesin giysisi 720 gün dayanır (çocuklar %30 yavaş eskitir). Giysisiz köylü kışın ısınan evde de üşür (soğuk hasarının %30'u); evi soğuksa ya da evsizse hasar +%50 artar.
+- ✅ **Başlangıç:** Sürgünler eskimiş alet ve giysilerle gelir (kalan ömür rastgele). Stok: Kolay 12/12, Normal 6/6, Zor 2 alet / 0 giysi.
 - ✅ **Binalar bakım istemez** (şimdilik). Denge testlerinde malzeme bolluğu görülürse ayarlardan açılabilen bir seçenek olarak eklenebilir.
 
 ---
@@ -396,6 +398,8 @@ Her binanın veri tanımı şunları içerir:
   3. Genel işler: inşaat, taşıma.
   4. Boş zaman: pazar, meyhane, şapel.
 - **Yol bulma:** Karo ızgarasında A*, yolları tercih eder. Sık kullanılan rotalar önbelleğe alınır.
+- ✅ **Yürüme verimi (M3):** Köylünün günü 600 karo yürüyüşe yeter. Evden işe gidip gelme ve ürünü en yakın depoya taşıma bu süreden düşülür: verim = 1 − (2·ev→iş + 2·sefer·iş→depo) / 600, en az %30. Ulaşılamayan iş yerinde (köprüsüz nehrin öte yakası) çalışılamaz. Şantiyeye malzeme en yakın depodan taşınır.
+- ✅ **Yollar ve köprüler (M3):** Toprak yol ücretsiz ve anında açılır, yürüyüşü %30 hızlandırır; üstüne bina kurulamaz. Su üstündeki yol köprüdür: karo başına 6 kütük + 2 taş, en fazla 8 karo, karada bitmeli. Yol kaldırılınca köprü malzemesi geri gelir.
 - **Optimizasyon:** Ekranda görünmeyen köylülerin animasyonu durur ama simülasyonu sürer.
 
 ---
@@ -586,6 +590,20 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için:
 - Köylü yürüyüşü şimdilik yalnızca görseldir; yürüme mesafesinin üretime etkisi lojistikle (M3) gelir. Köprü ve yol M3'te; o zamana kadar nehrin karşı yakası kullanılamaz (Bölüm 13).
 - Kâhya: isteğe bağlı otomatik yönetici; açıkken köyü her ay "makul oyuncu" botu yönetir (öğrenme ve test için, varsayılan kapalı).
 - Kayıt: IndexedDB; her mevsim başı otomatik kayıt (3 dönen yuva), 5 elle kayıt yuvası (önizleme görseliyle), gzip sıkıştırılmış dosyaya dışa/içe aktarma (Bölüm 20).
+
+**2026-12-04 (M3 sırasında):**
+- Zincirler: tam demir zinciri (maden → izabe ocağı + yakacak → demirci + kütük → alet), deri zinciri (avcı postu → tabakhane → terzi → giysi), ekmek zinciri (tarla → değirmen → fırın + yakacak). Tarifler src/data/jobs.ts'te.
+- Ekmek 1,4 doyurur; tüketim doyuruculuk birimiyle ölçülür (Bölüm 7.3).
+- Depolama kapasiteleri ve "dolunca üretim durur" kuralı (Bölüm 7.4). Normal başlangıca bir stok alanı, Kolay başlangıca bir ambar eklendi.
+- Aşınma sayıları (Bölüm 7.6).
+- Orman: ağaçlı karo 30 kütük verir; oduncu 10 karo yarıçapta en yakın ağaçları keser. Kesilen orman kendiliğinden 30 yılda, ormancının diktiği fidan 5 yılda olgunlaşır. Ormancı günde 0,25 karo diker, önce kesilmiş karoları doldurur (Bölüm 4).
+- Yabani yiyecek: toplayıcının verimi 10 karo içindeki ağaç sayısına bağlı (60 ağaçlı karoda tam). Av ve balık her binada kendi stoğuyla tutulur (kapasite çevredeki orman/suya bağlı, aylık lojistik toparlanma); stok yarının altına inince av zorlaşır.
+- Toprak: tarla verimi = haritadaki ortalama verim / 60 (0,6–1,4 arası) × toprak yorgunluğu. Aynı ürün art arda ekilirse yorgunluk −0,1, ürün değişirse +0,05, nadasta +0,15 (en az 0,5).
+- Tarla alanını oyuncu iki dokunuşla çizer: kenarlar 4–12 karo; her 16 karo için 1 çiftçi ve 1 kütük.
+- Yürüme verimi, yollar ve köprüler (Bölüm 13). Köprü sayesinde nehrin öte yakası kullanılabilir.
+- Haritada demir yatakları: başlangıç yakasında 20–32 karo uzakta bir yatak garanti. Maden yatağa en fazla 2 karo olmalı.
+- Botlar kaynak binalarını ulaşılabilir orman kenarına kurar, depo doldukça stok alanı/ambar/depo yapar, ormancı çalıştırır, zincirleri ihtiyaç kadar işletir ve tarlalarda ürün nöbeti uygular.
+- Yeni denge denetimleri: "alet ve giysi" (aletsiz/giysisiz oranı %5 altında) ve "üretim zincirleri çalışır" (30 yılı gören her köyde alet, giysi ve ekmek üretilir).
 
 ## 24. Açık sorular
 

@@ -3,7 +3,10 @@ import type { CropId } from '../data/crops';
 import type { MaterialId } from '../data/resources';
 import { createBuilding, type Site } from './entities';
 import { addLog } from './log';
-import { placementProblem } from './placement';
+import { TERRAIN } from '../data/map';
+import { getMap, inBounds, tileIndex } from './map';
+import { costOf, maxWorkersOf, placementProblem } from './placement';
+import { bridgeCost, planRoad, roadLine } from './roads';
 import { findBuilding } from './queries';
 import type { GameState } from './state';
 
@@ -14,8 +17,8 @@ import type { GameState } from './state';
 
 export type CommandResult = { ok: true; id?: number } | { ok: false; reason: string };
 
-export function canAfford(state: GameState, type: BuildingType): boolean {
-  const cost = BUILDINGS[type].cost;
+export function canAfford(state: GameState, type: BuildingType, site?: Pick<Site, 'w' | 'h'>): boolean {
+  const cost = costOf(type, site);
   return (Object.keys(cost) as MaterialId[]).every((k) => state.resources[k] >= (cost[k] ?? 0));
 }
 
@@ -26,11 +29,17 @@ export function canAfford(state: GameState, type: BuildingType): boolean {
 export function placeBuilding(state: GameState, type: BuildingType, site: Site): CommandResult {
   const def = BUILDINGS[type];
   if (!def.category) return { ok: false, reason: 'cmd.cannotBuild' };
-  if (!canAfford(state, type)) return { ok: false, reason: 'cmd.notEnoughMaterials' };
   const problem = placementProblem(state, type, site);
   if (problem) return { ok: false, reason: problem };
-  for (const k of Object.keys(def.cost) as MaterialId[]) state.resources[k] -= def.cost[k] ?? 0;
-  const b = createBuilding(state, type, false, { x: site.x, y: site.y, rot: site.rot });
+  if (!canAfford(state, type, site)) return { ok: false, reason: 'cmd.notEnoughMaterials' };
+  const cost = costOf(type, site);
+  for (const k of Object.keys(cost) as MaterialId[]) state.resources[k] -= cost[k] ?? 0;
+  const clean: Site = { x: site.x, y: site.y, rot: site.rot };
+  if (type === 'field' && site.w && site.h) {
+    clean.w = site.w;
+    clean.h = site.h;
+  }
+  const b = createBuilding(state, type, false, clean);
   addLog(state, 'log.constructionStarted', 'info', { building: def.nameKey });
   return { ok: true, id: b.id };
 }
@@ -46,11 +55,13 @@ export function demolishBuilding(state: GameState, buildingId: number): CommandR
   const def = BUILDINGS[b.type];
   if (!def.category) return { ok: false, reason: 'cmd.cannotDemolish' };
   if (!b.complete) {
-    for (const k of Object.keys(def.cost) as MaterialId[]) state.resources[k] += def.cost[k] ?? 0;
+    const cost = costOf(b.type, b);
+    for (const k of Object.keys(cost) as MaterialId[]) state.resources[k] += cost[k] ?? 0;
   }
   for (const h of state.households) if (h.homeId === b.id) h.homeId = null;
   for (const c of state.citizens) if (c.jobBuildingId === b.id) c.jobBuildingId = null;
   state.buildings = state.buildings.filter((x) => x.id !== b.id);
+  state.layoutVersion += 1;
   addLog(state, 'log.demolished', 'info', { building: def.nameKey });
   return { ok: true };
 }
@@ -59,7 +70,7 @@ export function demolishBuilding(state: GameState, buildingId: number): CommandR
 export function setWorkers(state: GameState, buildingId: number, count: number): CommandResult {
   const b = findBuilding(state, buildingId);
   if (!b) return { ok: false, reason: 'cmd.noSuchBuilding' };
-  const max = BUILDINGS[b.type].maxWorkers ?? 0;
+  const max = maxWorkersOf(b);
   b.desiredWorkers = Math.max(0, Math.min(max, Math.floor(count)));
   return { ok: true };
 }
@@ -70,5 +81,48 @@ export function setFieldCrop(state: GameState, buildingId: number, crop: CropId)
   if (!b?.field) return { ok: false, reason: 'cmd.notAField' };
   if (b.field.stage !== 'fallow' || b.field.sownTiles > 0) return { ok: false, reason: 'cmd.fieldBusy' };
   b.field.crop = crop;
+  return { ok: true };
+}
+
+/**
+ * İki karo arasına toprak yol çizer (L biçimli). Su üstü köprü olur ve
+ * malzeme ister. Yollar yürüyüşü hızlandırır (GDD 13).
+ */
+export function buildRoad(
+  state: GameState,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+): CommandResult {
+  const plan = planRoad(state, roadLine(from, to));
+  if (plan.problem) return { ok: false, reason: plan.problem };
+  if (plan.tiles.length === 0) return { ok: false, reason: 'cmd.nothingToDo' };
+  const cost = plan.cost;
+  if (!(Object.keys(cost) as MaterialId[]).every((k) => state.resources[k] >= (cost[k] ?? 0))) {
+    return { ok: false, reason: 'cmd.notEnoughMaterials' };
+  }
+  for (const k of Object.keys(cost) as MaterialId[]) state.resources[k] -= cost[k] ?? 0;
+  state.roads.push(...plan.tiles);
+  state.layoutVersion += 1;
+  if (plan.bridges > 0) addLog(state, 'log.bridgeBuilt', 'good', { tiles: plan.bridges });
+  return { ok: true };
+}
+
+/** İki karo arasındaki yolu kaldırır. Köprü malzemesi geri alınır. */
+export function removeRoad(
+  state: GameState,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+): CommandResult {
+  const map = getMap(state);
+  const remove = new Set<number>();
+  for (const p of roadLine(from, to)) if (inBounds(p.x, p.y)) remove.add(tileIndex(p.x, p.y));
+  const kept = state.roads.filter((i) => !remove.has(i));
+  const removed = state.roads.length - kept.length;
+  if (removed === 0) return { ok: false, reason: 'cmd.nothingToDo' };
+  const bridges = state.roads.filter((i) => remove.has(i) && map.terrain[i] === TERRAIN.water).length;
+  const refund = bridgeCost(bridges);
+  for (const k of Object.keys(refund) as MaterialId[]) state.resources[k] += refund[k] ?? 0;
+  state.roads = kept;
+  state.layoutVersion += 1;
   return { ok: true };
 }

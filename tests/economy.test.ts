@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { TICKS_PER_DAY, TICKS_PER_MONTH } from '../src/data/calendar';
-import { CROPS, FIELD_TILES } from '../src/data/crops';
 import { FOODS } from '../src/data/resources';
 import { setWorkers } from '../src/sim/commands';
 import { createBuilding } from '../src/sim/entities';
+import { findSite } from '../src/sim/placement';
 import { totalFood } from '../src/sim/queries';
 import { createInitialState, runTicks } from '../src/sim/simulation';
 import type { GameState } from '../src/sim/state';
+import { fieldTiles, yieldPerTile } from '../src/sim/systems/farming';
 import { runProduction, type WorkDay } from '../src/sim/systems/production';
 import { monthlySpoilage } from '../src/sim/systems/spoilage';
 
@@ -73,7 +74,9 @@ describe('tarım takvimi (GDD 8)', () => {
     s.weather.cropMultiplier = 1;
     // Diğer işleri kapat ki tüm yetişkinler tarlaya gidebilsin.
     for (const b of s.buildings) b.desiredWorkers = 0;
-    const field = createBuilding(s, 'field', true);
+    const field = createBuilding(s, 'field', true, findSite(s, 'field')!);
+    // Hasat sığsın diye ambar.
+    for (let i = 0; i < 3; i++) createBuilding(s, 'granary', true, findSite(s, 'granary')!);
     setWorkers(s, field.id, farmers);
     return { s, field };
   }
@@ -81,15 +84,16 @@ describe('tarım takvimi (GDD 8)', () => {
   it('iki çiftçi Mart–Nisan\'da tarlayı eker, Eylül–Ekim\'de hasat eder', () => {
     const { s, field } = farmState(2);
     runTicks(s, 2 * TICKS_PER_MONTH);
-    expect(field.field!.sownTiles).toBeCloseTo(FIELD_TILES);
+    expect(field.field!.sownTiles).toBeCloseTo(fieldTiles(field));
     runTicks(s, 4 * TICKS_PER_MONTH - 1); // 31 Ağustos'un son adımı
     expect(field.field!.stage).toBe('growing');
     // Köylüler buğdaydan önce sebze yesin ki hasat ölçümü bozulmasın.
-    s.resources.vegetable = 5000;
+    s.resources.vegetable = 1500;
     const before = s.resources.wheat;
+    const expected = fieldTiles(field) * yieldPerTile(s, field);
     runTicks(s, 2 * TICKS_PER_MONTH);
     const harvested = s.resources.wheat - before;
-    expect(harvested).toBeGreaterThan(FIELD_TILES * CROPS.wheat.yieldPerTile * 0.95);
+    expect(harvested).toBeGreaterThan(expected * 0.95);
     expect(field.field!.stage).toBe('fallow');
     expect(s.stats.cropsLost).toBe(0);
   });

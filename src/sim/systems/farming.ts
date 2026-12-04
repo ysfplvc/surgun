@@ -1,6 +1,5 @@
 import {
   CROPS,
-  FIELD_TILES,
   GROWTH_START_MONTH,
   HARVEST_MONTHS,
   HARVEST_WORK_PER_TILE,
@@ -9,8 +8,20 @@ import {
   SOW_MONTHS,
   SOW_WORK_PER_TILE,
 } from '../../data/crops';
+import {
+  SOIL_CONDITION_MIN,
+  SOIL_FACTOR_MAX,
+  SOIL_FACTOR_MIN,
+  SOIL_FALLOW_GAIN,
+  SOIL_REFERENCE,
+  SOIL_ROTATION_GAIN,
+  SOIL_SAME_CROP_LOSS,
+} from '../../data/economy';
 import { addLog } from '../log';
-import type { GameState } from '../state';
+import { getMap, tileIndex } from '../map';
+import { buildingRect } from '../placement';
+import type { Building, GameState } from '../state';
+import { roomFor } from '../storage';
 import type { WorkDay } from './production';
 
 /**
@@ -18,17 +29,54 @@ import type { WorkDay } from './production';
  * Pencere kaçarsa kayıp olur, ama kısmi: ne kadar ekildiyse/hasat edildiyse o kadar.
  */
 
+/** Tarlanın karo sayısı (oyuncu alanı kendisi çizer). */
+export function fieldTiles(b: Pick<Building, 'w' | 'h'>): number {
+  return b.w * b.h;
+}
+
+/** Haritadaki ortalama toprak verimine göre çarpan (yorgunluk hariç). */
+export function landFertility(state: GameState, b: Building): number {
+  const map = getMap(state);
+  const r = buildingRect(b);
+  let sum = 0;
+  for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) sum += map.fertility[tileIndex(x, y)]!;
+  const avg = sum / (r.w * r.h);
+  return Math.max(SOIL_FACTOR_MIN, Math.min(SOIL_FACTOR_MAX, avg / SOIL_REFERENCE));
+}
+
+/** Tarlanın verim çarpanı: toprak × yorgunluk (GDD 8). */
+export function soilFactor(state: GameState, b: Building): number {
+  return landFertility(state, b) * (b.field?.soil ?? 1);
+}
+
+/** Karo başına beklenen hasat (bu yılın havasıyla). */
+export function yieldPerTile(state: GameState, b: Building): number {
+  if (!b.field) return 0;
+  return CROPS[b.field.crop].yieldPerTile * state.weather.cropMultiplier * soilFactor(state, b);
+}
+
 /** Ay başında tarla evrelerini ilerletir. */
 export function monthlyFarming(state: GameState, month: number): void {
   for (const b of state.buildings) {
     const f = b.field;
     if (!b.complete || !f) continue;
 
+    const tiles = fieldTiles(b);
     if (month === GROWTH_START_MONTH && f.stage === 'fallow') {
-      if (f.sownTiles > 0) f.stage = 'growing';
-      const unsown = FIELD_TILES - f.sownTiles;
+      // Toprak yorgunluğu: aynı ürün yorar, nöbetleşe ekim ve nadas dinlendirir.
+      if (f.sownTiles > 0) {
+        if (f.lastCrop === f.crop) f.soil -= SOIL_SAME_CROP_LOSS;
+        else if (f.lastCrop !== null) f.soil += SOIL_ROTATION_GAIN;
+        f.lastCrop = f.crop;
+        f.stage = 'growing';
+      } else {
+        f.soil += SOIL_FALLOW_GAIN;
+        f.lastCrop = null;
+      }
+      f.soil = Math.max(SOIL_CONDITION_MIN, Math.min(1, f.soil));
+      const unsown = tiles - f.sownTiles;
       if (f.sownTiles > 0 && unsown > 0.5) {
-        addLog(state, 'log.field.partlySown', 'warn', { percent: Math.round((f.sownTiles / FIELD_TILES) * 100) });
+        addLog(state, 'log.field.partlySown', 'warn', { percent: Math.round((f.sownTiles / tiles) * 100) });
       }
     }
     if (month === RIPE_MONTH && f.stage === 'growing') {
@@ -38,7 +86,7 @@ export function monthlyFarming(state: GameState, month: number): void {
     if (month === ROT_MONTH && f.stage === 'ripe') {
       const lostTiles = f.sownTiles - f.harvestedTiles;
       if (lostTiles > 0.5) {
-        const lost = lostTiles * CROPS[f.crop].yieldPerTile * state.weather.cropMultiplier;
+        const lost = lostTiles * yieldPerTile(state, b);
         state.stats.cropsLost += lost;
         addLog(state, 'log.field.rotted', 'bad', { amount: Math.round(lost) });
       }
@@ -61,16 +109,22 @@ export function dailyFarming(state: GameState, day: WorkDay): number {
     let effort = day.effort.get(b.id) ?? 0;
     if (effort <= 0) continue;
 
-    if (SOW_MONTHS.includes(day.month) && f.stage === 'fallow' && f.sownTiles < FIELD_TILES) {
-      const tiles = Math.min(FIELD_TILES - f.sownTiles, effort / SOW_WORK_PER_TILE);
+    const size = fieldTiles(b);
+    if (SOW_MONTHS.includes(day.month) && f.stage === 'fallow' && f.sownTiles < size) {
+      const tiles = Math.min(size - f.sownTiles, effort / SOW_WORK_PER_TILE);
       f.sownTiles += tiles;
       effort -= tiles * SOW_WORK_PER_TILE;
     } else if (HARVEST_MONTHS.includes(day.month) && f.stage === 'ripe' && f.harvestedTiles < f.sownTiles) {
-      const tiles = Math.min(f.sownTiles - f.harvestedTiles, effort / HARVEST_WORK_PER_TILE);
+      // Ambarda yer kalmadıysa hasat durur (ürün tarlada bekler, Kasım'da çürür).
+      const perTile = yieldPerTile(state, b);
+      const food = CROPS[f.crop].food;
+      const roomTiles = perTile > 0 ? roomFor(state, food) / perTile : Infinity;
+      const want = Math.min(f.sownTiles - f.harvestedTiles, effort / HARVEST_WORK_PER_TILE);
+      const tiles = Math.min(want, roomTiles);
+      if (tiles < want) state.stats.storageBlocked += (want - tiles) * perTile;
       f.harvestedTiles += tiles;
       effort -= tiles * HARVEST_WORK_PER_TILE;
-      const crop = CROPS[f.crop];
-      state.resources[crop.food] += tiles * crop.yieldPerTile * state.weather.cropMultiplier;
+      state.resources[food] += tiles * perTile;
       if (f.harvestedTiles >= f.sownTiles - 1e-6) {
         f.stage = 'fallow';
         f.sownTiles = 0;

@@ -13,6 +13,7 @@ import {
   PREGNANCY_MONTHS,
   STARVING_THRESHOLD,
 } from '../../data/population';
+import { NO_TOOL_EFFICIENCY } from '../../data/economy';
 import { ageOf } from '../queries';
 import type { Citizen, GameState } from '../state';
 
@@ -35,6 +36,7 @@ export function efficiency(state: GameState, c: Citizen): number {
   if (c.pregnancy && state.tick - c.pregnancy.conceivedTick >= (PREGNANCY_MONTHS - 2) * TICKS_PER_MONTH) {
     e *= LATE_PREGNANCY_EFFICIENCY;
   }
+  if (c.tool <= 0) e *= NO_TOOL_EFFICIENCY;
   return e;
 }
 

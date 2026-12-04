@@ -24,6 +24,12 @@ export interface Sample {
   variety: number;
   births: number;
   deaths: Record<DeathCause, number>;
+  /** Çalışanlardan aletsiz olanların oranı. */
+  noTools: number;
+  /** Köylülerden giysisiz olanların oranı. */
+  noClothes: number;
+  bread: number;
+  storageBlocked: number;
 }
 
 export interface RunResult {
@@ -48,6 +54,7 @@ function sample(state: GameState): Sample {
     else if (a < 55) adults++;
     else elders++;
   }
+  const workers = state.citizens.filter((c) => c.jobBuildingId !== null).length;
   return {
     year: ticksToYears(state.tick),
     population: state.citizens.length,
@@ -63,6 +70,10 @@ function sample(state: GameState): Sample {
     variety: dietVariety(state, DIET_GROUP_MIN_SHARE),
     births: state.stats.births,
     deaths: { ...state.stats.deaths },
+    noTools: workers > 0 ? state.citizens.filter((c) => c.jobBuildingId !== null && c.tool <= 0).length / workers : 0,
+    noClothes: state.citizens.length > 0 ? state.citizens.filter((c) => c.clothes <= 0).length / state.citizens.length : 0,
+    bread: state.resources.bread,
+    storageBlocked: state.stats.storageBlocked,
   };
 }
 

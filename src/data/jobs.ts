@@ -8,8 +8,8 @@ import type { ResourceId } from './resources';
  * dahil yaklaşık 4 kişiyi besler (GDD Bölüm 8).
  *
  * KAYNAK KORUNUMU (GDD 7.3): `input` tanımlı tarifler girdiyi tüketmeden
- * çıktı üretemez. Doğal kaynaktan toplama (`input` yok) M3'te harita
- * kaynaklarına (orman, av, balık stoku) bağlanacak.
+ * çıktı üretemez. Doğal kaynaktan toplayanlar (`source`) haritadaki stoğa
+ * bağlıdır: orman kesilir, av ve balık azalır (sim/systems/nature.ts).
  */
 
 export type JobId =
@@ -19,7 +19,18 @@ export type JobId =
   | 'fisher'
   | 'woodcutter'
   | 'splitter'
-  | 'quarrier';
+  | 'quarrier'
+  | 'forester'
+  | 'miner'
+  | 'smelter'
+  | 'blacksmith'
+  | 'tanner'
+  | 'tailor'
+  | 'miller'
+  | 'baker';
+
+/** Doğal kaynak türü: üretim bu kaynağın durumuna bağlıdır. */
+export type NaturalSource = 'forest' | 'wild' | 'game' | 'fish';
 
 export interface JobDef {
   nameKey: string;
@@ -31,37 +42,53 @@ export interface JobDef {
   monthly: readonly number[];
   /** Gıda üreticisi mi? (Botlar ve istatistikler için.) */
   food: boolean;
+  /** Doğal kaynaktan toplayan meslekler. */
+  source?: NaturalSource;
+  /**
+   * Günde depoya kaç kez gidip gelinir (GDD 7.4, 13). Yürüme mesafesi verimi
+   * düşürür: depo uzaksa iş yerinde daha az vakit kalır.
+   */
+  storageTrips: number;
 }
 
 const ALL_YEAR = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] as const;
 
 export const JOBS: Record<JobId, JobDef> = {
   // Çiftçinin işi tarım sistemi tarafından yürütülür (sim/systems/farming.ts).
-  farmer: { nameKey: 'job.farmer', output: {}, monthly: ALL_YEAR, food: true },
+  farmer: { nameKey: 'job.farmer', output: {}, monthly: ALL_YEAR, food: true, storageTrips: 1 },
   gatherer: {
     nameKey: 'job.gatherer',
     output: { fruit: 2.0 },
     //        Mar  Nis  May  Haz  Tem  Ağu  Eyl  Eki  Kas  Ara Oca Şub
     monthly: [0.3, 0.8, 1.0, 1.0, 1.2, 1.2, 1.3, 0.8, 0.3, 0, 0, 0],
     food: true,
+    source: 'wild',
+    storageTrips: 2,
   },
   hunter: {
     nameKey: 'job.hunter',
-    output: { meat: 1.4 },
+    // Av eti ve post (deri → giysi zinciri).
+    output: { meat: 1.4, hide: 0.08 },
     monthly: [1, 1, 1, 1, 1, 1, 1, 1, 0.9, 0.7, 0.7, 0.7],
     food: true,
+    source: 'game',
+    storageTrips: 1,
   },
   fisher: {
     nameKey: 'job.fisher',
     output: { fish: 1.6 },
     monthly: [0.8, 1, 1, 1, 1, 1, 1, 0.9, 0.7, 0.4, 0.4, 0.5],
     food: true,
+    source: 'fish',
+    storageTrips: 2,
   },
   woodcutter: {
     nameKey: 'job.woodcutter',
     output: { logs: 1.5 },
     monthly: [1, 1, 1, 1, 1, 1, 1, 1, 1, 0.8, 0.8, 0.8],
     food: false,
+    source: 'forest',
+    storageTrips: 2,
   },
   splitter: {
     nameKey: 'job.splitter',
@@ -69,11 +96,73 @@ export const JOBS: Record<JobId, JobDef> = {
     output: { firewood: 3 },
     monthly: ALL_YEAR,
     food: false,
+    storageTrips: 2,
   },
   quarrier: {
     nameKey: 'job.quarrier',
     output: { stone: 1 },
     monthly: [1, 1, 1, 1, 1, 1, 1, 1, 1, 0.8, 0.8, 0.8],
     food: false,
+    storageTrips: 2,
+  },
+  // Ormancının işi doğa sistemi tarafından yürütülür: fidan diker (sim/systems/nature.ts).
+  forester: { nameKey: 'job.forester', output: {}, monthly: [1, 1, 1, 1, 1, 1, 1, 1, 0.5, 0, 0, 0.5], food: false, storageTrips: 0 },
+  // ---- Demir zinciri: cevher → külçe → alet (GDD 7.2) ----
+  miner: {
+    nameKey: 'job.miner',
+    output: { iron_ore: 0.6 },
+    monthly: ALL_YEAR,
+    food: false,
+    storageTrips: 1,
+  },
+  smelter: {
+    nameKey: 'job.smelter',
+    input: { iron_ore: 0.8, firewood: 0.4 },
+    output: { iron: 0.4 },
+    monthly: ALL_YEAR,
+    food: false,
+    storageTrips: 2,
+  },
+  blacksmith: {
+    nameKey: 'job.blacksmith',
+    input: { iron: 0.2, logs: 0.2 },
+    output: { tools: 0.2 },
+    monthly: ALL_YEAR,
+    food: false,
+    storageTrips: 1,
+  },
+  // ---- Deri zinciri: post → deri → giysi ----
+  tanner: {
+    nameKey: 'job.tanner',
+    input: { hide: 0.4 },
+    output: { leather: 0.4 },
+    monthly: ALL_YEAR,
+    food: false,
+    storageTrips: 1,
+  },
+  tailor: {
+    nameKey: 'job.tailor',
+    input: { leather: 0.25 },
+    output: { clothes: 0.25 },
+    monthly: ALL_YEAR,
+    food: false,
+    storageTrips: 1,
+  },
+  // ---- Ekmek zinciri: buğday → un → ekmek ----
+  miller: {
+    nameKey: 'job.miller',
+    input: { wheat: 10 },
+    output: { flour: 10 },
+    monthly: ALL_YEAR,
+    food: false,
+    storageTrips: 2,
+  },
+  baker: {
+    nameKey: 'job.baker',
+    input: { flour: 8, firewood: 0.5 },
+    output: { bread: 8 },
+    monthly: ALL_YEAR,
+    food: true,
+    storageTrips: 2,
   },
 };

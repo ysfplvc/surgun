@@ -4,7 +4,7 @@ import { MAP_SIZE, TERRAIN } from '../data/map';
 import { AGE_CHILD, AGE_WORK } from '../data/population';
 import { inBounds, tileIndex, type WorldMap } from '../sim/map';
 import { findPath, type Tile } from '../sim/pathfinding';
-import { blockingGrid, buildingRect, doorTile, isWalkable, villageCenter } from '../sim/placement';
+import { buildingRect, doorTile, isWalkable, layoutGrids, villageCenter, type Grids } from '../sim/placement';
 import { ageOf } from '../sim/queries';
 import type { Building, Citizen, GameState } from '../sim/state';
 import { canWork } from '../sim/systems/workforce';
@@ -52,7 +52,11 @@ export class CitizensView {
   private readonly agents = new Map<number, Agent>();
   private readonly bodies: THREE.InstancedMesh;
   private readonly heads: THREE.InstancedMesh;
-  private blocking: Int32Array = new Int32Array(MAP_SIZE * MAP_SIZE);
+  private grids: Grids = {
+    occupancy: new Int32Array(MAP_SIZE * MAP_SIZE),
+    blocking: new Int32Array(MAP_SIZE * MAP_SIZE),
+    road: new Uint8Array(MAP_SIZE * MAP_SIZE),
+  };
   private buildingsKey = '';
   private pathBudget = 0;
 
@@ -74,7 +78,7 @@ export class CitizensView {
     const key = state.buildings.map((b) => `${b.id}:${b.x}:${b.y}:${b.rot}`).join(',');
     if (key !== this.buildingsKey) {
       this.buildingsKey = key;
-      this.blocking = blockingGrid(state);
+      this.grids = layoutGrids(state);
     }
     this.pathBudget = MAX_PATHS_PER_FRAME;
     const gameDt = dt * speed;
@@ -131,7 +135,7 @@ export class CitizensView {
       if (this.pathBudget <= 0) return;
       this.pathBudget--;
       const from = { x: Math.floor(a.x), y: Math.floor(a.z) };
-      const path = findPath(this.map, this.blocking, from, a.goal.tile, 6000);
+      const path = findPath(this.map, this.grids, from, a.goal.tile, 6000);
       a.hideOnArrive = a.goal.hide;
       a.stayLeft = a.goal.stay;
       a.goal = null;
@@ -200,7 +204,7 @@ export class CitizensView {
         a.wentToWork = !a.wentToWork;
         if (!a.wentToWork) return rest;
         const site = sites[c.id % sites.length]!;
-        const door = doorTile(site, this.map, this.blocking);
+        const door = doorTile(site, this.map, this.grids);
         if (door) return { tile: door, stay: 8 + Math.random() * 6, hide: false };
       }
       // Boştaki işçi: meydanda dolaşır.
@@ -214,7 +218,7 @@ export class CitizensView {
   private workSpot(job: Building): { tile: Tile; stay: number; hide: boolean } {
     const stay = 10 + Math.random() * 8;
     const r = buildingRect(job);
-    const door = doorTile(job, this.map, this.blocking) ?? { x: r.x, y: r.y + r.h };
+    const door = doorTile(job, this.map, this.grids) ?? { x: r.x, y: r.y + r.h };
     switch (job.type) {
       case 'field':
         return {
@@ -249,7 +253,7 @@ export class CitizensView {
   ): Tile {
     const homeId = c.householdId !== null ? homeOf.get(c.householdId) : null;
     const home = homeId != null ? byId.get(homeId) : undefined;
-    const door = home ? doorTile(home, this.map, this.blocking) : null;
+    const door = home ? doorTile(home, this.map, this.grids) : null;
     return door ?? this.near(villageCenter(state, this.map), 3);
   }
 
@@ -262,7 +266,7 @@ export class CitizensView {
     for (let k = 0; k < 24; k++) {
       const x = center.x + Math.round((Math.random() * 2 - 1) * radius);
       const y = center.y + Math.round((Math.random() * 2 - 1) * radius);
-      if (!isWalkable(this.map, this.blocking, x, y)) continue;
+      if (!isWalkable(this.map, this.grids, x, y)) continue;
       if (ok(tileIndex(x, y), x, y)) return { x, y };
     }
     return null;

@@ -15,14 +15,17 @@ export interface WorldMap {
   size: number;
   /** Karo türü (TERRAIN). */
   terrain: Uint8Array;
-  /** 1 = karoda ağaç var. */
+  /** 1 = karoda ağaç var (başlangıçta; kesilen ve dikilen ağaçlar state.trees'te). */
   forest: Uint8Array;
+  /** 1 = kayalık karoda demir yatağı var. */
+  ore: Uint8Array;
   /** Toprak verimi 0..100 (M3'te tarla verimine bağlanacak). */
   fertility: Uint8Array;
   /** En yakın su / kaya / ağaç karosuna uzaklık (8 yönlü adım, en fazla 255). */
   distWater: Uint8Array;
   distRock: Uint8Array;
   distForest: Uint8Array;
+  distOre: Uint8Array;
   /** Sürgünlerin vadiye vardığı nokta: köy meydanı buraya kurulur. */
   start: { x: number; y: number };
 }
@@ -146,10 +149,12 @@ export function generateMap(seed: number): WorldMap {
     size: S,
     terrain: new Uint8Array(n),
     forest: new Uint8Array(n),
+    ore: new Uint8Array(n),
     fertility: new Uint8Array(n),
     distWater: new Uint8Array(n),
     distRock: new Uint8Array(n),
     distForest: new Uint8Array(n),
+    distOre: new Uint8Array(n),
     start: { x: 0, y: 0 },
   };
 
@@ -212,6 +217,37 @@ export function generateMap(seed: number): WorldMap {
     }
   }
 
+  // Demir yatakları: biri başlangıçla aynı yakada ve yakında (köprü gerekmeden), biri rastgele.
+  const startSide = Math.sign(stx + 0.5 - riverX(sty));
+  const placeOre = (near: boolean, k: number) => {
+    for (let attempt = 0; attempt < 60; attempt++) {
+      let cx: number;
+      let cy: number;
+      if (near) {
+        const angle = nextFloat(rng) * Math.PI * 2;
+        const dist = MAP_GEN.oreNearDistance[0] + nextFloat(rng) * (MAP_GEN.oreNearDistance[1] - MAP_GEN.oreNearDistance[0]);
+        cx = Math.round(stx + Math.cos(angle) * dist);
+        cy = Math.round(sty + Math.sin(angle) * dist);
+      } else {
+        cx = nextInt(rng, 8, S - 8);
+        cy = nextInt(rng, 8, S - 8);
+      }
+      if (cx < 4 || cy < 4 || cx >= S - 4 || cy >= S - 4) continue;
+      if (map.terrain[tileIndex(cx, cy)] !== TERRAIN.grass) continue;
+      if (near && Math.sign(cx + 0.5 - riverX(cy)) !== startSide) continue;
+      if (nearStart(cx, cy, MAP_GEN.startClearing + 3)) continue;
+      paintBlob(map, cx, cy, MAP_GEN.oreRadius, salt + 150 + k, (i) => {
+        if (map.terrain[i] === TERRAIN.grass || map.terrain[i] === TERRAIN.rock) {
+          map.terrain[i] = TERRAIN.rock;
+          map.ore[i] = 1;
+        }
+      });
+      return;
+    }
+  };
+  placeOre(true, 0);
+  placeOre(false, 1);
+
   // Orman ve toprak verimi.
   const waterDist = distanceField((i) => map.terrain[i] === TERRAIN.water);
   for (let y = 0; y < S; y++) {
@@ -230,6 +266,7 @@ export function generateMap(seed: number): WorldMap {
   map.distWater = waterDist;
   map.distRock = distanceField((i) => map.terrain[i] === TERRAIN.rock);
   map.distForest = distanceField((i) => map.forest[i] === 1);
+  map.distOre = distanceField((i) => map.ore[i] === 1);
   return map;
 }
 

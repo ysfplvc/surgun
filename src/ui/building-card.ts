@@ -1,8 +1,13 @@
 import { BUILDINGS } from '../data/buildings';
-import { FIELD_TILES } from '../data/crops';
 import type { CropId } from '../data/crops';
+import { JOBS } from '../data/jobs';
 import { t } from '../i18n';
+import { maxWorkersOf } from '../sim/placement';
 import { findBuilding, occupancyByHome } from '../sim/queries';
+import { storageUse } from '../sim/storage';
+import { fieldTiles, landFertility } from '../sim/systems/farming';
+import { homeOf, travelFactor } from '../sim/systems/logistics';
+import { naturalFactor, treesAround } from '../sim/systems/nature';
 import type { Building, GameState } from '../sim/state';
 import { BUILDING_ICONS } from './build-menu';
 import { button, el } from './dom';
@@ -106,7 +111,7 @@ export class BuildingCard {
       this.workersText.textContent = t('card.workers', {
         assigned: assigned.length,
         desired: b.desiredWorkers,
-        max: def.maxWorkers ?? 0,
+        max: maxWorkersOf(b),
       });
     }
 
@@ -143,7 +148,8 @@ export class BuildingCard {
     }
     if (b.field) {
       const f = b.field;
-      const percent = (x: number) => Math.round((x / FIELD_TILES) * 100);
+      const tiles = fieldTiles(b);
+      const percent = (x: number) => Math.round((x / tiles) * 100);
       const status =
         f.stage === 'fallow'
           ? f.sownTiles > 0
@@ -152,17 +158,54 @@ export class BuildingCard {
           : f.stage === 'growing'
             ? t('card.field.growing', { percent: percent(f.sownTiles) })
             : t('card.field.ripe', { percent: Math.round((f.harvestedTiles / Math.max(1, f.sownTiles)) * 100) });
-      return { status, detail: workerNames.length ? t('card.workerNames', { names: workerNames.join(', ') }) : t('card.calendarHint') };
+      const soil = t('card.field.size', {
+        w: b.w,
+        h: b.h,
+        fertility: Math.round(landFertility(state, b) * 100),
+        condition: Math.round(f.soil * 100),
+      });
+      const lines = [workerNames.length ? t('card.workerNames', { names: workerNames.join(', ') }) : t('card.calendarHint'), soil];
+      if (f.soil < 0.95) lines.push(t('card.field.rotation'));
+      lines.push(this.travelLine(state, b));
+      return { status, detail: lines.join('\n') };
     }
-    if (def.granaryCapacity) {
-      return { status: t('card.granary', { capacity: def.granaryCapacity }), detail: '' };
-    }
-    if (b.type === 'town_square') {
-      return { status: t('card.square', { people: state.citizens.length }), detail: '' };
-    }
-    return {
-      status: def.job ? t(`job.${def.job}`) : '',
-      detail: workerNames.length ? t('card.workerNames', { names: workerNames.join(', ') }) : t('card.noWorkers'),
+    const storageLines = (): string => {
+      const use = storageUse(state);
+      const cap = use.capacity.general + use.capacity.food + use.capacity.goods;
+      const free = Math.max(0, cap - use.food - use.goods);
+      return t('card.storageTotal', { food: Math.round(use.food), goods: Math.round(use.goods), free: Math.round(free) });
     };
+    if (b.type === 'town_square') {
+      return { status: t('card.square', { people: state.citizens.length }), detail: storageLines() };
+    }
+    if (def.storage) {
+      return {
+        status: t('card.storage', { capacity: def.storage.capacity, kind: t(`card.storageKind.${def.storage.kind}`) }),
+        detail: storageLines(),
+      };
+    }
+    const lines = [workerNames.length ? t('card.workerNames', { names: workerNames.join(', ') }) : t('card.noWorkers')];
+    const source = def.job ? JOBS[def.job].source : undefined;
+    if (source === 'forest') {
+      const trees = treesAround(state, b);
+      lines.push(trees > 0 ? t('card.trees', { trees }) : t('card.noTrees'));
+    } else if (source === 'wild') {
+      lines.push(t('card.wildFood', { percent: Math.round(naturalFactor(state, b) * 100) }));
+    } else if (source === 'game' || source === 'fish') {
+      lines.push(t('card.wildlife', { percent: Math.round(b.stock * 100) }));
+    } else if (def.job === 'forester') {
+      lines.push(t('card.saplings', { count: Object.keys(state.trees.planted).length }));
+    }
+    if (def.job) lines.push(this.travelLine(state, b));
+    return { status: def.job ? t(`job.${def.job}`) : '', detail: lines.join('\n') };
+  }
+
+  /** İşçilerin ortalama yürüme verimi (işçi yoksa meydandan gelen biri için). */
+  private travelLine(state: GameState, b: Building): string {
+    const workers = state.citizens.filter((c) => c.jobBuildingId === b.id);
+    const byId = new Map(state.buildings.map((x) => [x.id, x]));
+    const factors = workers.length ? workers.map((c) => travelFactor(state, homeOf(state, c, byId), b)) : [travelFactor(state, null, b)];
+    const avg = factors.reduce((s, x) => s + x, 0) / factors.length;
+    return avg <= 0 ? t('card.unreachable') : t('card.travel', { percent: Math.round(avg * 100) });
   }
 }

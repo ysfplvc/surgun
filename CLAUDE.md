@@ -54,15 +54,14 @@ tests/      Vitest testleri
 
 ## Yol haritası durumu
 
-GDD Bölüm 22'deki aşamalar. **Şu an: M0, M1 ve M2 tamamlandı → sırada M3 (ekonomi derinliği: üretim zincirleri, depolama, lojistik, tarla alanları, toprak verimi).**
+GDD Bölüm 22'deki aşamalar. **Şu an: M0–M3 tamamlandı → sırada M4 (mobil arayüz: tüm paneller, tahminler, grafikler, bildirimler).**
 
-Harita GameState'te saklanmaz; `sim/map.ts` tohumdan üretir ve önbelleğe alır. Binaların kapladığı alan `state.buildings`'ten hesaplanır (`sim/placement.ts`). Köylü yürüyüşü yalnızca görseldir (`render/citizens-view.ts`); üretimi etkilemez.
+Harita GameState'te saklanmaz; `sim/map.ts` tohumdan üretir ve önbelleğe alır. Yerleşimden türeyen ızgaralar (doluluk, engel, yol) `sim/placement.ts` içinde `layoutVersion`'a göre önbelleğe alınır: bina kurulunca, bitince, yıkılınca ya da yol değişince `state.layoutVersion` artırılmalı. Yürüme mesafeleri (`sim/systems/logistics.ts`) de aynı sürümle önbelleğe alınır.
 
-M1–M2'den kalan ve M3'e bırakılan bilinen konular:
-- Yürüme mesafesi üretimi etkilemiyor; köprü ve yol yok (nehrin karşı yakasına geçilemez).
-- Toprak verimi haritada var ama tarla verimine bağlı değil.
-- Küçük kurucu nüfusta akraba evliliği yasağı bazı tohumlarda evliliği tıkıyor (nüfus 100 yılda 8'e inebiliyor); göç (M5) bunu çözecek.
-- Depo kapasitesi yok: kütük ve taş sınırsız birikebiliyor (botlar kendini kısıyor, oyuncu kısmayabilir).
-- Doğal kaynaklar tükenmiyor (orman, av, balık stoku, toprak verimi).
-- Alet ve giysi aşınması henüz yok.
+M3'te eklenen önemli parçalar: `sim/storage.ts` (depo kapasitesi, `store()`), `sim/trees.ts` + `sim/systems/nature.ts` (orman, av, balık), `sim/systems/wear.ts` (alet/giysi), `sim/systems/logistics.ts` (yürüme verimi), `sim/roads.ts` (yol/köprü planı), `sim/siting.ts` (botlar ve başlangıç için akıllı yer seçimi). Önbellekler durumun parçası değildir; sonucu etkileyen her şey durumdan türetilmeli (ör. `Building.nearTrees` durumda tutulur ki kayıttan sonra da aynı sonuç çıksın).
+
+Bilinen konular:
+- Küçük kurucu nüfusta akraba evliliği yasağı ve cinsiyet dengesizliği bazı tohumlarda evliliği tıkıyor (8 tohumluk koşuda bir köy 96. yılda tükenebiliyor); göç (M5) bunu çözecek.
 - Makul botla sağlık hep %100; sağlık sistemi yalnızca kriz anında devreye giriyor.
+- Bot, nehrin öte yakasına köprü kurmayı bilmiyor; yalnızca köyün yakasını kullanıyor.
+- Köylü yürüyüşü görseldir; üretime etkisi `logistics.ts`'deki formülle hesaplanır (tek tek taşıma yok).

@@ -1,13 +1,19 @@
 import * as THREE from 'three';
 import type { SeasonId } from '../data/calendar';
+import { SAPLING_YEARS } from '../data/economy';
 import { MAP_SIZE, TERRAIN } from '../data/map';
+import { TICKS_PER_MONTH } from '../data/calendar';
+import { yearsToTicks } from '../sim/calendar';
 import { tileIndex, type WorldMap } from '../sim/map';
+import { layoutGrids } from '../sim/placement';
+import type { GameState } from '../sim/state';
+import { hasTree } from '../sim/trees';
 import { tileHash, tileToWorldX, tileToWorldZ } from './coords';
 
 /**
  * Arazi görünümü: zemin dokusu (karo başına renk), su, ağaçlar ve kayalar.
- * Harita tohumdan üretildiği için bu görünüm yalnızca yeni oyun / kayıt yüklemede kurulur.
- * Binaların altındaki ağaçlar gizlenir (inşaat ağaçları temizler).
+ * Harita tohumdan üretildiği için arazi yalnızca yeni oyun / kayıt yüklemede kurulur;
+ * ağaçlar (kesilen, dikilen), yollar ve köprüler durum değiştikçe güncellenir.
  */
 
 interface SeasonPalette {
@@ -28,6 +34,9 @@ const PALETTES: Record<SeasonId, SeasonPalette> = {
 const SAND = new THREE.Color(0xcdb989);
 const ROCK = new THREE.Color(0x8d8a84);
 const RIVERBED = new THREE.Color(0x2f5d73);
+const ROAD = new THREE.Color(0x9c7c55);
+const SAPLING_TICKS = yearsToTicks(SAPLING_YEARS);
+const TILE_COUNT = MAP_SIZE * MAP_SIZE;
 
 export class TerrainView {
   readonly group = new THREE.Group();
@@ -38,7 +47,10 @@ export class TerrainView {
   private readonly waterMat = new THREE.MeshLambertMaterial({ color: PALETTES.spring.water, transparent: true, opacity: 0.82 });
   private readonly leaves: THREE.InstancedMesh;
   private readonly trunks: THREE.InstancedMesh;
-  private readonly treeMatrices: { tile: number; matrix: THREE.Matrix4 }[] = [];
+  private readonly bridges: THREE.InstancedMesh;
+  /** Görünüm durumu: 1 = yol (karada), 2 = kesilmiş orman. */
+  private readonly ground = new Uint8Array(TILE_COUNT);
+  private syncKey = '';
 
   private palette: Record<keyof SeasonPalette, THREE.Color>;
   private target: SeasonId = 'spring';
@@ -72,48 +84,91 @@ export class TerrainView {
     this.group.add(this.buildWater());
     this.group.add(this.buildRocks());
 
-    // Ağaçlar.
+    // Ağaçlar (her karoya en fazla bir ağaç; kapasite tüm harita).
     const leavesGeo = new THREE.ConeGeometry(0.55, 1.6, 6);
     leavesGeo.translate(0, 1.35, 0);
     const trunkGeo = new THREE.CylinderGeometry(0.1, 0.14, 0.6, 5);
     trunkGeo.translate(0, 0.3, 0);
-    const pos = new THREE.Vector3();
-    const quat = new THREE.Quaternion();
-    const scale = new THREE.Vector3();
-    const up = new THREE.Vector3(0, 1, 0);
-    for (let y = 0; y < MAP_SIZE; y++) {
-      for (let x = 0; x < MAP_SIZE; x++) {
-        const i = tileIndex(x, y);
-        if (!map.forest[i]) continue;
-        const s = 0.7 + tileHash(x, y, 3) * 0.55;
-        pos.set(tileToWorldX(x + 0.25 + tileHash(x, y, 1) * 0.5), 0, tileToWorldZ(y + 0.25 + tileHash(x, y, 2) * 0.5));
-        quat.setFromAxisAngle(up, tileHash(x, y, 4) * Math.PI);
-        scale.set(s, s * (0.85 + tileHash(x, y, 5) * 0.3), s);
-        this.treeMatrices.push({ tile: i, matrix: new THREE.Matrix4().compose(pos, quat, scale) });
-      }
-    }
-    this.leaves = new THREE.InstancedMesh(leavesGeo, this.leavesMat, this.treeMatrices.length);
-    this.trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: 0x6b4a2b }), this.treeMatrices.length);
+    this.leaves = new THREE.InstancedMesh(leavesGeo, this.leavesMat, TILE_COUNT);
+    this.trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: 0x6b4a2b }), TILE_COUNT);
     this.leaves.castShadow = this.trunks.castShadow = true;
+    this.leaves.count = this.trunks.count = 0;
     this.group.add(this.leaves, this.trunks);
-    this.setCleared(new Int32Array(MAP_SIZE * MAP_SIZE));
+
+    // Köprüler: su üstündeki yol karolarına tahta döşeme.
+    const deck = new THREE.BoxGeometry(1, 0.14, 1);
+    deck.translate(0, 0.12, 0);
+    this.bridges = new THREE.InstancedMesh(deck, new THREE.MeshLambertMaterial({ color: 0x7a5634 }), 1024);
+    this.bridges.count = 0;
+    this.bridges.castShadow = this.bridges.receiveShadow = true;
+    this.group.add(this.bridges);
 
     this.setSeason('spring', true);
   }
 
-  /** Bina kaplayan karolardaki ağaçları gizler. */
-  setCleared(occupancy: Int32Array): void {
+  /**
+   * Ağaçları, yolları ve köprüleri durumla eşler. Ucuz bir anahtarla yalnızca
+   * yerleşim, orman ya da ay değiştiğinde yeniden kurulur.
+   */
+  sync(state: GameState): void {
+    const felled = Object.keys(state.trees.felled);
+    const planted = Object.keys(state.trees.planted);
+    const key = `${state.layoutVersion}|${felled.length}|${planted.length}|${Math.floor(state.tick / TICKS_PER_MONTH)}`;
+    if (key === this.syncKey) return;
+    this.syncKey = key;
+    const map = this.map;
+    const grids = layoutGrids(state);
+
+    // Ağaçlar.
+    const m = new THREE.Matrix4();
     let n = 0;
-    for (const t of this.treeMatrices) {
-      if (occupancy[t.tile] !== 0) continue;
-      this.leaves.setMatrixAt(n, t.matrix);
-      this.trunks.setMatrixAt(n, t.matrix);
+    for (let i = 0; i < TILE_COUNT; i++) {
+      const p = state.trees.planted[i];
+      if (p !== undefined) {
+        if (grids.occupancy[i] !== 0 || grids.road[i]) continue;
+        const growth = Math.min(1, (state.tick - p) / SAPLING_TICKS);
+        this.treeMatrix(i, 0.3 + 0.7 * growth, m);
+      } else if (hasTree(state, map, grids, i)) {
+        this.treeMatrix(i, 1, m);
+      } else continue;
+      this.leaves.setMatrixAt(n, m);
+      this.trunks.setMatrixAt(n, m);
       n++;
     }
     this.leaves.count = this.trunks.count = n;
     this.leaves.instanceMatrix.needsUpdate = this.trunks.instanceMatrix.needsUpdate = true;
     this.leaves.computeBoundingSphere();
     this.trunks.computeBoundingSphere();
+
+    // Zemin: yollar ve kesilmiş orman.
+    this.ground.fill(0);
+    for (const k of felled) this.ground[Number(k)] = 2;
+    let b = 0;
+    const pos = new THREE.Vector3();
+    const one = new THREE.Vector3(1, 1, 1);
+    const q = new THREE.Quaternion();
+    for (const i of state.roads) {
+      if (map.terrain[i] === TERRAIN.water) {
+        if (b >= this.bridges.instanceMatrix.count) continue;
+        const x = i % MAP_SIZE;
+        const y = (i - x) / MAP_SIZE;
+        pos.set(tileToWorldX(x + 0.5), 0, tileToWorldZ(y + 0.5));
+        this.bridges.setMatrixAt(b++, m.compose(pos, q, one));
+      } else this.ground[i] = 1;
+    }
+    this.bridges.count = b;
+    this.bridges.instanceMatrix.needsUpdate = true;
+    this.bridges.computeBoundingSphere();
+    this.paintGround();
+  }
+
+  private treeMatrix(i: number, size: number, out: THREE.Matrix4): void {
+    const x = i % MAP_SIZE;
+    const y = (i - x) / MAP_SIZE;
+    const s = (0.7 + tileHash(x, y, 3) * 0.55) * size;
+    const pos = new THREE.Vector3(tileToWorldX(x + 0.25 + tileHash(x, y, 1) * 0.5), 0, tileToWorldZ(y + 0.25 + tileHash(x, y, 2) * 0.5));
+    const quat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), tileHash(x, y, 4) * Math.PI);
+    out.compose(pos, quat, new THREE.Vector3(s, s * (0.85 + tileHash(x, y, 5) * 0.3), s));
   }
 
   setSeason(season: SeasonId, instant = false): void {
@@ -154,8 +209,9 @@ export class TerrainView {
         const terrain = m.terrain[i];
         if (terrain === TERRAIN.water) c.copy(RIVERBED);
         else if (terrain === TERRAIN.rock) c.copy(ROCK).lerp(this.palette.grass, winter ? 0.5 : 0);
+        else if (this.ground[i] === 1) c.copy(ROAD).lerp(this.palette.grass, winter ? 0.45 : 0);
         else {
-          c.copy(m.forest[i] ? this.palette.forestFloor : this.palette.grass);
+          c.copy(m.forest[i] && this.ground[i] !== 2 ? this.palette.forestFloor : this.palette.grass);
           if (!winter) c.multiplyScalar(0.86 + (m.fertility[i]! / 100) * 0.26);
           if (m.distWater[i] === 1) c.lerp(SAND, winter ? 0.2 : 0.55);
         }

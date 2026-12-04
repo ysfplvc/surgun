@@ -3,6 +3,7 @@ import { t } from '../i18n';
 import { dateFromTick, monthDef } from '../sim/calendar';
 import { ageOf, averageHealth, foodMonthsLeft, totalFood } from '../sim/queries';
 import { SPEEDS, type GameState, type Speed } from '../sim/state';
+import { storageUse } from '../sim/storage';
 import { el } from './dom';
 
 export interface HudActions {
@@ -116,6 +117,25 @@ export class Hud {
     wood.value.textContent = Math.round(state.resources.firewood).toLocaleString('tr-TR');
     wood.sub.textContent = `${t('hud.logs')} ${Math.round(state.resources.logs)} · ${t('hud.stone')} ${Math.round(state.resources.stone)}`;
 
+    const use = storageUse(state);
+    const capacity = use.capacity.general + use.capacity.food + use.capacity.goods;
+    const store = this.chip('storage', '📦', t('hud.storage'));
+    const full = capacity > 0 ? (use.food + use.goods) / capacity : 1;
+    store.value.textContent = `%${Math.min(999, Math.round(full * 100))}`;
+    store.sub.textContent = t('hud.storageDetail', {
+      food: Math.round(use.food),
+      goods: Math.round(use.goods),
+      free: Math.round(Math.max(0, capacity - use.food - use.goods)),
+    });
+    store.value.classList.toggle('warn', full >= 0.95);
+
+    const noTools = state.citizens.filter((c) => c.jobBuildingId !== null && c.tool <= 0).length;
+    const noClothes = state.citizens.filter((c) => c.clothes <= 0).length;
+    const goods = this.chip('goods', '🔨', `${t('hud.tools')} / ${t('hud.clothes')}`);
+    goods.value.textContent = `${Math.floor(state.resources.tools)} / ${Math.floor(state.resources.clothes)}`;
+    goods.sub.textContent = t('hud.goodsDetail', { tools: noTools, clothes: noClothes });
+    goods.value.classList.toggle('warn', noTools + noClothes > 0);
+
     const health = this.chip('health', '❤️', t('hud.health'));
     health.value.textContent = `%${Math.round(averageHealth(state))}`;
     health.sub.textContent = '';
@@ -143,8 +163,9 @@ export class Hud {
     this.updateLog(state);
     const d = dateFromTick(state.tick);
     const dateText = t('hud.date', { day: d.day + 1, month: t(monthDef(d.month).nameKey) });
-    if (dateText !== this.lastDateText) {
-      this.lastDateText = dateText;
+    const dateKey = `${d.year}|${dateText}`;
+    if (dateKey !== this.lastDateText) {
+      this.lastDateText = dateKey;
       this.date.textContent = dateText;
       this.year.textContent = t('hud.year', { year: d.year });
       const season = SEASONS[d.season];

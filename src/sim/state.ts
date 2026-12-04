@@ -28,12 +28,31 @@ export interface GameState {
   households: Household[];
   buildings: Building[];
   resources: Record<ResourceId, number>;
+  /**
+   * Yerleşim sürümü: bina, yol veya inşaat durumu değişince artar.
+   * Yol ve mesafe önbellekleri buna bakarak yenilenir (durumun parçası değildir).
+   */
+  layoutVersion: number;
+  /** Yol karoları (karo dizini, artan sırada). Su üstündekiler köprüdür. */
+  roads: number[];
+  /** Haritanın başlangıç ormanına göre değişiklikler (GDD 4). */
+  trees: TreeState;
 
   weather: WeatherState;
   /** Son ~90 günde yenen gıdanın gruplara göre payı (çeşitlilik için). */
   diet: Record<FoodGroup, number>;
   stats: Stats;
   log: LogEntry[];
+}
+
+/**
+ * Kesilen ve dikilen ağaçlar. Anahtar: karo dizini.
+ *  - felled: kesildiği adım. Doğal olarak NATURAL_REGROWTH_YEARS sonra geri gelir.
+ *  - planted: fidanın dikildiği adım. SAPLING_YEARS sonra kesilebilir ağaç olur.
+ */
+export interface TreeState {
+  felled: Record<number, number>;
+  planted: Record<number, number>;
 }
 
 export type Gender = 'M' | 'F';
@@ -62,6 +81,10 @@ export interface Citizen {
   widowedTick: number | null;
   /** Son sağlık kaybının sebebi (sağlık sıfırlanırsa ölüm sebebi olarak kullanılır). */
   lastHarm: 'starvation' | 'cold' | null;
+  /** Aletin kalan ömrü (çalışılan gün). 0 = aleti yok (GDD 7.6). */
+  tool: number;
+  /** Giysinin kalan ömrü (gün). 0 = giysisi yok. */
+  clothes: number;
 }
 
 export interface Household {
@@ -79,6 +102,18 @@ export interface Building {
   y: number;
   /** 0 = tanımdaki gibi, 1 = 90° döndürülmüş (genişlik ve derinlik yer değiştirir). */
   rot: 0 | 1;
+  /** Döndürülmemiş boyut (karo). Çoğu bina için tanımdaki boyut; tarlayı oyuncu çizer. */
+  w: number;
+  h: number;
+  /** Av / balık stoğu (kapasiteye oranı, 0..1). Diğer binalarda 0. */
+  stock: number;
+  /** Oduncunun şu an kestiği karo ve o karodan çıkan kütük. */
+  cut: { tile: number; logs: number } | null;
+  /**
+   * Çevredeki olgun ağaçlı karo sayısı (toplayıcı ve avcı için). Ay başında
+   * güncellenir; -1 = henüz sayılmadı. Durumda tutulur ki kayıttan sonra da aynı olsun.
+   */
+  nearTrees: number;
   /** İnşaat bitti mi? */
   complete: boolean;
   /** Tamamlanan inşaat işi (işçi-günü). */
@@ -97,6 +132,10 @@ export interface FieldState {
   sownTiles: number;
   /** Bu yıl hasat edilen karo sayısı. */
   harvestedTiles: number;
+  /** Toprağın durumu (0,5..1): aynı ürün üst üste ekilirse düşer, münavebe ve nadas toparlar. */
+  soil: number;
+  /** Geçen yıl ekilen ürün (münavebe için). null = nadas. */
+  lastCrop: CropId | null;
 }
 
 export interface WeatherState {
@@ -119,6 +158,11 @@ export interface Stats {
   foodSpoiled: number;
   /** Tarlada çürüyen ya da ekilemeyen için kaybedilen hasat. */
   cropsLost: number;
+  /** Depo dolu olduğu için üretilemeyen mal (birim). */
+  storageBlocked: number;
+  /** Kullanılan alet ve giysi sayısı. */
+  toolsUsed: number;
+  clothesUsed: number;
 }
 
 export interface LogEntry {
