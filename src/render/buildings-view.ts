@@ -41,6 +41,13 @@ const M = {
   cloth: mat(0x7d8fb0),
   crate: mat(0x9a7448),
   sapling: mat(0x6aa043),
+  water: mat(0x3f7fb0),
+  whitewash: mat(0xe8e1cf),
+  grave: mat(0x8d8a82),
+  barrel: mat(0x7a5230),
+  charred: mat(0x2e2620),
+  flame: new THREE.MeshBasicMaterial({ color: 0xff6a1a }),
+  flameCore: new THREE.MeshBasicMaterial({ color: 0xffd060 }),
   selection: new THREE.LineBasicMaterial({ color: 0xfbbf24 }),
 };
 
@@ -210,6 +217,55 @@ function modelFor(type: BuildingType, r: Rect, b: Building, map: WorldMap): THRE
       house(g, w * 0.9, d * 0.85, 1.4, 1.1, M.roof);
       g.add(part(box, M.wood, [0.8, 0.9, 0.05], [0, 0, (d * 0.85) / 2 + 0.01]));
       break;
+    // ---------- M5: hizmet binaları ----------
+    case 'well':
+      g.add(part(cyl, M.stone, [1.1, 0.55, 1.1]));
+      g.add(part(cyl, M.water, [0.8, 0.02, 0.8], [0, 0.5, 0]));
+      for (const x of [-0.5, 0.5]) g.add(part(box, M.wood, [0.08, 1.2, 0.08], [x, 0.4, 0]));
+      g.add(part(pyramid, M.roof, [1.4, 0.45, 0.9], [0, 1.5, 0]));
+      break;
+    case 'healer_hut':
+      house(g, w * 0.72, d * 0.72, 0.85, 0.85, M.thatch);
+      for (let i = 0; i < 3; i++) g.add(part(cyl, M.green, [0.3, 0.25, 0.3], [-w * 0.3 + i * 0.3, 0, d * 0.42]));
+      break;
+    case 'chapel': {
+      house(g, w * 0.55, d * 0.85, 1.6, 1.3, M.roof);
+      for (const o of g.children.slice(-2)) if (o instanceof THREE.Mesh && o.material === M.wall) o.material = M.whitewash;
+      // Çan kulesi
+      g.add(part(box, M.whitewash, [0.7, 2.6, 0.7], [0, 0, -d * 0.32]));
+      g.add(part(pyramid, M.roof, [0.95, 1.1, 0.95], [0, 2.6, -d * 0.32]));
+      g.add(part(box, M.wood, [0.06, 0.5, 0.06], [0, 3.7, -d * 0.32]));
+      g.add(part(box, M.wood, [0.3, 0.06, 0.06], [0, 3.85, -d * 0.32]));
+      break;
+    }
+    case 'cemetery':
+      g.add(part(box, M.green, [w - 0.3, 0.03, d - 0.3]));
+      for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+        g.add(part(box, M.stone, [0.15, 0.45, 0.15], [(x * (w - 0.4)) / 2, 0, (z * (d - 0.4)) / 2]));
+      }
+      for (let i = 0; i < 3; i++) {
+        for (let j = 0; j < 2; j++) g.add(part(box, M.grave, [0.35, 0.45, 0.1], [-w * 0.25 + i * w * 0.25, 0, -d * 0.15 + j * d * 0.3]));
+      }
+      break;
+    case 'brewery':
+      house(g, w * 0.8, d * 0.75, 0.95, 0.8, M.roof);
+      for (let i = 0; i < 2; i++) g.add(part(cyl, M.barrel, [0.4, 0.5, 0.4], [-w * 0.2 + i * 0.5, 0, d * 0.45]));
+      g.add(part(box, M.stone, [0.25, 1.7, 0.25], [-w * 0.28, 0, -d * 0.2]));
+      break;
+    case 'tavern':
+      house(g, w * 0.86, d * 0.8, 1.2, 1.0, M.roof);
+      g.add(part(box, M.wood, [0.06, 0.9, 0.06], [w * 0.42, 0.6, d * 0.42]));
+      g.add(part(box, M.barrel, [0.4, 0.3, 0.05], [w * 0.42, 1.2, d * 0.44]));
+      g.add(part(cyl, M.barrel, [0.4, 0.5, 0.4], [-w * 0.35, 0, d * 0.45]));
+      break;
+    case 'trading_post':
+      house(g, w * 0.6, d * 0.6, 1.0, 0.9, M.roof);
+      // Pazar tezgâhı ve sandıklar
+      g.add(part(box, M.wood, [w * 0.5, 0.45, 0.4], [w * 0.15, 0, d * 0.38]));
+      g.add(part(pyramid, M.cloth, [w * 0.55, 0.35, 0.6], [w * 0.15, 0.9, d * 0.38]));
+      g.add(part(box, M.crate, [0.45, 0.45, 0.45], [-w * 0.35, 0, d * 0.35]));
+      g.add(part(box, M.crate, [0.4, 0.4, 0.4], [-w * 0.35, 0, -d * 0.35]));
+      break;
   }
   return g;
 }
@@ -261,6 +317,21 @@ function asConstruction(g: THREE.Group, r: Rect, progress: number): void {
   g.add(base);
 }
 
+/** Yanan bina: kararmış gövde, üstünde alevler. */
+function asBurning(g: THREE.Group, r: Rect): void {
+  g.traverse((o) => {
+    if (o instanceof THREE.Mesh) o.material = M.charred;
+  });
+  const n = Math.max(2, Math.round((r.w * r.h) / 2));
+  for (let i = 0; i < n; i++) {
+    const x = ((i % 2) - 0.5) * r.w * 0.4 + (i * 0.37) % 0.3;
+    const z = (Math.floor(i / 2) / Math.max(1, Math.ceil(n / 2) - 1) - 0.5) * r.h * 0.5;
+    const h = 1.1 + ((i * 0.53) % 0.6);
+    g.add(part(cone, M.flame, [0.6, h, 0.6], [x, 0.9, z]));
+    g.add(part(cone, M.flameCore, [0.3, h * 0.6, 0.3], [x, 0.9, z]));
+  }
+}
+
 interface Entry {
   group: THREE.Group;
   signature: string;
@@ -300,6 +371,7 @@ export class BuildingsView {
       const r = buildingRect(b);
       const g = modelFor(b.type, r, b, this.map);
       if (!b.complete) asConstruction(g, r, b.buildProgress / Math.max(1, BUILDINGS[b.type].buildWork));
+      else if (b.burning > 0) asBurning(g, r);
       g.position.set(tileToWorldX(r.x + r.w / 2), 0, tileToWorldZ(r.y + r.h / 2));
       g.userData.buildingId = b.id;
       this.group.add(g);
@@ -326,5 +398,5 @@ function signature(b: Building): string {
   const progress = b.complete ? 'done' : Math.floor((b.buildProgress / Math.max(1, BUILDINGS[b.type].buildWork)) * 10);
   const f = b.field;
   const field = f ? `${f.crop}|${f.stage}|${Math.round(f.sownTiles / 4)}|${Math.round(f.harvestedTiles / 4)}` : '';
-  return `${b.type}|${b.x}|${b.y}|${b.w}|${b.h}|${b.rot}|${progress}|${field}`;
+  return `${b.type}|${b.x}|${b.y}|${b.w}|${b.h}|${b.rot}|${progress}|${field}|${b.burning > 0 ? 'fire' : ''}`;
 }

@@ -3,7 +3,9 @@ import { DAYS_PER_YEAR, MONTHS } from '../data/calendar';
 import {
   ALERT_FOOD_CRITICAL_MONTHS,
   ALERT_FOOD_LOW_MONTHS,
+  ALERT_SICK,
   ALERT_STORAGE_FULL,
+  ALERT_UNHAPPY,
   CHILD_CLOTHES_WEAR,
 } from '../data/economy';
 import {
@@ -18,6 +20,7 @@ import { dateFromTick } from './calendar';
 import { ageOf, foodMonthsLeft } from './queries';
 import type { GameState } from './state';
 import { storageUse } from './storage';
+import { averageHappiness } from './systems/happiness';
 import { canWork } from './systems/workforce';
 
 /**
@@ -147,6 +150,16 @@ export function activeAlerts(state: GameState, f: Forecast = forecast(state)): A
   if (idle === 0 && state.buildings.some((b) => !b.complete)) {
     alerts.push({ key: 'alert.noBuilders', level: 'warning' });
   }
+
+  // M5: salgın, yangın, mutsuzluk
+  const burning = state.buildings.filter((b) => b.burning > 0).length;
+  if (burning > 0) alerts.push({ key: 'alert.fire', level: 'critical', params: { count: burning } });
+  const sick = state.citizens.filter((c) => c.illness).length;
+  const plague = state.citizens.filter((c) => c.illness?.disease === 'plague').length;
+  if (plague > 0) alerts.push({ key: 'alert.plague', level: 'critical', params: { count: plague } });
+  else if (sick >= ALERT_SICK) alerts.push({ key: 'alert.sick', level: 'warning', params: { count: sick } });
+  const mood = averageHappiness(state);
+  if (mood < ALERT_UNHAPPY) alerts.push({ key: 'alert.unhappy', level: 'warning', params: { percent: Math.round(mood) } });
 
   return alerts.sort((a, b) => (a.level === b.level ? 0 : a.level === 'critical' ? -1 : 1));
 }

@@ -17,7 +17,18 @@ import {
   type SlotId,
 } from './save/storage';
 import { dateFromTick, monthDef } from './sim/calendar';
-import { buildRoad, canAfford, demolishBuilding, placeBuilding, removeRoad, setFieldCrop, setJobWorkers, setWorkers } from './sim/commands';
+import {
+  buildRoad,
+  canAfford,
+  demolishBuilding,
+  placeBuilding,
+  removeRoad,
+  resolveDecision,
+  setFieldCrop,
+  setJobWorkers,
+  setWorkers,
+  tradeWithMerchant,
+} from './sim/commands';
 import { activeAlerts, type Alert } from './sim/forecast';
 import type { Site } from './sim/entities';
 import { buildingAt, footprintOf, maxWorkersOf, placementProblem } from './sim/placement';
@@ -31,6 +42,8 @@ import { JobsPanel } from './ui/jobs-panel';
 import { NavBar, PANEL_SHORTCUTS } from './ui/nav-bar';
 import type { Panel, PanelId } from './ui/panel';
 import { VillagePanel } from './ui/village-panel';
+import { TradePanel } from './ui/trade-panel';
+import { DecisionDialog } from './ui/decision-dialog';
 import { BuildingCard } from './ui/building-card';
 import { BUILDING_ICONS, BuildMenu, costText, materialsText, PlacementBar } from './ui/build-menu';
 import { toast } from './ui/dom';
@@ -39,6 +52,7 @@ import { GameMenu, MainMenu, SavePanel } from './ui/menus';
 
 const STEWARD_KEY = 'surgun.steward';
 const AUTO_PAUSE_KEY = 'surgun.autoPause';
+const AUTO_ACCEPT_KEY = 'surgun.autoAcceptMigrants';
 /** Bu genişliğin altında telefon düzeni: paneller alttan açılır, aynı anda tek şey görünür. */
 const MOBILE_QUERY = window.matchMedia('(max-width: 899px)');
 
@@ -71,6 +85,7 @@ export class App {
   private placing: Placing | null = null;
   private savePanelFrom: 'main' | 'game' = 'game';
   private autoPause = localStorage.getItem(AUTO_PAUSE_KEY) !== '0';
+  private autoAccept = localStorage.getItem(AUTO_ACCEPT_KEY) === '1';
   private openPanelId: PanelId | null = null;
   private alerts: Alert[] = [];
   private alertDay = -1;
@@ -87,6 +102,7 @@ export class App {
   private readonly mainMenu: MainMenu;
   private readonly gameMenu: GameMenu;
   private readonly savePanel: SavePanel;
+  private readonly decisionDialog: DecisionDialog;
 
   constructor(canvasHost: HTMLElement, uiRoot: HTMLElement) {
     this.state = createInitialState(randomSeed());
@@ -128,6 +144,14 @@ export class App {
       village: this.villagePanel,
       economy: new EconomyPanel(uiRoot, { close }),
       alerts: this.alertsPanel,
+      trade: new TradePanel(uiRoot, {
+        trade: (give, take) => {
+          const r = tradeWithMerchant(this.state, give, take);
+          toast(t(r.ok ? 'trade.done' : r.reason), r.ok ? 'info' : 'error');
+          return r.ok;
+        },
+        close,
+      }),
     };
     this.nav = new NavBar(uiRoot, {
       toggle: (id) => this.openPanel(this.openPanelId === id ? null : id),
@@ -149,6 +173,7 @@ export class App {
         if (!r.ok) toast(t(r.reason), 'error');
         this.selectBuilding(null);
       },
+      openTrade: () => this.openPanel('trade'),
       close: () => this.selectBuilding(null),
     });
     this.mainMenu = new MainMenu(uiRoot, {
@@ -177,6 +202,19 @@ export class App {
       back: () => this.closeSavePanel(),
     });
 
+    this.decisionDialog = new DecisionDialog(uiRoot, {
+      resolve: (id, choice) => {
+        const r = resolveDecision(this.state, id, choice);
+        if (!r.ok) toast(t(r.reason), 'error');
+        else this.decisionDialog.close();
+      },
+      autoAccept: () => this.autoAccept,
+      setAutoAccept: (on) => {
+        this.autoAccept = on;
+        localStorage.setItem(AUTO_ACCEPT_KEY, on ? '1' : '0');
+      },
+    });
+
     window.addEventListener('keydown', (e) => this.onKey(e));
   }
 
@@ -194,7 +232,7 @@ export class App {
 
   /** Menüler açıkken oyun durur. */
   private get effectiveSpeed(): Speed {
-    if (!this.playing || this.gameMenu.isOpen || this.savePanel.isOpen) return 0;
+    if (!this.playing || this.gameMenu.isOpen || this.savePanel.isOpen || this.decisionDialog.isOpen) return 0;
     return this.speed;
   }
 
@@ -211,6 +249,7 @@ export class App {
       this.hud.update(this.state, this.speed);
       this.card.update(this.state);
       this.updateAlerts();
+      this.updateDecisions();
       if (this.openPanelId) this.panels[this.openPanelId].update(this.state);
     }
   }
@@ -235,6 +274,7 @@ export class App {
     this.mainMenu.close();
     this.gameMenu.close();
     this.savePanel.close();
+    this.decisionDialog.close();
     document.body.classList.remove('in-menu');
   }
 
@@ -256,6 +296,7 @@ export class App {
     this.nav.setVisible(false);
     this.gameMenu.close();
     this.savePanel.close();
+    this.decisionDialog.close();
     this.state = createInitialState(randomSeed());
     this.renderer.setWorld(this.state);
     document.body.classList.add('in-menu');
@@ -390,6 +431,26 @@ export class App {
     this.nav.setBadge(this.alerts.length, critical);
     this.hud.setAlerts(this.alerts);
     this.alertsPanel.setAlerts(this.alerts);
+  }
+
+  /**
+   * Bekleyen karar varsa pencereyi açar (oyun durur). Sağlıklı göçmenler
+   * ayar açıksa sormadan kabul edilir.
+   */
+  private updateDecisions(): void {
+    const d = this.state.decisions[0];
+    if (!d) {
+      if (this.decisionDialog.isOpen) this.decisionDialog.close();
+      return;
+    }
+    if (this.decisionDialog.currentId === d.id) return;
+    if (d.kind === 'migrants' && !d.plague && this.autoAccept) {
+      resolveDecision(this.state, d.id, 'accept');
+      toast(t('log.migrants.accepted', { people: d.families.reduce((s, f) => s + f.members.length, 0) }));
+      return;
+    }
+    this.stopPlacing();
+    this.decisionDialog.show(this.state, d);
   }
 
   // ---------- Seçim ve yerleştirme ----------

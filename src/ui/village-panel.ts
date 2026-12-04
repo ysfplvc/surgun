@@ -4,6 +4,8 @@ import { t } from '../i18n';
 import { ageOf, findBuilding, findCitizen, housingCapacity } from '../sim/queries';
 import { DEATH_CAUSES, type Citizen, type GameState } from '../sim/state';
 import { agePyramid, type PyramidBand } from './chart';
+import { averageHappiness, happinessContext, happinessFactors } from '../sim/systems/happiness';
+import { dailyServices } from '../sim/systems/services';
 import { button, el } from './dom';
 import { Panel, section, statRow } from './panel';
 
@@ -104,6 +106,8 @@ export class VillagePanel extends Panel {
           : t('citizen.none'),
       ),
       statRow(t('village.health'), `%${Math.round(health)}`),
+      statRow(t('village.happiness'), `%${Math.round(averageHappiness(state))}`, averageHappiness(state) < 40 ? 'warn' : ''),
+      statRow(t('village.sick'), String(state.citizens.filter((x) => x.illness).length), state.citizens.some((x) => x.illness?.disease === 'plague') ? 'warn' : ''),
     );
 
     const bands: PyramidBand[] = [];
@@ -174,6 +178,14 @@ export class VillagePanel extends Panel {
       statRow(t('citizen.home'), home ? t(BUILDINGS[home.type].nameKey) : t('citizen.homeless'), home ? '' : 'warn'),
       statRow(t('citizen.health'), `%${Math.round(c.health)}`, c.health < 50 ? 'warn' : ''),
       statRow(t('citizen.nourishment'), `%${Math.round(c.nourishment)}`, c.nourishment < 40 ? 'warn' : ''),
+      statRow(t('citizen.happiness'), `%${Math.round(c.happiness)}`, c.happiness < 30 ? 'warn' : ''),
+      statRow(
+        t('citizen.illness'),
+        c.illness
+          ? `${t('citizen.illnessValue', { disease: `disease.${c.illness.disease}`, days: Math.ceil(c.illness.days) })}${c.illness.treated ? ` · ${t('citizen.treated')}` : ''}`
+          : t('citizen.healthy'),
+        c.illness ? 'warn' : '',
+      ),
       statRow(t('citizen.tool'), c.tool > 0 ? t('citizen.days', { days: Math.round(c.tool) }) : t('citizen.noItem'), c.tool <= 0 && c.jobBuildingId !== null ? 'warn' : ''),
       statRow(t('citizen.clothes'), c.clothes > 0 ? t('citizen.days', { days: Math.round(c.clothes) }) : t('citizen.noItem'), c.clothes <= 0 ? 'warn' : ''),
     );
@@ -204,7 +216,11 @@ export class VillagePanel extends Panel {
     }, 'btn btn-lg btn-wide');
     show.disabled = !target;
 
-    this.detail.replaceChildren(head, sub, rows, section(t('citizen.family')), family, show);
+    // Mutluluk etkenleri (soğuk ev ve yürüme günlük hesaplanır, burada gösterilmez).
+    const factors = happinessFactors(state, c, happinessContext(state, dailyServices(state, null)));
+    const mood = el('div', 'stat-grid');
+    for (const f of factors) mood.append(statRow(t(f.key), `${f.value > 0 ? '+' : ''}${f.value}`, f.value < 0 ? 'warn' : ''));
+    this.detail.replaceChildren(head, sub, rows, section(t('citizen.happyFactors')), mood, section(t('citizen.family')), family, show);
   }
 
   /** Panel kapanınca köylü kartı da kapanır. */

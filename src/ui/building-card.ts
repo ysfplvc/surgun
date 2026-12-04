@@ -10,12 +10,16 @@ import { homeOf, travelFactor } from '../sim/systems/logistics';
 import { naturalFactor, treesAround } from '../sim/systems/nature';
 import type { Building, GameState } from '../sim/state';
 import { BUILDING_ICONS } from './build-menu';
+import { homesServedBy } from '../sim/systems/services';
+import { HEALER_PATIENTS_PER_DAY } from '../data/society';
+import { TICKS_PER_DAY } from '../data/calendar';
 import { button, el } from './dom';
 
 export interface BuildingCardActions {
   setWorkers(buildingId: number, count: number): void;
   setCrop(buildingId: number, crop: CropId): void;
   demolish(buildingId: number): void;
+  openTrade(): void;
   close(): void;
 }
 
@@ -33,6 +37,7 @@ export class BuildingCard {
   private readonly cropButtons = new Map<CropId, HTMLButtonElement>();
   private readonly detail = el('div', 'card-detail');
   private readonly demolishBtn: HTMLButtonElement;
+  private readonly tradeBtn: HTMLButtonElement;
   private buildingId: number | null = null;
   private demolishArmed = false;
   private lastText = '';
@@ -52,7 +57,8 @@ export class BuildingCard {
     }
 
     this.demolishBtn = button(t('ui.demolish'), () => this.onDemolish(), 'btn btn-danger');
-    this.box.append(head, this.status, this.workersRow, this.cropRow, this.detail, this.demolishBtn);
+    this.tradeBtn = button(`⚖️ ${t('card.openTrade')}`, () => actions.openTrade(), 'btn btn-ok btn-lg');
+    this.box.append(head, this.status, this.workersRow, this.cropRow, this.detail, this.tradeBtn, this.demolishBtn);
     this.box.hidden = true;
     root.append(this.box);
   }
@@ -97,12 +103,15 @@ export class BuildingCard {
     const def = BUILDINGS[b.type];
     const assigned = state.citizens.filter((c) => c.jobBuildingId === b.id);
     const lines = this.describe(state, b, assigned.map((c) => c.firstName));
-    const text = JSON.stringify([b.desiredWorkers, assigned.length, b.complete, lines, b.field?.crop, b.field?.stage, this.demolishArmed]);
+    const tradeHere = b.type === 'trading_post' && b.complete && state.merchant !== null;
+    const text = JSON.stringify([b.desiredWorkers, assigned.length, b.complete, lines, b.field?.crop, b.field?.stage, this.demolishArmed, tradeHere, b.burning]);
     if (text === this.lastText) return;
     this.lastText = text;
 
     this.title.textContent = `${BUILDING_ICONS[b.type]} ${t(def.nameKey)}`;
-    this.status.textContent = lines.status;
+    this.status.textContent = b.burning > 0 ? `🔥 ${t('card.burning')} ${lines.status}` : lines.status;
+    this.status.classList.toggle('warn', b.burning > 0);
+    this.tradeBtn.hidden = !tradeHere;
     this.detail.textContent = lines.detail;
 
     const hasJob = !!def.job && b.complete;
@@ -184,7 +193,10 @@ export class BuildingCard {
         detail: storageLines(),
       };
     }
+    const service = this.serviceLines(state, b, workerNames.length);
+    if (service) return service;
     const lines = [workerNames.length ? t('card.workerNames', { names: workerNames.join(', ') }) : t('card.noWorkers')];
+    if (b.type === 'brewery' && workerNames.length === 0) lines.push(t('card.tavernNoBeer'));
     const source = def.job ? JOBS[def.job].source : undefined;
     if (source === 'forest') {
       const trees = treesAround(state, b);
@@ -198,6 +210,43 @@ export class BuildingCard {
     }
     if (def.job) lines.push(this.travelLine(state, b));
     return { status: def.job ? t(`job.${def.job}`) : '', detail: lines.join('\n') };
+  }
+
+  /** Hizmet binaları (M5): kapsadığı ev sayısı, eksikler. */
+  private serviceLines(state: GameState, b: Building, workers: number): { status: string; detail: string } | null {
+    const def = BUILDINGS[b.type];
+    const homes = homesServedBy(state, b);
+    const job = def.job ? t(`job.${def.job}`) : '';
+    const names = state.citizens.filter((c) => c.jobBuildingId === b.id).map((c) => c.firstName).join(', ');
+    const who = workers ? t('card.workerNames', { names }) : t('card.noWorkers');
+    switch (b.type) {
+      case 'well':
+        return { status: '', detail: t('card.wellCover', { homes }) };
+      case 'cemetery':
+        return { status: '', detail: t('card.cemetery') };
+      case 'chapel':
+        return { status: job, detail: [who, workers ? t('card.chapelCover', { homes }) : t('card.chapelNoPriest')].join('\n') };
+      case 'tavern':
+        return {
+          status: job,
+          detail: [who, state.resources.beer >= 1 ? t('card.tavernCover', { homes }) : t('card.tavernNoBeer')].join('\n'),
+        };
+      case 'healer_hut': {
+        const sick = state.citizens.filter((c) => c.illness).length;
+        const capacity = workers * HEALER_PATIENTS_PER_DAY;
+        return { status: job, detail: [who, t('card.healer', { sick, capacity, herbs: Math.floor(state.resources.herbs) })].join('\n') };
+      }
+      case 'trading_post': {
+        const m = state.merchant;
+        const days = m ? Math.max(0, Math.ceil((m.leavesTick - state.tick) / TICKS_PER_DAY)) : 0;
+        return {
+          status: '',
+          detail: m ? [t('card.merchantHere', { kind: `merchant.${m.kind}`, days }), ...(m.plague ? [t('trade.sick')] : [])].join('\n') : t('trade.waiting'),
+        };
+      }
+      default:
+        return null;
+    }
   }
 
   /** İşçilerin ortalama yürüme verimi (işçi yoksa meydandan gelen biri için). */

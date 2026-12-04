@@ -7,6 +7,7 @@ import { ageOf, averageHealth, foodMonthsLeft, housingCapacity, totalFood } from
 import { createInitialState, runTicks } from '../../src/sim/simulation';
 import { DEATH_CAUSES, type DeathCause, type GameState } from '../../src/sim/state';
 import { dietVariety } from '../../src/sim/systems/consumption';
+import { averageHappiness } from '../../src/sim/systems/happiness';
 
 /** Bir aylık ölçüm. */
 export interface Sample {
@@ -30,6 +31,10 @@ export interface Sample {
   noClothes: number;
   bread: number;
   storageBlocked: number;
+  /** Ortalama mutluluk (M5). */
+  happiness: number;
+  /** Hasta köylü sayısı. */
+  sick: number;
 }
 
 export interface RunResult {
@@ -74,6 +79,8 @@ function sample(state: GameState): Sample {
     noClothes: state.citizens.length > 0 ? state.citizens.filter((c) => c.clothes <= 0).length / state.citizens.length : 0,
     bread: state.resources.bread,
     storageBlocked: state.stats.storageBlocked,
+    happiness: averageHappiness(state),
+    sick: state.citizens.filter((c) => c.illness).length,
   };
 }
 

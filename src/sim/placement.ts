@@ -117,7 +117,8 @@ export type PlacementProblem =
   | 'place.needsWater'
   | 'place.needsStone'
   | 'place.needsOre'
-  | 'place.needsForest';
+  | 'place.needsForest'
+  | 'place.needsWaterOrRoad';
 
 /**
  * Bina bu yere kurulabilir mi? Kurulabiliyorsa null, kurulamıyorsa sebebi.
@@ -164,7 +165,16 @@ export function placementProblem(
       return minOre <= rule.distance ? null : 'place.needsOre';
     case 'nearForest':
       return minForest <= rule.distance ? null : 'place.needsForest';
+    case 'waterOrRoad':
+      return touchesWater(map, r) || touchesRoad(grids, r) ? null : 'place.needsWaterOrRoad';
   }
+}
+
+function touchesRoad(grids: Grids, r: Rect): boolean {
+  const road = (x: number, y: number) => inBounds(x, y) && grids.road[tileIndex(x, y)] !== 0;
+  for (let x = r.x; x < r.x + r.w; x++) if (road(x, r.y - 1) || road(x, r.y + r.h)) return true;
+  for (let y = r.y; y < r.y + r.h; y++) if (road(r.x - 1, y) || road(r.x + r.w, y)) return true;
+  return false;
 }
 
 function touchesWater(map: WorldMap, r: Rect): boolean {

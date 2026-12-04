@@ -123,6 +123,29 @@ export function runChecks(byBot: Record<string, RunResult[]>, years: number): Ch
       actual: `medyan ${pct(infant)}`,
       pass: infant >= 0.1 && infant <= 0.25,
     });
+
+    // M5: mutluluk sistemi oyunda bir şey ifade etmeli ama makul oyunda köyü dağıtmamalı.
+    const mood = median(reasonable.flatMap((r) => r.samples.filter((s) => s.year >= 5 && s.population > 0).map((s) => s.happiness)));
+    results.push({
+      name: 'Makul oyuncu: mutluluk (5. yıldan sonra)',
+      target: 'medyan %50–85',
+      actual: `medyan %${mood.toFixed(1)}`,
+      pass: mood >= 50 && mood <= 85,
+    });
+
+    const diseaseShare = median(
+      reasonable.map((r) => {
+        const last = r.samples[r.samples.length - 1]!;
+        const total = totalDeaths(last);
+        return total > 0 ? last.deaths.disease / total : 0;
+      }),
+    );
+    results.push({
+      name: 'Makul oyuncu: salgın ölümleri',
+      target: "tüm ölümlerin %10'undan az",
+      actual: `medyan ${pct(diseaseShare)}`,
+      pass: diseaseShare < 0.1,
+    });
   }
 
   const passive = byBot.passive ?? [];

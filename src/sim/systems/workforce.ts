@@ -14,6 +14,7 @@ import {
   STARVING_THRESHOLD,
 } from '../../data/population';
 import { NO_TOOL_EFFICIENCY } from '../../data/economy';
+import { DISEASES, HAPPINESS_EFFICIENCY_RANGE } from '../../data/society';
 import { ageOf } from '../queries';
 import type { Citizen, GameState } from '../state';
 
@@ -22,6 +23,7 @@ const MIN_HEALTH_TO_WORK = 20;
 
 export function canWork(state: GameState, c: Citizen): boolean {
   const age = ageOf(state, c);
+  if (c.illness && DISEASES[c.illness.disease].efficiency <= 0) return false; // yatağa düşen hasta
   return age >= AGE_WORK && age < AGE_RETIRE && c.health >= MIN_HEALTH_TO_WORK;
 }
 
@@ -37,6 +39,9 @@ export function efficiency(state: GameState, c: Citizen): number {
     e *= LATE_PREGNANCY_EFFICIENCY;
   }
   if (c.tool <= 0) e *= NO_TOOL_EFFICIENCY;
+  if (c.illness) e *= DISEASES[c.illness.disease].efficiency;
+  // Mutluluk: 0 → %85, 50 → %100, 100 → %115 (GDD 11)
+  e *= 1 - HAPPINESS_EFFICIENCY_RANGE / 2 + (HAPPINESS_EFFICIENCY_RANGE * c.happiness) / 100;
   return e;
 }
 

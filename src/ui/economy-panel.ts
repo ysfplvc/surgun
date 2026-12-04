@@ -17,8 +17,8 @@ export interface EconomyPanelActions {
 
 type Tab = 'stocks' | 'forecast' | 'charts';
 type Range = 'decade' | 'all';
-type Series = 'population' | 'food' | 'firewood' | 'logs' | 'stone' | 'tools' | 'clothes' | 'health';
-const SERIES: readonly Series[] = ['population', 'food', 'firewood', 'logs', 'stone', 'tools', 'clothes', 'health'];
+type Series = 'population' | 'food' | 'firewood' | 'logs' | 'stone' | 'tools' | 'clothes' | 'health' | 'happiness';
+const SERIES: readonly Series[] = ['population', 'food', 'firewood', 'logs', 'stone', 'tools', 'clothes', 'health', 'happiness'];
 
 export const FOOD_ICONS: Record<FoodId, string> = {
   wheat: '🌾',
@@ -171,12 +171,12 @@ export class EconomyPanel extends Panel {
   private renderCharts(state: GameState): void {
     const samples = this.range === 'decade' ? state.history.monthly : [...state.history.yearly, ...state.history.monthly.slice(-1)];
     const series = this.series;
-    const unit = series === 'health' ? '%' : '';
-    const points: LinePoint[] = samples.map((s) => {
+    const unit = series === 'health' || series === 'happiness' ? '%' : '';
+    const points: LinePoint[] = samples.filter((s) => s[series] !== undefined).map((s) => {
       const d = dateFromTick(s.tick);
       return {
         x: s.tick / TICKS_PER_YEAR,
-        y: s[series],
+        y: s[series] ?? 0,
         label: `${t(monthDef(d.month).nameKey)} ${t('hud.year', { year: d.year })}`,
       };
     });

@@ -3,10 +3,11 @@
  * Yıl karakteri Mart başında belirlenir; sert kış Ağustos başında duyurulur.
  */
 
-export type YearType = 'normal' | 'dry' | 'wet';
+export type YearType = 'normal' | 'dry' | 'wet' | 'bountiful';
 
 export const YEAR_TYPES: Record<YearType, { chance: number; cropMultiplier: number; gatherMultiplier: number }> = {
-  normal: { chance: 0.7, cropMultiplier: 1, gatherMultiplier: 1 },
+  normal: { chance: 0.62, cropMultiplier: 1, gatherMultiplier: 1 },
+  bountiful: { chance: 0.08, cropMultiplier: 1.2, gatherMultiplier: 1.15 },
   dry: { chance: 0.15, cropMultiplier: 0.65, gatherMultiplier: 0.8 },
   wet: { chance: 0.15, cropMultiplier: 0.85, gatherMultiplier: 1 },
 };

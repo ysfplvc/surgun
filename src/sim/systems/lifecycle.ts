@@ -24,7 +24,10 @@ import { areRelated, createCitizen, createHousehold } from '../entities';
 import { addLog } from '../log';
 import { ageOf, emptyHomes, findBuilding, findCitizen, occupancyByHome } from '../queries';
 import { chance, nextFloat, pick } from '../rng';
+import { HAPPINESS_FERTILITY_MIN, HAPPINESS_FERTILITY_RANGE } from '../../data/society';
 import type { Citizen, DeathCause, GameState, Household } from '../state';
+import { mourn, weddingJoy } from './happiness';
+import { hasPriest } from './services';
 
 /** Yıllık olasılığı aylığa çevirir. */
 function monthly(annual: number): number {
@@ -56,6 +59,7 @@ export function killCitizen(state: GameState, c: Citizen, cause: DeathCause): vo
     }
   }
   addLog(state, `log.death.${cause}`, 'bad', { name: fullName(c), age: Math.floor(age) });
+  mourn(state, c, hasPriest(state));
   cleanupHousehold(state, c.householdId);
 }
 
@@ -215,6 +219,7 @@ function marry(state: GameState, woman: Citizen, man: Citizen, household: Househ
   woman.householdId = household.id;
   man.householdId = household.id;
   state.stats.marriages++;
+  if (hasPriest(state)) weddingJoy(woman, man);
   addLog(state, 'log.marriage', 'good', { groom: man.firstName, bride: woman.firstName, family: household.familyName });
   for (const id of oldHouseholds) if (id !== household.id) cleanupHousehold(state, id);
 }
@@ -244,7 +249,8 @@ export function monthlyConceptions(state: GameState): void {
       crowd = crowdingFactor(occupancy.get(homeId) ?? 0, capacity);
     }
     const nourish = Math.min(1, woman.nourishment / 60);
-    const annual = BASE_ANNUAL_CONCEPTION * ageFactor * crowd * nourish * (woman.health / 100);
+    const mood = HAPPINESS_FERTILITY_MIN + (HAPPINESS_FERTILITY_RANGE * woman.happiness) / 100;
+    const annual = BASE_ANNUAL_CONCEPTION * ageFactor * crowd * nourish * (woman.health / 100) * mood;
     if (chance(state.rng, monthly(annual))) {
       woman.pregnancy = { conceivedTick: state.tick, fatherId: husband.id };
     }

@@ -45,6 +45,22 @@ export function deserialize(json: string): GameState {
   const result = state as unknown as GameState;
   // M4 öncesi geliştirme kayıtlarında grafik geçmişi yok (M8'e kadar sürüm 1'de kalınır).
   result.history ??= { monthly: [], yearly: [] };
+  // M5 öncesi geliştirme kayıtları: yeni alanlar varsayılan değerle doldurulur.
+  result.decisions ??= [];
+  result.merchant ??= null;
+  result.saturation ??= {};
+  result.events ??= { festivalUntil: 0, festivalSkippedUntil: 0, lastMigrationTick: 0 };
+  result.resources.beer ??= 0;
+  result.resources.herbs ??= 0;
+  result.stats.deaths.disease ??= 0;
+  for (const k of ['illnesses', 'migrants', 'leavers', 'fires', 'buildingsBurned', 'trades', 'festivals'] as const) result.stats[k] ??= 0;
+  for (const c of result.citizens) {
+    c.happiness ??= 60;
+    c.memory ??= 0;
+    c.illness ??= null;
+    c.immunity ??= {};
+  }
+  for (const bld of result.buildings) bld.burning ??= 0;
   result.saveVersion = SAVE_VERSION;
   return result;
 }

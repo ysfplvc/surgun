@@ -1,10 +1,15 @@
 import { TICKS_PER_REAL_SECOND_AT_1X } from '../data/calendar';
-import { dateFromTick, isDayStart, isMonthStart } from './calendar';
+import { dateFromTick, isDayStart, isMonthStart, monthDef } from './calendar';
 import type { GameState, Speed } from './state';
 import { dailyConsumption } from './systems/consumption';
 import { dailyConstruction } from './systems/construction';
 import { dailyFarming, monthlyFarming } from './systems/farming';
+import { dailyDisease, monthlyDisease } from './systems/disease';
+import { dailyEvents, monthlyEvents } from './systems/events';
+import { dailyFire } from './systems/fire';
+import { dailyHappiness, happinessContext } from './systems/happiness';
 import { dailyHealth } from './systems/health';
+import { dailyServices } from './systems/services';
 import {
   dailyBirths,
   monthlyConceptions,
@@ -55,6 +60,8 @@ function runMonth(state: GameState, month: number): void {
   monthlyHomeUpgrades(state);
   monthlyMarriages(state);
   monthlyConceptions(state);
+  monthlyDisease(state, monthDef(month).cold, dailyServices(state, null));
+  monthlyEvents(state, month);
 }
 
 function runDay(state: GameState, month: number): void {
@@ -68,9 +75,12 @@ function runDay(state: GameState, month: number): void {
 
   const byId = new Map(state.buildings.map((b) => [b.id, b]));
   const day: WorkDay = { month, effort: new Map(), laborEffort: 0 };
+  const travel = new Map<number, number>();
   for (const c of workers) {
     const job = byId.get(c.jobBuildingId!)!;
-    const e = efficiency(state, c) * travelFactor(state, homeOf(state, c, byId), job);
+    const walk = travelFactor(state, homeOf(state, c, byId), job);
+    travel.set(c.id, walk);
+    const e = efficiency(state, c) * walk;
     day.effort.set(job.id, (day.effort.get(job.id) ?? 0) + e);
   }
   for (const c of idle) day.laborEffort += efficiency(state, c);
@@ -81,8 +91,14 @@ function runDay(state: GameState, month: number): void {
 
   wearOut(state, working);
 
+  const services = dailyServices(state, day);
+  dailyDisease(state, services);
+
   const consumption = dailyConsumption(state, month);
   dailyHealth(state, consumption);
+  dailyHappiness(state, happinessContext(state, services, consumption.coldHomes, travel));
+  dailyEvents(state);
+  dailyFire(state, consumption.cold);
   dailyBirths(state);
 }
 

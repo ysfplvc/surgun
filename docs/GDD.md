@@ -307,6 +307,7 @@ Doğal sonuç:
   - **Temizlik / hamam:** İleri teknoloji.
   - **Karantina:** Göçmenleri reddetmek ya da tüccar karakolunu geçici kapatmak.
 - Bulaşıcı hastalık aynı ev içinde ve kalabalık iş yerlerinde yayılır.
+- ✅ **M5 uygulaması:** Öksürük soğuk aylarda kişi başına (ayın soğukluğuyla), ishal 25+ nüfusta hane başına (kalabalıkla artar, kuyu yarıçapında %85 azalır) kendiliğinden çıkar. Salgın yalnızca tüccar ve göçmenle gelir; köy içinde de yayılır, hastayı yatağa düşürür. Şifacı günde 8 hastaya bakar, hasta başı günde 0,1 şifalı ot harcar; bakılan hasta %35 hasar alır ve 1,6 kat hızlı iyileşir. İyileşen bağışıklık kazanır (öksürük 1, ishal 2, salgın 30 yıl). Şifalı ot toplayıcılardan (az), keşişten ve aktardan gelir.
 
 ---
 
@@ -340,6 +341,8 @@ Doğal sonuç:
 - Doğurganlık
 - Köyden ayrılma riski
 - Göçmen çekme (itibar)
+
+✅ **M5 uygulaması:** Mutluluk 55 tabandan etkenlerin toplamıyla bir hedefe günde en çok 1,5 puan yaklaşır. Etkenler köylü kartında listelenir. Şapel (rahipli) ve meyhane (birası olan) yarıçaplarındaki evlere hizmet eder; meyhane kişi başı günde 0,03 bira harcar. 40+ nüfusta şapelsiz yetişkinler eksiklik hisseder. Yas ve sevinç bir "anı" olarak tutulur ve söner; mezarlık yası iki kat hızlı söndürür, rahip cenazede yası %30 hafifletir, rahipli düğün çifti sevindirir. Doğurganlık çarpanı 0,6 + 0,5 × mutluluk/100. Ortalaması 20'nin altındaki haneler ayda %8 olasılıkla köyü terk eder.
 
 ---
 
@@ -434,6 +437,7 @@ Sürgün edilen aileler, vadinin bağlı olduğu bir lordun topraklarına yerle�
 - 💡 **Doygunluk:** Aynı malı çok satarsan fiyatı düşer ve yavaşça toparlanır. Fazlanın akabileceği bir yer olur ama sınırsız kâr kapısı olmaz.
 - Tüccarlar hastalık getirebilir (Bölüm 10).
 - Yeni ürün ve hayvan türleri ilk kez tüccar aracılığıyla edinilebilir (Banished tarzı).
+- ✅ **M5 uygulaması:** Karakol (bir kenarı suya ya da yola değmeli) varsa Nisan, Temmuz ve Ekim'de %85 olasılıkla bir tüccar gelir ve 30 gün kalır: demir tüccarı, erzak tüccarı, aktar (şifalı ot, giysi, deri) ya da malzeme tüccarı. Köyün sattığı mal değerinin %75'i, aldığı %125'i sayılır; satılan her birim o malın fiyatını düşürür (400 birimde en çok %75 düşüş), doygunluk ayda %15 toparlanır. Tüccarın %6'sı salgın taşır (varışta duyurulur); onunla takas yapılırsa %60 olasılıkla bir köylüye bulaşır.
 
 ---
 
@@ -451,6 +455,12 @@ Sürgün edilen aileler, vadinin bağlı olduğu bir lordun topraklarına yerle�
 | Bereketli yıl | Olumlu | — |
 | Göçmen kafilesi | Olumlu / riskli | Kabul veya ret |
 | Gezgin keşiş | Olumlu: bilgi veya şifa | — |
+
+✅ **M5 uygulaması:**
+- **Kararlar:** Bayram (Eylül hasat bayramı, Ocak kış ortası şenliği) ve göçmen kafilesi oyuncuya sorulur, oyun durur. 20 gün içinde cevap verilmezse bayram kutlanmamış, kafile reddedilmiş sayılır. Kutlama kişi başı 4 yiyecek ve 1 bira harcar, 60 gün (bira yetmezse daha kısa) +12 mutluluk verir; kutlanmazsa 30 gün −6.
+- **Göç:** Ortalama mutluluk 45 ve üstündeyse, son kafileden 2 yıl geçtiyse, Nisan–Ağustos arası ayda %12 olasılıkla 1–3 aile gelir. Pencerede kişiler ve yaşları, %12 olasılıkla salgın belirtisi görünür. "Sağlıklı göçmenleri her zaman kabul et" ayarı var. Kabul edilen kafile kişi başı 20 buğday getirir.
+- **Yangın:** Ahşap bina günde 0,0004% olasılıkla tutuşur (kışın 2 kat, 2 karo içindeki her ahşap komşu için +%25). Yanan bina 4 gün sonra çöker; her gün kovayla %25, kuyu yarıçapındaysa ayrıca %50 söndürülür, her ahşap komşuya %6 sıçrar. Yanan depo, kapasite payı kadar stoğu da yakar. Taş ve açık yapılar (kuyu, mezarlık, tarla, meydan, taş ocağı, maden) yanmaz.
+- **Bereketli yıl** (%8): ekin ×1,2, yabani yiyecek ×1,15. **Gezgin keşiş:** Mart'ta yılda %8 olasılıkla 15 şifalı ot bırakır ve moral verir.
 
 ---
 
@@ -498,7 +508,7 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için (✅ Ekonomi → Tahminler, M4
   - **Bina yerleştirme:** Hayalet önizleme, geçersiz konum kırmızı, onayla/iptal düğmeleri (mobilde parmağın altı görünmediği için).
   - **Köylü kartı:** ✅ Kişisel bilgi, iş, ev, sağlık, tokluk, alet/giysi, eş, anne-baba ve çocuklar (dokunarak gezilir), haritada göster. 💡 Yaşam günlüğü ve takip et sonraya.
 - ✅ **Bildirim önceliği:**
-  - Kritik: açlık, gıdanın 2 aydan az kalması, soğukta yakacağın bitmesi, kışın evsiz aile (salgın ve yangın M5'te). Yeni bir kritik uyarıda oyun kendiliğinden duraklar (varsayılan açık, Bildirimler panelinden kapatılır); haritanın üstünde kırmızı şerit görünür.
+  - Kritik: açlık, gıdanın 2 aydan az kalması, soğukta yakacağın bitmesi, kışın evsiz aile (salgın ve yangın da kritik). Yeni bir kritik uyarıda oyun kendiliğinden duraklar (varsayılan açık, Bildirimler panelinden kapatılır); haritanın üstünde kırmızı şerit görünür.
   - Uyarı: gıda 6 aydan az, yakacak önümüzdeki kışa yetmiyor, depo dolu, aletsiz çalışan, giysisiz köylü, inşaat için boşta işçi yok.
   - Önemli: doğum, ölüm, evlilik.
   - Bilgi.
@@ -615,6 +625,14 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için (✅ Ekonomi → Tahminler, M4
 - Uyarı eşikleri src/data/economy.ts'te (gıda kritik 2 ay, düşük 6 ay, depo %95).
 - İşler panelinde işçi isteği meslek başına verilir; artış en boş binaya, azalış en kalabalık binaya dağıtılır (komut: setJobWorkers).
 - Grafik renkleri parşömen zeminde renk körlüğü ve kontrast denetiminden geçti (mavi #2f6fb0, kiremit #c0532a).
+
+**2026-12-04 (M5 sırasında):**
+- Kullanıcı kararları: ticaret **tam takas** (karakol, yılda 2–4 tüccar, değere dayalı takas ekranı, doygunluk, tüccar hastalık getirebilir); **bira buğdaydan** (bira imalathanesi: 5 buğday + 0,3 yakacak → 5 bira; meyhane ve bayram harcar); **yangın var** (nadir, komşuya sıçrar, kuyu yardım eder, yanan bina ve stok kaybolur); **göçte kabul/ret sorusu** (oyun durur, "her zaman kabul et" seçeneği).
+- Yeni binalar: kuyu, şifacı kulübesi, şapel, mezarlık, bira imalathanesi, meyhane, ticaret karakolu ("Hizmetler" sekmesi). Yeni mallar: bira, şifalı ot. Yeni meslekler: biracı, şifacı, rahip, meyhaneci. Yeni ölüm sebebi: salgın (hastalık hasarıyla ölüm).
+- Hastalık, mutluluk, ticaret, olay ve yangın sayıları src/data/society.ts ve src/data/trade.ts'te (Bölüm 10, 11, 15, 16).
+- Denge sırasında: göçle yeni eşler gelince evlilik tıkanıklığı çözüldü ve nüfus hızlandı; doğurganlığın mutluluk çarpanı 0,6–1,1'e indirildi. Öksürük hasarı günde 0,5, ishal 1,3 sağlık oldu. Toplayıcının şifalı ot verimi günde 0,015.
+- Makul bot artık hizmet binalarını kurar (kuyu 20, mezarlık 25, şapel ve şifacı 30, karakol 35, bira ve meyhane 40 nüfusta), bayramı yiyecek bolsa kutlar, salgınsız kafileyi 120 nüfusa kadar kabul eder, tüccarla fazlasını alet/giysi/ota takas eder. Vadinin ormanı sınırlı olduğundan 150 nüfusta yeni ev kurmayı bırakır (evlilik boş ev ister), her oduncu kampının yanına ormancı koyar, yakacağı tahmin modülündeki kış ihtiyacına göre planlar, gıda stoğu eriyince işçi artırır ve zanaatkâr sayısını nüfusla ölçekler.
+- Bilinen konu çözüldü: küçük nüfusta evlilik tıkanması göçle aşılıyor (8 tohumun hepsi 100 yılı görüyor).
 
 ## 24. Açık sorular
 

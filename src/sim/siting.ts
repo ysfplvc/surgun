@@ -1,5 +1,5 @@
 import { BUILDINGS, type BuildingType } from '../data/buildings';
-import { GAME_RADIUS, GATHER_RADIUS, WOODCUTTER_RADIUS } from '../data/economy';
+import { FORESTER_RADIUS, GAME_RADIUS, GATHER_RADIUS, WOODCUTTER_RADIUS } from '../data/economy';
 import { JOBS } from '../data/jobs';
 import type { Site } from './entities';
 import { getMap, tileIndex } from './map';
@@ -28,7 +28,11 @@ export function suggestSite(state: GameState, type: BuildingType, opts: SiteSear
       source === 'forest' ? [WOODCUTTER_RADIUS, 110] : source === 'wild' ? [GATHER_RADIUS, 70] : [GAME_RADIUS, 150];
     near = forestAnchor(state, map, grids, center, radius, minTrees, 50, reach);
   } else if (job === 'forester') {
-    const camp = state.buildings.find((b) => b.type === 'woodcutter_camp' && b.complete);
+    // Önce yanında ormancı olmayan kamp (dikilen orman o kampa yarasın).
+    const camps = state.buildings.filter((b) => b.type === 'woodcutter_camp' && b.complete);
+    const lodges = state.buildings.filter((b) => b.type === 'forester_lodge');
+    const close = (a: Building, b: Building) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) <= FORESTER_RADIUS;
+    const camp = camps.find((c) => !lodges.some((l) => close(c, l))) ?? camps[0];
     if (camp) {
       const r = buildingRect(camp);
       near = { x: r.x + 1, y: r.y + 1 };

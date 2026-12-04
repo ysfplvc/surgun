@@ -54,7 +54,7 @@ tests/      Vitest testleri
 
 ## Yol haritası durumu
 
-GDD Bölüm 22'deki aşamalar. **Şu an: M0–M4 tamamlandı (M4 Galaxy S24 Ultra'da dikey ve yatay denendi) → sırada M5 (hayatın dokusu: hastalık, mutluluk, şapel/meyhane, göç, olaylar, ticaret).**
+GDD Bölüm 22'deki aşamalar. **Şu an: M0–M4 tamamlandı (M4 Galaxy S24 Ultra'da dikey ve yatay denendi). M5 (hayatın dokusu) kodlandı ve denge denetimlerinden geçti; bitiş ölçütü olan 3 saatlik oyun testi kullanıcıda bekliyor. Sonra M6.**
 
 Harita GameState'te saklanmaz; `sim/map.ts` tohumdan üretir ve önbelleğe alır. Yerleşimden türeyen ızgaralar (doluluk, engel, yol) `sim/placement.ts` içinde `layoutVersion`'a göre önbelleğe alınır: bina kurulunca, bitince, yıkılınca ya da yol değişince `state.layoutVersion` artırılmalı. Yürüme mesafeleri (`sim/systems/logistics.ts`) de aynı sürümle önbelleğe alınır.
 
@@ -62,8 +62,9 @@ M4 arayüzü: telefon ve masaüstü aynı koddan, 900 px kırılımıyla (`style
 
 M3'te eklenen önemli parçalar: `sim/storage.ts` (depo kapasitesi, `store()`), `sim/trees.ts` + `sim/systems/nature.ts` (orman, av, balık), `sim/systems/wear.ts` (alet/giysi), `sim/systems/logistics.ts` (yürüme verimi), `sim/roads.ts` (yol/köprü planı), `sim/siting.ts` (botlar ve başlangıç için akıllı yer seçimi). Önbellekler durumun parçası değildir; sonucu etkileyen her şey durumdan türetilmeli (ör. `Building.nearTrees` durumda tutulur ki kayıttan sonra da aynı sonuç çıksın).
 
+M5'te eklenen önemli parçalar: `data/society.ts` (hastalık, mutluluk, bayram, göç, yangın, keşiş sayıları), `data/trade.ts` (değerler, tüccarlar), `sim/systems/services.ts` (kuyu/şapel/meyhane yarıçapı, şifacı kapasitesi; günlük hizmet kapsamı), `disease.ts`, `happiness.ts` (etken listesi köylü kartında da kullanılır), `events.ts` (bayram ve göç kararları, tüccar, ayrılanlar), `fire.ts`, `sim/trade.ts` (fiyat ve doygunluk). Oyuncu kararları `GameState.decisions`'ta durur; arayüz `ui/decision-dialog.ts` ile sorar ve oyun durur. Takas `ui/trade-panel.ts` (panel kimliği 'trade', kısayol T; tüccar gelince HUD'da ⚖️ çipi çıkar). Komutlar: `resolveDecision`, `tradeWithMerchant`.
+
 Bilinen konular:
-- Küçük kurucu nüfusta akraba evliliği yasağı ve cinsiyet dengesizliği bazı tohumlarda evliliği tıkıyor (8 tohumluk koşuda bir köy 96. yılda tükenebiliyor); göç (M5) bunu çözecek.
-- Makul botla sağlık hep %100; sağlık sistemi yalnızca kriz anında devreye giriyor.
+- Vadinin ormanı ve av kaynakları ~200 kişiyi zor taşıyor; makul bot bu yüzden 150 nüfusta ev kurmayı bırakıyor. Oyuncu daha büyük köy isterse ormancıyı artırmalı ve tüccardan alım yapmalı.
 - Bot, nehrin öte yakasına köprü kurmayı bilmiyor; yalnızca köyün yakasını kullanıyor.
 - Köylü yürüyüşü görseldir; üretime etkisi `logistics.ts`'deki formülle hesaplanır (tek tek taşıma yok).

@@ -32,6 +32,13 @@ export const BUILDING_ICONS: Record<BuildingType, string> = {
   tailor: '🧵',
   stockpile: '📦',
   storehouse: '🏬',
+  well: '⛲',
+  healer_hut: '🌿',
+  chapel: '⛪',
+  cemetery: '🪦',
+  brewery: '🍺',
+  tavern: '🍻',
+  trading_post: '⚖️',
 };
 
 export const MATERIAL_ICONS: Record<MaterialId, string> = {
@@ -45,8 +52,10 @@ export const MATERIAL_ICONS: Record<MaterialId, string> = {
   leather: '🟫',
   tools: '🔨',
   clothes: '🧥',
+  beer: '🍺',
+  herbs: '🌿',
 };
-const CATEGORY_ORDER: BuildCategory[] = ['housing', 'food', 'materials', 'crafts', 'storage'];
+const CATEGORY_ORDER: BuildCategory[] = ['housing', 'food', 'materials', 'crafts', 'storage', 'services'];
 
 export function materialsText(cost: Partial<Record<MaterialId, number>>): string {
   return (Object.keys(cost) as MaterialId[]).map((k) => `${MATERIAL_ICONS[k]}${cost[k]}`).join(' ');

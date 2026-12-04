@@ -18,7 +18,9 @@ export type MaterialId =
   | 'hide'
   | 'leather'
   | 'tools'
-  | 'clothes';
+  | 'clothes'
+  | 'beer'
+  | 'herbs';
 export type ResourceId = FoodId | MaterialId;
 
 export interface FoodDef {
@@ -64,6 +66,8 @@ export const MATERIALS: Record<MaterialId, { nameKey: string; kind: MaterialKind
   leather: { nameKey: 'res.leather', kind: 'intermediate' },
   tools: { nameKey: 'res.tools', kind: 'goods' },
   clothes: { nameKey: 'res.clothes', kind: 'goods' },
+  beer: { nameKey: 'res.beer', kind: 'goods' },
+  herbs: { nameKey: 'res.herbs', kind: 'goods' },
 };
 
 export const MATERIAL_IDS = Object.keys(MATERIALS) as MaterialId[];

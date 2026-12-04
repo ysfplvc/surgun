@@ -3,6 +3,7 @@ import { AGE_ADULT, AGE_ELDER } from '../../data/population';
 import { DEATH_CAUSES, type GameState, type HistorySample } from '../state';
 import { ageOf, averageHealth, totalFood } from '../queries';
 import { dateFromTick } from '../calendar';
+import { averageHappiness } from './happiness';
 
 /**
  * Grafikler için geçmiş (GDD 18): her ay başında bir örnek, her yıl başında
@@ -30,6 +31,7 @@ export function historySample(state: GameState): HistorySample {
     tools: round(r.tools),
     clothes: round(r.clothes),
     health: round(averageHealth(state)),
+    happiness: round(averageHappiness(state)),
     births: state.stats.births,
     deaths: DEATH_CAUSES.reduce((s, c) => s + state.stats.deaths[c], 0),
   };

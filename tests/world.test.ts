@@ -133,7 +133,7 @@ describe('bina yerleştirme', () => {
     }
     expect(s.buildings.length).toBeGreaterThan(15);
     expect(noOverlaps(s)).toBe(true);
-  });
+  }, 120_000); // uzun simülasyon: M5'ten sonra köyler daha kalabalık
 });
 
 describe('yol bulma', () => {

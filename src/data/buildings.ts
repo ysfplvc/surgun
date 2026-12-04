@@ -28,7 +28,14 @@ export type BuildingType =
   | 'tailor'
   | 'stockpile'
   | 'granary'
-  | 'storehouse';
+  | 'storehouse'
+  | 'well'
+  | 'healer_hut'
+  | 'chapel'
+  | 'cemetery'
+  | 'brewery'
+  | 'tavern'
+  | 'trading_post';
 
 /**
  * Konum şartları (GDD 12.4):
@@ -40,9 +47,11 @@ export type PlacementRule =
   | { kind: 'waterEdge' }
   | { kind: 'nearStone'; distance: number }
   | { kind: 'nearOre'; distance: number }
-  | { kind: 'nearForest'; distance: number };
+  | { kind: 'nearForest'; distance: number }
+  /** Bir kenarı suya ya da yola değmeli (tüccar karakolu). */
+  | { kind: 'waterOrRoad' };
 
-export type BuildCategory = 'housing' | 'food' | 'materials' | 'crafts' | 'storage';
+export type BuildCategory = 'housing' | 'food' | 'materials' | 'crafts' | 'storage' | 'services';
 
 /**
  * Depolama (GDD 7.4):
@@ -72,12 +81,17 @@ export interface BuildingDef {
   job?: JobId;
   maxWorkers?: number;
   storage?: { kind: StorageKind; capacity: number };
+  /** Hizmet yarıçapı (karo): kuyu, şapel, meyhane bu uzaklıktaki evlere hizmet eder (GDD 10, 11). */
+  radius?: number;
+  /** Taş / toprak yapılar yanmaz (GDD 16). Belirtilmezse ahşaptır ve yanabilir. */
+  fireproof?: boolean;
 }
 
 export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   // Meydan aynı zamanda kampın açık stok alanıdır.
   town_square: {
     nameKey: 'building.town_square',
+    fireproof: true,
     cost: {},
     buildWork: 0,
     size: { w: 4, h: 4 },
@@ -133,6 +147,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   // Tarlanın maliyeti ve işçi sınırı alanına göre hesaplanır (sim/placement.ts fieldCost, fieldMaxWorkers).
   field: {
     nameKey: 'building.field',
+    fireproof: true,
     cost: { logs: 4 },
     buildWork: 6,
     size: { w: 8, h: 8 },
@@ -189,6 +204,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   },
   quarry: {
     nameKey: 'building.quarry',
+    fireproof: true,
     cost: { logs: 15 },
     buildWork: 20,
     size: { w: 3, h: 3 },
@@ -199,6 +215,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   },
   iron_mine: {
     nameKey: 'building.iron_mine',
+    fireproof: true,
     cost: { logs: 20, stone: 6 },
     buildWork: 30,
     size: { w: 3, h: 3 },
@@ -267,6 +284,72 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     size: { w: 3, h: 3 },
     category: 'storage',
     storage: { kind: 'goods', capacity: 1500 },
+  },
+  // ---------- Hizmetler (M5: GDD 10, 11, 15, 16) ----------
+  well: {
+    nameKey: 'building.well',
+    cost: { stone: 12, logs: 2 },
+    buildWork: 15,
+    size: { w: 2, h: 2 },
+    category: 'services',
+    walkable: true,
+    radius: 14,
+    fireproof: true,
+  },
+  healer_hut: {
+    nameKey: 'building.healer_hut',
+    cost: { logs: 18, stone: 4 },
+    buildWork: 18,
+    size: { w: 2, h: 2 },
+    category: 'services',
+    job: 'healer',
+    maxWorkers: 2,
+  },
+  chapel: {
+    nameKey: 'building.chapel',
+    cost: { logs: 30, stone: 20 },
+    buildWork: 45,
+    size: { w: 3, h: 3 },
+    category: 'services',
+    job: 'priest',
+    maxWorkers: 1,
+    radius: 26,
+  },
+  cemetery: {
+    nameKey: 'building.cemetery',
+    cost: { logs: 4, stone: 6 },
+    buildWork: 8,
+    size: { w: 4, h: 4 },
+    category: 'services',
+    walkable: true,
+    fireproof: true,
+  },
+  brewery: {
+    nameKey: 'building.brewery',
+    cost: { logs: 20, stone: 6 },
+    buildWork: 20,
+    size: { w: 2, h: 2 },
+    category: 'crafts',
+    job: 'brewer',
+    maxWorkers: 2,
+  },
+  tavern: {
+    nameKey: 'building.tavern',
+    cost: { logs: 26, stone: 6 },
+    buildWork: 25,
+    size: { w: 3, h: 2 },
+    category: 'services',
+    job: 'tavernkeeper',
+    maxWorkers: 1,
+    radius: 22,
+  },
+  trading_post: {
+    nameKey: 'building.trading_post',
+    cost: { logs: 40, stone: 10 },
+    buildWork: 40,
+    size: { w: 3, h: 3 },
+    category: 'services',
+    placement: { kind: 'waterOrRoad' },
   },
 };
 

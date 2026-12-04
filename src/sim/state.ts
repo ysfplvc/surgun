@@ -1,6 +1,8 @@
 import type { BuildingType } from '../data/buildings';
 import type { CropId } from '../data/crops';
 import type { Difficulty } from '../data/difficulty';
+import type { DiseaseId } from '../data/society';
+import type { MerchantKind } from '../data/trade';
 import type { FoodGroup, ResourceId } from '../data/resources';
 import type { YearType } from '../data/weather';
 import type { RngState } from './rng';
@@ -41,6 +43,14 @@ export interface GameState {
   weather: WeatherState;
   /** Son ~90 günde yenen gıdanın gruplara göre payı (çeşitlilik için). */
   diet: Record<FoodGroup, number>;
+  /** Oyuncunun cevabını bekleyen kararlar (bayram, göçmen kafilesi). */
+  decisions: Decision[];
+  /** Köydeki tüccar (karakol varsa mevsimlik gelir). */
+  merchant: Merchant | null;
+  /** Takas doygunluğu: köyün yakın zamanda sattığı mal miktarı (fiyatı düşürür). */
+  saturation: Partial<Record<ResourceId, number>>;
+  /** Süreli köy etkileri ve olay zamanlayıcıları. */
+  events: VillageEvents;
   stats: Stats;
   /** Grafikler için aylık ve yıllık örnekler (GDD 17.3, 18). */
   history: History;
@@ -59,8 +69,9 @@ export interface TreeState {
 
 export type Gender = 'M' | 'F';
 
-export type DeathCause = 'oldAge' | 'illness' | 'infant' | 'starvation' | 'cold' | 'childbirth';
-export const DEATH_CAUSES: readonly DeathCause[] = ['oldAge', 'illness', 'infant', 'starvation', 'cold', 'childbirth'];
+/** illness: yaşa bağlı doğal ölüm (yetişkin); disease: bulaşıcı hastalık (GDD 10). */
+export type DeathCause = 'oldAge' | 'illness' | 'infant' | 'starvation' | 'cold' | 'childbirth' | 'disease';
+export const DEATH_CAUSES: readonly DeathCause[] = ['oldAge', 'illness', 'infant', 'starvation', 'cold', 'childbirth', 'disease'];
 
 export interface Citizen {
   id: number;
@@ -82,11 +93,26 @@ export interface Citizen {
   lastBirthTick: number | null;
   widowedTick: number | null;
   /** Son sağlık kaybının sebebi (sağlık sıfırlanırsa ölüm sebebi olarak kullanılır). */
-  lastHarm: 'starvation' | 'cold' | null;
+  lastHarm: 'starvation' | 'cold' | 'disease' | null;
   /** Aletin kalan ömrü (çalışılan gün). 0 = aleti yok (GDD 7.6). */
   tool: number;
   /** Giysinin kalan ömrü (gün). 0 = giysisi yok. */
   clothes: number;
+  /** 0..100 (GDD 11). Hedefe her gün biraz yaklaşır. */
+  happiness: number;
+  /** Anılar: yas (−) ya da düğün sevinci (+); her gün sıfıra yaklaşır. */
+  memory: number;
+  illness: Illness | null;
+  /** Hastalıktan sonra bağışıklık: hastalık → bu tick'e kadar. */
+  immunity: Partial<Record<DiseaseId, number>>;
+}
+
+export interface Illness {
+  disease: DiseaseId;
+  /** Kalan gün. */
+  days: number;
+  /** Bugün şifacı baktı mı? (hizmet sistemi her gün belirler) */
+  treated: boolean;
 }
 
 export interface Household {
@@ -123,6 +149,8 @@ export interface Building {
   /** Oyuncunun istediği işçi sayısı (Banished tarzı atama). */
   desiredWorkers: number;
   field: FieldState | null;
+  /** Yangın: 0 = yanmıyor, aksi hâlde kaç gündür yanıyor (GDD 16). */
+  burning: number;
 }
 
 export type FieldStage = 'fallow' | 'growing' | 'ripe';
@@ -165,6 +193,48 @@ export interface Stats {
   /** Kullanılan alet ve giysi sayısı. */
   toolsUsed: number;
   clothesUsed: number;
+  /** M5 sayaçları. */
+  illnesses: number;
+  migrants: number;
+  leavers: number;
+  fires: number;
+  buildingsBurned: number;
+  trades: number;
+  festivals: number;
+}
+
+export interface VillageEvents {
+  /** Bayram neşesi / kutlanmayan bayramın burukluğu bu tick'e kadar sürer. */
+  festivalUntil: number;
+  festivalSkippedUntil: number;
+  /** Son göçmen kafilesinin geldiği (ya da reddedildiği) tick. */
+  lastMigrationTick: number;
+}
+
+export interface MigrantPerson {
+  firstName: string;
+  gender: Gender;
+  age: number;
+}
+
+export interface MigrantFamily {
+  familyName: string;
+  /** İlk ikisi (varsa) evli çift, gerisi çocukları. */
+  members: MigrantPerson[];
+  /** Aile çift ise true. */
+  couple: boolean;
+}
+
+export type Decision =
+  | { id: number; kind: 'festival'; festival: 'harvest' | 'midwinter'; expiresTick: number; food: number; beer: number }
+  | { id: number; kind: 'migrants'; expiresTick: number; families: MigrantFamily[]; plague: boolean };
+
+export interface Merchant {
+  kind: MerchantKind;
+  leavesTick: number;
+  stock: Partial<Record<ResourceId, number>>;
+  /** Salgın taşıyor mu? (Varışta duyurulur; takas yapılırsa bulaşabilir.) */
+  plague: boolean;
 }
 
 /** Bir anın özeti (grafikler). Doğum ve ölüm oyun başından beri toplamdır. */
@@ -180,6 +250,8 @@ export interface HistorySample {
   tools: number;
   clothes: number;
   health: number;
+  /** Ortalama mutluluk (M5; eski kayıtlarda yok). */
+  happiness?: number;
   births: number;
   deaths: number;
 }

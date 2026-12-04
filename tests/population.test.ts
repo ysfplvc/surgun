@@ -130,5 +130,5 @@ describe('denge duman testi (tam rapor: npm run sim)', () => {
     expect(s.stats.deaths.starvation).toBe(0);
     expect(s.stats.births).toBeGreaterThan(5);
     expect(s.tick).toBe(yearsToTicks(40));
-  });
+  }, 60_000); // uzun simülasyon
 });

@@ -94,5 +94,9 @@ export const ALERT_FOOD_CRITICAL_MONTHS = 2;
 export const ALERT_FOOD_LOW_MONTHS = 6;
 /** Depo doluluğu bu oranı geçerse uyarı. */
 export const ALERT_STORAGE_FULL = 0.95;
+/** Bu kadar hasta olunca uyarı (salgın her zaman kritik). */
+export const ALERT_SICK = 3;
+/** Ortalama mutluluk bunun altına inerse uyarı. */
+export const ALERT_UNHAPPY = 40;
 /** Grafikler için tutulan aylık örnek sayısı (10 yıl). Daha eskisi yıllık örneklerde kalır. */
 export const HISTORY_MONTHS = 120;

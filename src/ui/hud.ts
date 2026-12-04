@@ -2,6 +2,8 @@ import { SEASONS } from '../data/calendar';
 import { t } from '../i18n';
 import { dateFromTick, monthDef } from '../sim/calendar';
 import { ageOf, averageHealth, foodMonthsLeft, totalFood } from '../sim/queries';
+import { averageHappiness } from '../sim/systems/happiness';
+import { TICKS_PER_DAY } from '../data/calendar';
 import { SPEEDS, type GameState, type Speed } from '../sim/state';
 import { storageUse } from '../sim/storage';
 import type { Alert } from '../sim/forecast';
@@ -86,7 +88,7 @@ export class Hud {
 
   private readonly resourceBar = el('div', 'resource-bar');
   private readonly logBox = el('div', 'hud-glass log-box');
-  private readonly chips = new Map<string, { value: HTMLElement; sub: HTMLElement }>();
+  private readonly chips = new Map<string, { box: HTMLElement; value: HTMLElement; sub: HTMLElement }>();
   private lastLogTick = -1;
 
   /** Yeni oyun / kayıt yüklemede günlüğün yeniden çizilmesi için. */
@@ -95,7 +97,7 @@ export class Hud {
     this.lastDateText = '';
   }
 
-  private chip(id: string, icon: string, label: string, panel: PanelId): { value: HTMLElement; sub: HTMLElement } {
+  private chip(id: string, icon: string, label: string, panel: PanelId): { box: HTMLElement; value: HTMLElement; sub: HTMLElement } {
     let c = this.chips.get(id);
     if (!c) {
       const box = button('', () => this.actions.openPanel(panel), 'hud-glass chip');
@@ -105,7 +107,7 @@ export class Hud {
       text.append(el('span', 'chip-label', label), value, sub);
       box.append(el('span', 'chip-icon', icon), text);
       this.resourceBar.append(box);
-      c = { value, sub };
+      c = { box, value, sub };
       this.chips.set(id, c);
     }
     return c;
@@ -156,6 +158,23 @@ export class Hud {
     const health = this.chip('health', '❤️', t('hud.health'), 'village');
     health.value.textContent = `%${Math.round(averageHealth(state))}`;
     health.sub.textContent = '';
+
+    const sick = state.citizens.filter((c) => c.illness).length;
+    const mood = averageHappiness(state);
+    const happy = this.chip('happy', mood >= 60 ? '😊' : mood >= 40 ? '😐' : '😞', t('hud.happiness'), 'village');
+    happy.value.textContent = `%${Math.round(mood)}`;
+    happy.sub.textContent = sick > 0 ? t('hud.happinessDetail', { sick }) : '';
+    happy.value.classList.toggle('warn', mood < 40 || sick >= 3);
+
+    // Tüccar köydeyken görünür; dokununca takas paneli açılır.
+    const m = state.merchant;
+    const merchant = this.chip('merchant', '⚖️', t('nav.trade'), 'trade');
+    merchant.box.hidden = !m;
+    if (m) {
+      merchant.value.textContent = t(`merchant.${m.kind}`);
+      merchant.sub.textContent = t('trade.leaves', { days: Math.max(0, Math.ceil((m.leavesTick - state.tick) / TICKS_PER_DAY)) });
+      merchant.value.classList.toggle('warn', m.plague);
+    }
   }
 
   private updateLog(state: GameState): void {

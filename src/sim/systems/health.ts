@@ -12,6 +12,7 @@ import {
   VARIED_DIET_BONUS_PER_DAY,
   VULNERABLE_MULTIPLIER,
 } from '../../data/population';
+import { DISEASES, TREATED_HEALTH_LOSS } from '../../data/society';
 import { ageOf } from '../queries';
 import type { Citizen, GameState } from '../state';
 import { dietVariety, type ConsumptionResult } from './consumption';
@@ -51,6 +52,13 @@ export function dailyHealth(state: GameState, food: ConsumptionResult): void {
         c.lastHarm = 'cold';
         harmed = true;
       }
+    }
+
+    if (c.illness) {
+      const loss = DISEASES[c.illness.disease].healthLoss * (c.illness.treated ? TREATED_HEALTH_LOSS : 1);
+      c.health -= loss * vulnerable;
+      c.lastHarm = 'disease';
+      harmed = true;
     }
 
     // Toparlanma ve beslenme çeşitliliği

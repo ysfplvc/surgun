@@ -9,6 +9,8 @@ import { costOf, maxWorkersOf, placementProblem } from './placement';
 import { bridgeCost, planRoad, roadLine } from './roads';
 import { findBuilding } from './queries';
 import type { GameState } from './state';
+import { applyDecision, applyTrade, type DecisionChoice } from './systems/events';
+import type { Bundle } from './trade';
 
 /**
  * Oyuncu komutları. Arayüz ve botlar durumu YALNIZCA bu fonksiyonlarla değiştirir.
@@ -156,4 +158,20 @@ export function removeRoad(
   state.roads = kept;
   state.layoutVersion += 1;
   return { ok: true };
+}
+
+/** Bekleyen bir karara (bayram, göçmenler) cevap verir. */
+export function resolveDecision(state: GameState, decisionId: number, choice: DecisionChoice): CommandResult {
+  const d = state.decisions.find((x) => x.id === decisionId);
+  if (!d) return { ok: false, reason: 'cmd.noSuchDecision' };
+  const valid = d.kind === 'festival' ? choice === 'celebrate' || choice === 'skip' : choice === 'accept' || choice === 'reject';
+  if (!valid) return { ok: false, reason: 'cmd.badChoice' };
+  if (!applyDecision(state, d, choice)) return { ok: false, reason: 'cmd.notEnoughFood' };
+  return { ok: true };
+}
+
+/** Köydeki tüccarla takas: köy `give` verir, `take` alır. */
+export function tradeWithMerchant(state: GameState, give: Bundle, take: Bundle): CommandResult {
+  const problem = applyTrade(state, give, take);
+  return problem ? { ok: false, reason: problem } : { ok: true };
 }

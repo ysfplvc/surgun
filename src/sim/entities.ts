@@ -42,6 +42,7 @@ export function createBuilding(
       type === 'field'
         ? { crop: 'wheat', stage: 'fallow', sownTiles: 0, harvestedTiles: 0, soil: 1, lastCrop: null }
         : null,
+    burning: 0,
   };
   state.buildings.push(b);
   state.layoutVersion++;
@@ -93,6 +94,10 @@ export function createCitizen(state: GameState, init: CitizenInit): Citizen {
     lastHarm: null,
     tool: 0,
     clothes: 0,
+    happiness: 60,
+    memory: 0,
+    illness: null,
+    immunity: {},
   };
   state.citizens.push(c);
   return c;
