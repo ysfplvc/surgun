@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest';
+import { TICKS_PER_DAY, TICKS_PER_MONTH } from '../src/data/calendar';
+import { CROPS, FIELD_TILES } from '../src/data/crops';
+import { FOODS } from '../src/data/resources';
+import { setWorkers } from '../src/sim/commands';
+import { createBuilding } from '../src/sim/entities';
+import { totalFood } from '../src/sim/queries';
+import { createInitialState, runTicks } from '../src/sim/simulation';
+import type { GameState } from '../src/sim/state';
+import { runProduction, type WorkDay } from '../src/sim/systems/production';
+import { monthlySpoilage } from '../src/sim/systems/spoilage';
+
+function emptyResources(state: GameState): void {
+  for (const k of Object.keys(state.resources) as (keyof GameState['resources'])[]) state.resources[k] = 0;
+}
+
+describe('kaynak korunumu (GDD 7.3)', () => {
+  it('yakacak kesici kütük olmadan yakacak üretemez', () => {
+    const s = createInitialState(1);
+    emptyResources(s);
+    const splitter = createBuilding(s, 'firewood_splitter', true);
+    const day: WorkDay = { month: 0, effort: new Map([[splitter.id, 2]]), laborEffort: 0 };
+    runProduction(s, day);
+    expect(s.resources.firewood).toBe(0);
+  });
+
+  it('kütük azsa yalnızca kütük kadar yakacak üretir (1 kütük → 3 yakacak)', () => {
+    const s = createInitialState(1);
+    emptyResources(s);
+    s.resources.logs = 0.5;
+    const splitter = createBuilding(s, 'firewood_splitter', true);
+    runProduction(s, { month: 0, effort: new Map([[splitter.id, 2]]), laborEffort: 0 });
+    expect(s.resources.logs).toBeCloseTo(0);
+    expect(s.resources.firewood).toBeCloseTo(1.5);
+  });
+
+  it('toplayıcılar kışın meyve bulamaz', () => {
+    const s = createInitialState(1);
+    emptyResources(s);
+    const hut = s.buildings.find((b) => b.type === 'gatherer_hut')!;
+    runProduction(s, { month: 10, effort: new Map([[hut.id, 3]]), laborEffort: 0 }); // Ocak
+    expect(s.resources.fruit).toBe(0);
+  });
+});
+
+describe('bozulma (GDD 7.5)', () => {
+  it('ambarsız meyve ayda %12, tahıl %1 bozulur', () => {
+    const s = createInitialState(1);
+    emptyResources(s);
+    s.resources.fruit = 100;
+    s.resources.wheat = 100;
+    monthlySpoilage(s);
+    expect(s.resources.fruit).toBeCloseTo(100 * (1 - FOODS.fruit.spoilOpen));
+    expect(s.resources.wheat).toBeCloseTo(100 * (1 - FOODS.wheat.spoilOpen));
+  });
+
+  it('ambar kapasitesi kadar gıda yarı hızla bozulur, önce çabuk bozulanlar korunur', () => {
+    const s = createInitialState(1);
+    emptyResources(s);
+    createBuilding(s, 'granary', true); // 1500 kapasite
+    s.resources.fruit = 1000;
+    s.resources.wheat = 1000;
+    monthlySpoilage(s);
+    expect(s.resources.fruit).toBeCloseTo(1000 * (1 - FOODS.fruit.spoilGranary));
+    // Tahılın 500'ü ambarda, 500'ü açıkta.
+    expect(s.resources.wheat).toBeCloseTo(1000 - 500 * FOODS.wheat.spoilGranary - 500 * FOODS.wheat.spoilOpen);
+  });
+});
+
+describe('tarım takvimi (GDD 8)', () => {
+  function farmState(farmers: number) {
+    const s = createInitialState(7);
+    s.weather.cropMultiplier = 1;
+    // Diğer işleri kapat ki tüm yetişkinler tarlaya gidebilsin.
+    for (const b of s.buildings) b.desiredWorkers = 0;
+    const field = createBuilding(s, 'field', true);
+    setWorkers(s, field.id, farmers);
+    return { s, field };
+  }
+
+  it('iki çiftçi Mart–Nisan\'da tarlayı eker, Eylül–Ekim\'de hasat eder', () => {
+    const { s, field } = farmState(2);
+    runTicks(s, 2 * TICKS_PER_MONTH);
+    expect(field.field!.sownTiles).toBeCloseTo(FIELD_TILES);
+    runTicks(s, 4 * TICKS_PER_MONTH - 1); // 31 Ağustos'un son adımı
+    expect(field.field!.stage).toBe('growing');
+    // Köylüler buğdaydan önce sebze yesin ki hasat ölçümü bozulmasın.
+    s.resources.vegetable = 5000;
+    const before = s.resources.wheat;
+    runTicks(s, 2 * TICKS_PER_MONTH);
+    const harvested = s.resources.wheat - before;
+    expect(harvested).toBeGreaterThan(FIELD_TILES * CROPS.wheat.yieldPerTile * 0.95);
+    expect(field.field!.stage).toBe('fallow');
+    expect(s.stats.cropsLost).toBe(0);
+  });
+
+  it('tek çiftçi hasadı yetiştiremez: kalan ürün Kasım\'da çürür', () => {
+    const { s } = farmState(1);
+    runTicks(s, 9 * TICKS_PER_MONTH + TICKS_PER_DAY);
+    expect(s.stats.cropsLost).toBeGreaterThan(0);
+  });
+});
+
+describe('tüketim', () => {
+  it('köy her gün yemek yer; gıda olmadan herkes acıkır', () => {
+    const s = createInitialState(3);
+    const before = totalFood(s);
+    runTicks(s, 10 * TICKS_PER_DAY);
+    expect(totalFood(s)).toBeLessThan(before);
+
+    emptyResources(s);
+    for (const b of s.buildings) b.desiredWorkers = 0;
+    runTicks(s, 20 * TICKS_PER_DAY);
+    for (const c of s.citizens) expect(c.nourishment).toBeLessThan(25);
+  });
+});

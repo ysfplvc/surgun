@@ -1,7 +1,22 @@
 import { TICKS_PER_REAL_SECOND_AT_1X } from '../data/calendar';
-import { createRng } from './rng';
+import { dateFromTick, isDayStart, isMonthStart } from './calendar';
 import type { GameState, Speed } from './state';
-import { SAVE_VERSION } from '../save/version';
+import { dailyConsumption } from './systems/consumption';
+import { dailyConstruction } from './systems/construction';
+import { dailyFarming, monthlyFarming } from './systems/farming';
+import { dailyHealth } from './systems/health';
+import {
+  dailyBirths,
+  monthlyConceptions,
+  monthlyHomeUpgrades,
+  monthlyMarriages,
+  monthlyMortality,
+  settleHomeless,
+} from './systems/lifecycle';
+import { runProduction, type WorkDay } from './systems/production';
+import { monthlySpoilage } from './systems/spoilage';
+import { monthlyWeather } from './systems/weather';
+import { assignWorkers, efficiency, laborers } from './systems/workforce';
 
 /**
  * Simülasyon çekirdeği.
@@ -9,24 +24,51 @@ import { SAVE_VERSION } from '../save/version';
  * KURAL: Bu klasör (src/sim) DOM'a, Three.js'e veya tarayıcıya bağımlı
  * OLAMAZ. Aynı kod tarayıcıda da, Node'daki grafiksiz denge koşucusunda da
  * çalışır.
+ *
+ * Günlük ve aylık sistemler gün/ay başındaki adımda çalışır. Aradaki adımlar
+ * (bir günde 20 adım) ileride köylü hareketi ve animasyon için kullanılacak.
  */
 
-export function createInitialState(seed: number): GameState {
-  return {
-    saveVersion: SAVE_VERSION,
-    seed,
-    rng: createRng(seed),
-    tick: 0,
-    nextId: 1,
-  };
-}
+export { createInitialState } from './setup';
 
 /** Simülasyonu tam olarak bir adım ilerletir. Tek giriş noktası budur. */
 export function step(state: GameState): void {
   state.tick += 1;
-  // İleriki aşamalarda burada sırasıyla çalışacak sistemler:
-  // köylü ihtiyaçları → görevler → üretim → tüketim → bozulma/aşınma
-  // → (gün başı) sağlık → (ay başı) doğum/ölüm/evlilik → olaylar.
+  if (!isDayStart(state.tick)) return;
+
+  const { month } = dateFromTick(state.tick);
+  if (isMonthStart(state.tick)) runMonth(state, month);
+  runDay(state, month);
+}
+
+function runMonth(state: GameState, month: number): void {
+  monthlyWeather(state, month);
+  monthlyFarming(state, month);
+  monthlySpoilage(state);
+  monthlyMortality(state);
+  monthlyHomeUpgrades(state);
+  monthlyMarriages(state);
+  monthlyConceptions(state);
+}
+
+function runDay(state: GameState, month: number): void {
+  settleHomeless(state);
+  assignWorkers(state);
+
+  const day: WorkDay = { month, effort: new Map(), laborEffort: 0 };
+  for (const c of state.citizens) {
+    if (c.jobBuildingId === null) continue;
+    day.effort.set(c.jobBuildingId, (day.effort.get(c.jobBuildingId) ?? 0) + efficiency(state, c));
+  }
+  for (const c of laborers(state)) day.laborEffort += efficiency(state, c);
+
+  runProduction(state, day);
+  const spareFarmers = dailyFarming(state, day);
+  dailyConstruction(state, day.laborEffort + spareFarmers);
+
+  const consumption = dailyConsumption(state, month);
+  dailyHealth(state, consumption);
+  dailyBirths(state);
 }
 
 /** Simülasyonu belirli sayıda adım ilerletir (test ve koşucu için). */

@@ -1,0 +1,110 @@
+import { BUILDINGS } from '../data/buildings';
+import { START_FAMILIES, START_SETUPS, type Difficulty } from '../data/difficulty';
+import { FAMILY_NAMES, FEMALE_NAMES, MALE_NAMES } from '../data/names';
+import { RESOURCE_IDS, type ResourceId } from '../data/resources';
+import { SAVE_VERSION } from '../save/version';
+import { yearsToTicks } from './calendar';
+import { createBuilding, createCitizen, createHousehold } from './entities';
+import { addLog } from './log';
+import { createRng, nextFloat } from './rng';
+import type { GameState } from './state';
+import { rollYearWeather } from './systems/weather';
+
+/** Diziden tekrar etmeden isim seçer. */
+function takeName(state: GameState, pool: readonly string[], used: Set<string>): string {
+  for (let i = 0; i < 50; i++) {
+    const name = pool[Math.floor(nextFloat(state.rng) * pool.length)]!;
+    if (!used.has(name)) {
+      used.add(name);
+      return name;
+    }
+  }
+  return pool[0]!;
+}
+
+export function createInitialState(seed: number, difficulty: Difficulty = 'normal'): GameState {
+  const resources = Object.fromEntries(RESOURCE_IDS.map((id) => [id, 0])) as Record<ResourceId, number>;
+  const state: GameState = {
+    saveVersion: SAVE_VERSION,
+    seed,
+    difficulty,
+    rng: createRng(seed),
+    tick: 0,
+    nextId: 1,
+    citizens: [],
+    households: [],
+    buildings: [],
+    resources,
+    weather: { yearType: 'normal', cropMultiplier: 1, harshWinter: false, winterForecastDone: false },
+    diet: { grain: 0.6, produce: 0.25, protein: 0.15 },
+    stats: {
+      births: 0,
+      marriages: 0,
+      deaths: { oldAge: 0, illness: 0, infant: 0, starvation: 0, cold: 0, childbirth: 0 },
+      adultDeathAgeSum: 0,
+      adultDeaths: 0,
+      foodSpoiled: 0,
+      cropsLost: 0,
+    },
+    log: [],
+  };
+
+  const setup = START_SETUPS[difficulty];
+  for (const [id, amount] of Object.entries(setup.resources) as [ResourceId, number][]) {
+    state.resources[id] = amount;
+  }
+
+  const buildings = setup.buildings.map((type) => createBuilding(state, type, true));
+  const workersLeft = { ...setup.workers };
+  for (const b of buildings) {
+    const want = workersLeft[b.type];
+    if (want) {
+      b.desiredWorkers = Math.min(want, BUILDINGS[b.type].maxWorkers ?? 0);
+      delete workersLeft[b.type]; // Aynı tipten ikinci binaya tekrar verilmesin.
+    }
+  }
+
+  const homes = setup.familyHousing ? buildings.filter((b) => b.type === setup.familyHousing) : [];
+  const usedFirst = new Set<string>();
+  const usedFamily = new Set<string>();
+
+  START_FAMILIES.forEach(([fatherAge, motherAge, children], i) => {
+    const familyName = takeName(state, FAMILY_NAMES, usedFamily);
+    const household = createHousehold(state, familyName, homes[i]?.id ?? null);
+    const father = createCitizen(state, {
+      firstName: takeName(state, MALE_NAMES, usedFirst),
+      familyName,
+      gender: 'M',
+      age: fatherAge,
+      householdId: household.id,
+    });
+    const mother = createCitizen(state, {
+      firstName: takeName(state, FEMALE_NAMES, usedFirst),
+      familyName,
+      gender: 'F',
+      age: motherAge,
+      householdId: household.id,
+    });
+    father.spouseId = mother.id;
+    mother.spouseId = father.id;
+    for (const childAge of children) {
+      const gender = nextFloat(state.rng) < 0.5 ? 'M' : 'F';
+      createCitizen(state, {
+        firstName: takeName(state, gender === 'M' ? MALE_NAMES : FEMALE_NAMES, usedFirst),
+        familyName,
+        gender,
+        age: childAge,
+        householdId: household.id,
+        father,
+        mother,
+      });
+    }
+    // En küçük çocuğun doğumu "son doğum" sayılır.
+    const youngest = Math.min(...children);
+    mother.lastBirthTick = state.tick - yearsToTicks(youngest);
+  });
+
+  rollYearWeather(state);
+  addLog(state, 'log.arrival', 'info', { families: START_FAMILIES.length, people: state.citizens.length });
+  return state;
+}

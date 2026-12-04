@@ -1,6 +1,8 @@
 import './ui/styles.css';
+import { runBot } from './ai/bots';
+import { TICKS_PER_MONTH } from './data/calendar';
 import { GameRenderer } from './render/renderer';
-import { createInitialState, FixedStepClock } from './sim/simulation';
+import { createInitialState, FixedStepClock, runTicks } from './sim/simulation';
 import type { Speed } from './sim/state';
 import { Hud } from './ui/hud';
 
@@ -33,10 +35,21 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'Digit3') speed = 4;
 });
 
+// M1 önizleme: bina yerleştirme arayüzü M2'de gelene kadar köyü bot yönetir.
+let lastBotMonth = -1;
+function runPreviewBot(): void {
+  const month = Math.floor(state.tick / TICKS_PER_MONTH);
+  if (month !== lastBotMonth) {
+    lastBotMonth = month;
+    runBot(state, 'reasonable');
+  }
+}
+
 let last = performance.now();
 function frame(now: number): void {
   const dt = Math.min(0.25, (now - last) / 1000);
   last = now;
+  runPreviewBot();
   clock.update(state, dt, speed);
   renderer.render(state, dt);
   hud.update(state, speed);
@@ -46,5 +59,17 @@ requestAnimationFrame(frame);
 
 // Geliştirme sırasında konsoldan duruma bakabilmek için.
 if (import.meta.env.DEV) {
-  (window as unknown as { surgun: unknown }).surgun = { state, renderer };
+  (window as unknown as { surgun: unknown }).surgun = {
+    state,
+    renderer,
+    /** Konsoldan: surgun.advance(12) → 12 ay ileri sar ve ekranı çiz. */
+    advance(months: number) {
+      for (let m = 0; m < months; m++) {
+        runPreviewBot();
+        runTicks(state, TICKS_PER_MONTH);
+      }
+      renderer.render(state, 5);
+      hud.update(state, speed);
+    },
+  };
 }

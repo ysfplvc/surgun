@@ -13,23 +13,29 @@ Askersiz, ekonomi yönetimi tabanlı, 3D izometrik ortaçağ şehir kurma ve hay
 | `npm run dev` | Geliştirme sunucusu (http://localhost:5173, aynı ağdaki telefondan da açılır) |
 | `npm test` | Birim ve mimari testleri |
 | `npm run typecheck` | TypeScript tip kontrolü |
-| `npm run sim -- <yıl> <tohum>` | Grafiksiz simülasyon koşucusu (denge testi) |
+| `npm run sim` | Denge koşucusu: 4 bot × 8 tohum × 100 yıl, denetimler + `reports/denge-raporu.html` |
+| `npm run sim -- --years 60 --seeds 4 --bot reasonable --difficulty hard` | Koşucunun seçenekleri |
+| `npx tsx tools/debug/trace.ts <tohum> <bot> <zorluk> <yıl> <ay-aralığı>` | Tek bir köyün yıllarını satır satır döker (teşhis) |
 | `npm run build` | Tip kontrolü + üretim derlemesi (`dist/`) |
 
-Bir işi bitirmeden önce en az `npm run typecheck` ve `npm test` geçmeli.
+Bir işi bitirmeden önce en az `npm run typecheck` ve `npm test` geçmeli. Simülasyon veya `src/data/` sayıları değiştiyse `npm run sim` de çalıştırılır ve tüm denetimler geçmeli; geçmeyen bir denetim kullanıcıya söylenir.
 
 ## Mimari
 
 ```
 src/
   sim/      Simülasyon çekirdeği: saf TypeScript, deterministik, sabit adımlı
-  data/     Veri tanımları: takvim, binalar, kaynaklar, tarifler (denge sayıları burada)
+    systems/  Günlük/aylık sistemler (iş gücü, üretim, tarım, inşaat, tüketim, sağlık, yaşam döngüsü...)
+    commands.ts  Oyuncu komutları: arayüz ve botlar durumu YALNIZCA bunlarla değiştirir
+    queries.ts   Durumu okuyan yardımcılar
+  data/     Veri tanımları: takvim, binalar, kaynaklar, meslekler, nüfus sabitleri (denge sayıları burada)
+  ai/       Denge testi botları (tarayıcıda M1 önizlemesini de yönetir)
   render/   Three.js görselleştirme: durumu OKUR, asla değiştirmez
   ui/       HTML/CSS arayüz
   save/     Kayıt: serileştirme, sürüm dönüştürme
   i18n/     Metinler (tr.ts). Görünür her metin buradan gelir
   main.ts   Yalnızca katmanları birbirine bağlar
-tools/      Node betikleri (sim-runner)
+tools/      Node betikleri: sim-runner, balance/ (koşu, denetimler, HTML rapor), debug/
 tests/      Vitest testleri
 ```
 
@@ -38,7 +44,7 @@ tests/      Vitest testleri
 1. **`src/sim` ve `src/data` tarayıcıdan bağımsızdır.** Bu klasörler `three`, `document`, `window` veya `render/`, `ui/` kullanamaz. Aynı kod Node'daki denge koşucusunda da çalışır.
 2. **Simülasyonda `Math.random()` yok.** Tüm rastgelelik `sim/rng.ts` üzerinden ve `GameState.rng` ile yapılır. Aynı tohum aynı sonucu vermeli.
 3. **`GameState` yalnızca düz veridir.** Nesne referansı, sınıf, Map/Set, fonksiyon olmaz. Varlıklar kimlik numarasıyla birbirine bağlanır. Durum `JSON.stringify` ile kayıpsız kaydedilebilmeli.
-4. **`GameState` yapısı değişirse** `save/version.ts` içindeki `SAVE_VERSION` artırılır ve `save/serialize.ts` içine bir dönüştürme adımı eklenir.
+4. **`GameState` yapısı değişirse** `save/version.ts` içindeki `SAVE_VERSION` artırılır ve `save/serialize.ts` içine bir dönüştürme adımı eklenir. İlk halka açık sürüme (M8) kadar ortada korunacak kayıt olmadığından sürüm 1'de kalır ve dönüştürme yazılmaz.
 5. **Zaman tek takvime bağlıdır.** Süreler tick ile ifade edilir; dönüşümler için `sim/calendar.ts` kullanılır (`yearsToTicks`, `dateFromTick`…). 1x hızda 1 ay = 60 sn.
 6. **Kaynak korunumu.** Hiçbir tarif yoktan kaynak üretemez; her dönüşümün girdisi ve çıktısı veri dosyasında açıkça tanımlıdır (GDD 7.3).
 7. **Denge sayıları kodun içine gömülmez.** `src/data/` altındaki tanımlarda durur.
@@ -47,4 +53,10 @@ tests/      Vitest testleri
 
 ## Yol haritası durumu
 
-GDD Bölüm 22'deki aşamalar. **Şu an: M0 (kurulum) tamamlandı → sırada M1 (simülasyon çekirdeği).**
+GDD Bölüm 22'deki aşamalar. **Şu an: M0 ve M1 tamamlandı → sırada M2 (dünya ve 3D: harita üretimi, bina yerleştirme, köylü hareketi, kayıt arayüzü).**
+
+M1'den kalan ve M3'e bırakılan bilinen konular:
+- Depo kapasitesi yok: kütük ve taş sınırsız birikebiliyor (botlar kendini kısıyor, oyuncu kısmayabilir).
+- Doğal kaynaklar tükenmiyor (orman, av, balık stoku, toprak verimi).
+- Alet ve giysi aşınması henüz yok.
+- Makul botla sağlık hep %100; sağlık sistemi yalnızca kriz anında devreye giriyor.

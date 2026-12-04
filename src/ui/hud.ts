@@ -1,6 +1,7 @@
 import { SEASONS } from '../data/calendar';
 import { t } from '../i18n';
 import { dateFromTick, monthDef } from '../sim/calendar';
+import { ageOf, averageHealth, foodMonthsLeft, totalFood } from '../sim/queries';
 import { SPEEDS, type GameState, type Speed } from '../sim/state';
 
 export interface HudActions {
@@ -72,12 +73,80 @@ export class Hud {
       cam.append(btn);
     }
 
-    const notice = el('div', 'hud-glass notice', t('m0.notice'));
+    const notice = el('div', 'hud-glass notice', t('m1.notice'));
 
-    root.append(top, cam, notice);
+    root.append(top, this.resourceBar, cam, this.logBox, notice);
+  }
+
+  private readonly resourceBar = el('div', 'resource-bar');
+  private readonly logBox = el('div', 'hud-glass log-box');
+  private readonly chips = new Map<string, { value: HTMLElement; sub: HTMLElement }>();
+  private lastLogTick = -1;
+
+  private chip(id: string, icon: string, label: string): { value: HTMLElement; sub: HTMLElement } {
+    let c = this.chips.get(id);
+    if (!c) {
+      const box = el('div', 'hud-glass chip');
+      const value = el('span', 'chip-value');
+      const sub = el('span', 'chip-sub');
+      const text = el('div');
+      text.append(el('span', 'chip-label', label), value, sub);
+      box.append(el('span', 'chip-icon', icon), text);
+      this.resourceBar.append(box);
+      c = { value, sub };
+      this.chips.set(id, c);
+    }
+    return c;
+  }
+
+  private updateResources(state: GameState): void {
+    let children = 0;
+    let adults = 0;
+    let elders = 0;
+    for (const c of state.citizens) {
+      const a = ageOf(state, c);
+      if (a < 16) children++;
+      else if (a < 55) adults++;
+      else elders++;
+    }
+    const pop = this.chip('pop', '👪', t('hud.population'));
+    pop.value.textContent = String(state.citizens.length);
+    pop.sub.textContent = t('hud.populationDetail', { children, adults, elders });
+
+    const food = this.chip('food', '🌾', t('hud.food'));
+    food.value.textContent = Math.round(totalFood(state)).toLocaleString('tr-TR');
+    const months = foodMonthsLeft(state);
+    food.sub.textContent = t('hud.foodMonths', { months: Number.isFinite(months) ? months.toFixed(1) : '∞' });
+
+    const wood = this.chip('wood', '🔥', t('hud.firewood'));
+    wood.value.textContent = Math.round(state.resources.firewood).toLocaleString('tr-TR');
+    wood.sub.textContent = `${t('hud.logs')} ${Math.round(state.resources.logs)} · ${t('hud.stone')} ${Math.round(state.resources.stone)}`;
+
+    const health = this.chip('health', '❤️', t('hud.health'));
+    health.value.textContent = `%${Math.round(averageHealth(state))}`;
+    health.sub.textContent = '';
+  }
+
+  private updateLog(state: GameState): void {
+    const last = state.log[state.log.length - 1];
+    if (!last || last.tick === this.lastLogTick) return;
+    this.lastLogTick = last.tick;
+    this.logBox.replaceChildren(
+      ...state.log.slice(-5).reverse().map((entry) => {
+        const d = dateFromTick(entry.tick);
+        const row = el('div', `log-row ${entry.severity}`);
+        row.append(
+          el('span', 'log-date', `${t(monthDef(d.month).nameKey)} ${d.year}`),
+          el('span', '', t(entry.key, entry.params)),
+        );
+        return row;
+      }),
+    );
   }
 
   update(state: GameState, speed: Speed): void {
+    this.updateResources(state);
+    this.updateLog(state);
     const d = dateFromTick(state.tick);
     const dateText = t('hud.date', { day: d.day + 1, month: t(monthDef(d.month).nameKey) });
     if (dateText !== this.lastDateText) {

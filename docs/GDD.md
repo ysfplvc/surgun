@@ -131,18 +131,19 @@ Her köylü ayrı bir varlık olarak simüle edilir. Mobil hedef 500 köylü, ma
   - Kardeş veya birinci derece kuzen değiller (soy ağacından kontrol edilir).
   - **Boş bir ev var.** Banished'ın nüfus freni: Doğum oranını oyuncu dolaylı olarak ev inşa ederek yönetir.
 - Evlenen çift baba evinden ayrılıp yeni eve taşınır ve yeni bir hane kurar.
+- ✅ **Daha iyi eve taşınma (M1):** Çadırda ya da dolu bir evde yaşayan aile, daha geniş bir boş ev bulunca oraya taşınır. Boşalan konut yeni evliler için kullanılabilir.
 - 💡 **Dul kalanlar** bir yıllık yas süresinden sonra yeniden evlenebilir.
 - 💡 **Köyde uygun eş yoksa evlilik durur.** Bu, göçmen kabulüne (Bölüm 5.6) bir sebep verir.
 
 ### 5.4 Doğum
 - 💡 Kadın 18–44 yaş arasında ve evli olmalı.
-- 💡 **Yıllık gebe kalma ihtimali** temel olarak %35. Çarpanlar:
+- ✅ **Yıllık gebe kalma ihtimali** temel olarak %60 (M1 denge testiyle; %35 nüfusu eritiyordu). Ortalama doğum aralığı ~2,5–3 yıl olur. Çarpanlar:
   - Yaş: 35'ten sonra azalır, 42'den sonra çok düşer.
   - Hane doluluğu: Ev kapasitesine yaklaştıkça hızla düşer.
   - Hanenin tokluğu: Aç hane çocuk yapmaz.
   - Sağlık ve mutluluk.
 - **Gebelik 9 ay sürer.** Gebeliğin son 2 ayında anne yarım verimle çalışır.
-- **İki doğum arası en az 18 ay** (emzirme dönemi).
+- **İki doğum arası en az 18 ay**, gebelik dahil (yani doğumdan sonra 9 ay emzirme, sonra yeniden gebelik mümkün).
 - 💡 **Doğumda ölüm riski:** Anne için %1–3, bebek için %3–8. Şifacı ve ebe (ileri teknoloji) riski düşürür.
 - 💡 **Ev kapasitesi:** Ahşap ev 6 kişi, taş ev 8 kişi. Kapasite aşılırsa mutluluk ve sağlık cezası uygulanır.
 
@@ -157,12 +158,14 @@ Her köylü ayrı bir varlık olarak simüle edilir. Mobil hedef 500 köylü, ma
 |---|---|
 | 0–4 | ~%3 (bebek ve çocuk ölümü yüksek) |
 | 5–14 | ~%0,5 |
-| 30 | ~%0,6 |
-| 40 | ~%1,5 |
-| 50 | ~%3,5 |
-| 60 | ~%8 |
-| 70 | ~%19 |
-| 80 | ~%40 |
+| 30 | ~%0,4 |
+| 40 | ~%0,8 |
+| 50 | ~%1,9 |
+| 60 | ~%4,5 |
+| 70 | ~%11 |
+| 80 | ~%27 |
+
+*(M1'de güncellendi: ilk tablo 16 yaşını görenlere ortalama 54 yıl ömür veriyordu; bu tablo ideal koşullarda ~61 verir.)*
 
 - 💡 **Hedef yaşam süresi:** 16 yaşını gören bir köylü iyi koşullarda ortalama 60–65 yaşına kadar yaşar. Doğumdaki ortalama ömür, çocuk ölümleri yüzünden 40–50 olur. Bu tarihe uygundur ama oyunu fazla acımasız yapmaz.
 - **Ölüm sebepleri:** Yaşlılık, hastalık, açlık, soğuk, doğum, iş kazası (madenci, oduncu ve inşaatçı için daha yüksek).
@@ -281,7 +284,8 @@ Doğal sonuç:
 
 ## 9. Isınma ve giyim
 
-- 💡 **Yakacak tüketimi:** Her ev, kış aylarında ayda soğuk katsayısı × 8 yakacak harcar (ahşap ev). Taş ev %50 daha az harcar. Sonbahar sonu ve ilkbahar başında da az miktarda tüketim olur.
+- ✅ **Yakacak tüketimi:** Her ev ayda soğuk katsayısı × 12 yakacak harcar (ahşap ev; yılda ~47). Çadır %30 fazla, taş ev %50 daha az harcar. Sonbahar sonu ve ilkbahar başında da az miktarda tüketim olur.
+- ✅ **Kütük yakma (M1):** Yakacak bitince köylüler kütüğü doğrudan yakar: 1 kütük = 1 yakacak. Kesme yerinde 1 kütükten 3 yakacak çıktığı için bu israftır, ama ilk kışı donmadan geçirmeyi mümkün kılar.
 - Yakacağı olmayan evde oturanlar üşür. Üşüyen köylünün sağlığı her gün düşer; giysi düşüşü yavaşlatır, giysisizlik hızlandırır.
 - Çalışan köylü dışarıda üşür ve kısa aralarla eve ısınmaya gider. Böylece kışın verim doğal olarak düşer.
 - 💡 **Sert kış** yakacak ihtiyacını ×1,5 yapar ve yaz sonunda önceden duyurulur.
@@ -564,6 +568,13 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için:
 6. **Din:** Orta derinlik: şapel/kilise, rahip, bayramlar (Bölüm 11.1).
 7. **Para:** Önce takas, kasaba kademesinde gümüş (Bölüm 15).
 8. **Dil:** Türkçe, çeviriye hazır altyapıyla (Bölüm 21).
+
+**2026-12-04 (M1 sırasında, denge testleriyle):**
+- Gebe kalma ihtimali %35 → %60; doğum aralığı kuralı gebeliği içerecek şekilde düzeltildi (Bölüm 5.4).
+- Ölüm eğrisi hafifletildi: 16 yaşını görenler ideal koşullarda ortalama ~61 yaşına kadar yaşar (Bölüm 5.5).
+- Aileler daha geniş boş evlere taşınır (Bölüm 5.3).
+- Yakacak tüketimi ev başına ayda soğuk × 12; yakacak bitince kütük yakılır (Bölüm 9).
+- Köylü isimleri klasik ortaçağ Avrupası isimleri (src/data/names.ts); istenirse kolayca değiştirilir.
 
 ## 24. Açık sorular
 

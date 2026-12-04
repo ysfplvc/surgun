@@ -175,11 +175,102 @@ body {
   padding: 4px;
 }
 
+/* Kaynak çubuğu (üst çubuğun altında, yatay kaydırılabilir) */
+.resource-bar {
+  position: absolute;
+  top: calc(56px + var(--safe-top));
+  left: 8px;
+  right: 8px;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  pointer-events: auto;
+}
+
+.resource-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  flex-shrink: 0;
+}
+
+.chip-icon {
+  font-size: 16px;
+}
+
+.chip > div {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.chip-label {
+  font-size: 10px;
+  color: var(--stone-400);
+}
+
+.chip-value {
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.chip-sub {
+  font-size: 10px;
+  color: #d6c7a8;
+}
+
+/* Köy günlüğü */
+.log-box {
+  position: absolute;
+  left: 8px;
+  bottom: calc(44px + var(--safe-bottom));
+  width: min(420px, calc(100% - 16px));
+  padding: 6px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+}
+
+.log-box:empty {
+  display: none;
+}
+
+.log-row {
+  display: flex;
+  gap: 8px;
+}
+
+.log-row .log-date {
+  color: var(--stone-400);
+  flex-shrink: 0;
+  min-width: 62px;
+}
+
+.log-row.good {
+  color: #bbf7d0;
+}
+
+.log-row.warn {
+  color: #fde68a;
+}
+
+.log-row.bad {
+  color: #fecaca;
+}
+
 /* Sağ kamera düğmeleri */
 .camera-controls {
   position: absolute;
   right: 8px;
-  top: calc(70px + var(--safe-top));
+  top: calc(116px + var(--safe-top));
   display: flex;
   flex-direction: column;
   gap: 4px;

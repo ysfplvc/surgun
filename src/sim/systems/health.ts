@@ -1,0 +1,66 @@
+import {
+  AGE_CHILD,
+  COLD_HEALTH_LOSS_PER_DAY,
+  DIET_GROUP_MIN_SHARE,
+  HEALTH_RECOVERY_PER_DAY,
+  MONOTONOUS_DIET_PENALTY_PER_DAY,
+  NOURISHMENT_GAIN_PER_DAY,
+  NOURISHMENT_LOSS_PER_DAY,
+  STARVATION_HEALTH_LOSS_PER_DAY,
+  STARVING_THRESHOLD,
+  VARIED_DIET_BONUS_PER_DAY,
+  VULNERABLE_MULTIPLIER,
+} from '../../data/population';
+import { ageOf } from '../queries';
+import type { Citizen, GameState } from '../state';
+import { dietVariety, type ConsumptionResult } from './consumption';
+import { killCitizen } from './lifecycle';
+
+/** Evsiz (açıkta kalan) hanelerin soğuktan etkilenme çarpanı. */
+const HOMELESS_COLD_MULTIPLIER = 1.5;
+
+/** Günlük tokluk ve sağlık güncellemesi; sağlığı tükenen ölür. */
+export function dailyHealth(state: GameState, food: ConsumptionResult): void {
+  const variety = dietVariety(state, DIET_GROUP_MIN_SHARE);
+  const homeOf = new Map(state.households.map((h) => [h.id, h.homeId]));
+  const dead: Citizen[] = [];
+
+  for (const c of state.citizens) {
+    const age = ageOf(state, c);
+    const vulnerable = age < AGE_CHILD || age >= 60 ? VULNERABLE_MULTIPLIER : 1;
+
+    // Tokluk
+    if (food.foodRatio >= 0.999) c.nourishment = Math.min(100, c.nourishment + NOURISHMENT_GAIN_PER_DAY);
+    else c.nourishment = Math.max(0, c.nourishment - NOURISHMENT_LOSS_PER_DAY * (1 - food.foodRatio));
+
+    // Zararlar
+    let harmed = false;
+    if (c.nourishment < STARVING_THRESHOLD) {
+      c.health -= STARVATION_HEALTH_LOSS_PER_DAY * (1 - c.nourishment / STARVING_THRESHOLD) * vulnerable;
+      c.lastHarm = 'starvation';
+      harmed = true;
+    }
+    if (food.cold > 0) {
+      const home = c.householdId !== null ? homeOf.get(c.householdId) ?? null : null;
+      const exposure = home === null ? HOMELESS_COLD_MULTIPLIER : food.coldHomes.has(home) ? 1 : 0;
+      if (exposure > 0) {
+        c.health -= COLD_HEALTH_LOSS_PER_DAY * food.cold * exposure * vulnerable;
+        c.lastHarm = 'cold';
+        harmed = true;
+      }
+    }
+
+    // Toparlanma ve beslenme çeşitliliği
+    if (!harmed) {
+      if (c.nourishment >= 60) c.health += HEALTH_RECOVERY_PER_DAY;
+      if (variety <= 1) c.health -= MONOTONOUS_DIET_PENALTY_PER_DAY;
+      else if (variety >= 3) c.health += VARIED_DIET_BONUS_PER_DAY;
+      if (c.health >= 50) c.lastHarm = null;
+    }
+
+    c.health = Math.min(100, c.health);
+    if (c.health <= 0) dead.push(c);
+  }
+
+  for (const c of dead) killCitizen(state, c, c.lastHarm ?? 'illness');
+}

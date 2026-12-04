@@ -14,7 +14,7 @@ function listTs(dir: string): string[] {
   });
 }
 
-const simFiles = [...listTs('src/sim'), ...listTs('src/data')];
+const simFiles = [...listTs('src/sim'), ...listTs('src/data'), ...listTs('src/ai')];
 
 /** Yorumları çıkarır; kurallar yalnızca çalışan kodda aranır. */
 function code(file: string): string {

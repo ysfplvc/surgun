@@ -1,30 +1,54 @@
 /**
- * Grafiksiz simülasyon koşucusu (GDD Bölüm 17.2).
+ * Grafiksiz denge koşucusu (GDD Bölüm 17.2).
  *
- * Kullanım:  npm run sim -- [yıl] [tohum]
- *   npm run sim -- 100 42
+ * Kullanım:
+ *   npm run sim                         → tüm botlar, 8 tohum, 100 yıl, rapor
+ *   npm run sim -- --years 60 --seeds 4
+ *   npm run sim -- --bot reasonable --difficulty easy
  *
- * M0'da yalnızca takvimi ilerletip hız ölçüyor. M1'de nüfus, gıda ve yakacak
- * eğrilerini toplayıp reports/ klasörüne grafik olarak yazacak.
+ * Rapor: reports/denge-raporu.html (tarayıcıda açılır).
  */
-import { TICKS_PER_YEAR, TICKS_PER_REAL_SECOND_AT_1X } from '../src/data/calendar';
-import { dateFromTick } from '../src/sim/calendar';
-import { createInitialState, runTicks } from '../src/sim/simulation';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { BotId } from '../src/ai/bots';
+import type { Difficulty } from '../src/data/difficulty';
+import { runChecks, median } from './balance/checks';
+import { renderReport } from './balance/report';
+import { runOne, type RunResult } from './balance/run';
 
-const years = Number(process.argv[2] ?? 100);
-const seed = Number(process.argv[3] ?? 42);
-
-const state = createInitialState(seed);
-const started = performance.now();
-for (let y = 0; y < years; y++) {
-  runTicks(state, TICKS_PER_YEAR);
+function arg(name: string, fallback: string): string {
+  const i = process.argv.indexOf(`--${name}`);
+  return i >= 0 && process.argv[i + 1] ? process.argv[i + 1]! : fallback;
 }
-const elapsedMs = performance.now() - started;
-const d = dateFromTick(state.tick);
-const gameSecondsAt1x = state.tick / TICKS_PER_REAL_SECOND_AT_1X;
 
-console.log(`Tohum: ${seed}`);
-console.log(`Simüle edilen süre: ${years} yıl (${state.tick.toLocaleString('tr-TR')} adım)`);
-console.log(`Bitiş tarihi: Yıl ${d.year}, ay ${d.month + 1}, gün ${d.day + 1}`);
-console.log(`1x hızda oynansa: ${(gameSecondsAt1x / 3600).toFixed(1)} saat`);
-console.log(`Koşu süresi: ${elapsedMs.toFixed(0)} ms`);
+const years = Number(arg('years', '100'));
+const seedCount = Number(arg('seeds', '8'));
+const difficulty = arg('difficulty', 'normal') as Difficulty;
+const botArg = arg('bot', 'all');
+const bots: BotId[] = botArg === 'all' ? ['reasonable', 'greedy', 'foodNeglect', 'passive'] : [botArg as BotId];
+const seeds = Array.from({ length: seedCount }, (_, i) => 1000 + i * 7919);
+
+const started = performance.now();
+const byBot: Record<string, RunResult[]> = {};
+for (const bot of bots) {
+  byBot[bot] = seeds.map((seed) => runOne(seed, bot, years, difficulty));
+  const results = byBot[bot]!;
+  const finalPop = median(results.map((r) => r.samples[r.samples.length - 1]!.population));
+  const extinct = results.filter((r) => r.extinctAtYear !== null).length;
+  console.log(
+    `${bot.padEnd(12)} son nüfus medyanı: ${String(finalPop).padStart(5)}   yok olan: ${extinct}/${results.length}`,
+  );
+}
+
+const checks = runChecks(byBot, years);
+console.log('\nDenge denetimleri:');
+for (const c of checks) {
+  console.log(`  ${c.pass ? '✔' : '✘'} ${c.name}\n      hedef: ${c.target}   sonuç: ${c.actual}`);
+}
+const elapsed = ((performance.now() - started) / 1000).toFixed(1);
+console.log(`\n${bots.length} bot × ${seeds.length} tohum × ${years} yıl, ${elapsed} sn`);
+
+mkdirSync('reports', { recursive: true });
+const file = join('reports', 'denge-raporu.html');
+writeFileSync(file, renderReport({ byBot, checks, years, difficulty }), 'utf8');
+console.log(`Rapor: ${file}`);
