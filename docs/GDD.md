@@ -576,6 +576,17 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için:
 - Yakacak tüketimi ev başına ayda soğuk × 12; yakacak bitince kütük yakılır (Bölüm 9).
 - Köylü isimleri klasik ortaçağ Avrupası isimleri (src/data/names.ts); istenirse kolayca değiştirilir.
 
+**2026-12-04 (M2 sırasında):**
+- Harita 128×128 karo, tohumdan üretilir ve kayda yazılmaz (aynı tohum aynı harita). Bir nehir haritayı kuzeyden güneye böler; 1–2 göl, 5–8 kayalık yatak, gürültüyle orman. Başlangıç nehrin bir yakasında, açıklıkta; yakınında taş yatağı garanti (Bölüm 4).
+- Arazi şimdilik düz; tepeler ve yükseklik görsel aşamada (M7) gelir (Bölüm 4).
+- Bina boyutları (karo): çadır 2×2, ev 3×2, kulübeler 2×2, iskele 2×3, taş ocağı ve ambar 3×3, tarla 8×8, meydan 4×4. Binalar 90° döndürülebilir (Bölüm 12.4).
+- Konum şartları: iskelenin bir kenarı suya değer; taş ocağı kayalığa en fazla 3 karo; oduncu 6, avcı 8, toplayıcı 10 karo içinde orman ister (Bölüm 12.4).
+- Ormana bina kurulabilir; ağaçlar kesilir ama kütük vermez (M3'te verebilir).
+- Yıkma: bitmemiş inşaatın malzemesi tamamen geri gelir, biten binadan bir şey dönmez. Evdeki aile boş bir konuta taşınır.
+- Köylü yürüyüşü şimdilik yalnızca görseldir; yürüme mesafesinin üretime etkisi lojistikle (M3) gelir. Köprü ve yol M3'te; o zamana kadar nehrin karşı yakası kullanılamaz (Bölüm 13).
+- Kâhya: isteğe bağlı otomatik yönetici; açıkken köyü her ay "makul oyuncu" botu yönetir (öğrenme ve test için, varsayılan kapalı).
+- Kayıt: IndexedDB; her mevsim başı otomatik kayıt (3 dönen yuva), 5 elle kayıt yuvası (önizleme görseliyle), gzip sıkıştırılmış dosyaya dışa/içe aktarma (Bölüm 20).
+
 ## 24. Açık sorular
 
 Şu an açık soru yok. Yeni sorular çıktıkça buraya eklenecek.

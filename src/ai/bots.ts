@@ -2,6 +2,7 @@ import { BUILDINGS, type BuildingType } from '../data/buildings';
 import { JOBS } from '../data/jobs';
 import { FIREWOOD_PER_HOUSE_PER_COLD_MONTH, HARSH_WINTER_FIREWOOD_MULTIPLIER } from '../data/population';
 import { canAfford, placeBuilding, setFieldCrop, setWorkers } from '../sim/commands';
+import { findSite } from '../sim/placement';
 import { annualFoodNeed, countBuildings, emptyHomes, foodMonthsLeft, occupancyByHome } from '../sim/queries';
 import type { GameState } from '../sim/state';
 import { canWork } from '../sim/systems/workforce';
@@ -59,8 +60,8 @@ function decide(state: GameState, p: BotParams): void {
     return home?.type === 'tent' || (occupancy.get(h.homeId) ?? 0) >= cap;
   });
   if (homesUnderConstruction === 0 && (emptyHouses < 1 + p.extraHomes || homeless || (cramped && emptyHouses === 0))) {
-    if (canAfford(state, 'house')) placeBuilding(state, 'house');
-    else if (homeless && canAfford(state, 'tent')) placeBuilding(state, 'tent');
+    if (canAfford(state, 'house')) build(state, 'house');
+    else if (homeless && canAfford(state, 'tent')) build(state, 'tent');
   }
 
   // ---------- Gıda ----------
@@ -115,7 +116,7 @@ function decide(state: GameState, p: BotParams): void {
 
   // ---------- Ambar ----------
   if (state.citizens.length >= 20 && countBuildings(state, 'granary', true) === 0 && canAfford(state, 'granary')) {
-    placeBuilding(state, 'granary');
+    build(state, 'granary');
   }
 }
 
@@ -130,7 +131,7 @@ function staff(state: GameState, type: BuildingType, workers: number, perBuildin
   const unfinished = all.length - done.length;
 
   if (workers > done.length * max && unfinished === 0 && canAfford(state, type)) {
-    placeBuilding(state, type);
+    build(state, type);
   }
   let left = workers;
   for (const b of done) {
@@ -138,4 +139,11 @@ function staff(state: GameState, type: BuildingType, workers: number, perBuildin
     setWorkers(state, b.id, n);
     left -= n;
   }
+}
+
+/** Köy meydanına en yakın uygun yere inşaat başlatır (oyuncunun yapacağı gibi). */
+function build(state: GameState, type: BuildingType): boolean {
+  if (!canAfford(state, type)) return false;
+  const site = findSite(state, type);
+  return site !== null && placeBuilding(state, type, site).ok;
 }

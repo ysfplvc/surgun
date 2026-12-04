@@ -74,6 +74,11 @@ export interface Household {
 export interface Building {
   id: number;
   type: BuildingType;
+  /** Sol üst karo (harita koordinatı). */
+  x: number;
+  y: number;
+  /** 0 = tanımdaki gibi, 1 = 90° döndürülmüş (genişlik ve derinlik yer değiştirir). */
+  rot: 0 | 1;
   /** İnşaat bitti mi? */
   complete: boolean;
   /** Tamamlanan inşaat işi (işçi-günü). */

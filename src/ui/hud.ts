@@ -3,6 +3,7 @@ import { t } from '../i18n';
 import { dateFromTick, monthDef } from '../sim/calendar';
 import { ageOf, averageHealth, foodMonthsLeft, totalFood } from '../sim/queries';
 import { SPEEDS, type GameState, type Speed } from '../sim/state';
+import { el } from './dom';
 
 export interface HudActions {
   setSpeed(speed: Speed): void;
@@ -11,17 +12,6 @@ export interface HudActions {
   resetCamera(): void;
 }
 
-/** Küçük yardımcı: öğe oluşturur. */
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className = '',
-  text = '',
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text) node.textContent = text;
-  return node;
-}
 
 /**
  * Üst çubuk (tarih, mevsim, hız) ve kamera düğmeleri.
@@ -73,15 +63,19 @@ export class Hud {
       cam.append(btn);
     }
 
-    const notice = el('div', 'hud-glass notice', t('m1.notice'));
-
-    root.append(top, this.resourceBar, cam, this.logBox, notice);
+    root.append(top, this.resourceBar, cam, this.logBox);
   }
 
   private readonly resourceBar = el('div', 'resource-bar');
   private readonly logBox = el('div', 'hud-glass log-box');
   private readonly chips = new Map<string, { value: HTMLElement; sub: HTMLElement }>();
   private lastLogTick = -1;
+
+  /** Yeni oyun / kayıt yüklemede günlüğün yeniden çizilmesi için. */
+  reset(): void {
+    this.lastLogTick = -1;
+    this.lastDateText = '';
+  }
 
   private chip(id: string, icon: string, label: string): { value: HTMLElement; sub: HTMLElement } {
     let c = this.chips.get(id);

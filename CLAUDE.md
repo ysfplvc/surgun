@@ -32,9 +32,10 @@ src/
   ai/       Denge testi botları (tarayıcıda M1 önizlemesini de yönetir)
   render/   Three.js görselleştirme: durumu OKUR, asla değiştirmez
   ui/       HTML/CSS arayüz
-  save/     Kayıt: serileştirme, sürüm dönüştürme
+  save/     Kayıt: serileştirme, sürüm dönüştürme, IndexedDB yuvaları, dosyaya aktarma
   i18n/     Metinler (tr.ts). Görünür her metin buradan gelir
-  main.ts   Yalnızca katmanları birbirine bağlar
+  app.ts    Oyun oturumu: sim + render + ui + save bağlantısı (menüler, yerleştirme, otomatik kayıt)
+  main.ts   Yalnızca App'i sayfaya bağlar
 tools/      Node betikleri: sim-runner, balance/ (koşu, denetimler, HTML rapor), debug/
 tests/      Vitest testleri
 ```
@@ -53,9 +54,14 @@ tests/      Vitest testleri
 
 ## Yol haritası durumu
 
-GDD Bölüm 22'deki aşamalar. **Şu an: M0 ve M1 tamamlandı → sırada M2 (dünya ve 3D: harita üretimi, bina yerleştirme, köylü hareketi, kayıt arayüzü).**
+GDD Bölüm 22'deki aşamalar. **Şu an: M0, M1 ve M2 tamamlandı → sırada M3 (ekonomi derinliği: üretim zincirleri, depolama, lojistik, tarla alanları, toprak verimi).**
 
-M1'den kalan ve M3'e bırakılan bilinen konular:
+Harita GameState'te saklanmaz; `sim/map.ts` tohumdan üretir ve önbelleğe alır. Binaların kapladığı alan `state.buildings`'ten hesaplanır (`sim/placement.ts`). Köylü yürüyüşü yalnızca görseldir (`render/citizens-view.ts`); üretimi etkilemez.
+
+M1–M2'den kalan ve M3'e bırakılan bilinen konular:
+- Yürüme mesafesi üretimi etkilemiyor; köprü ve yol yok (nehrin karşı yakasına geçilemez).
+- Toprak verimi haritada var ama tarla verimine bağlı değil.
+- Küçük kurucu nüfusta akraba evliliği yasağı bazı tohumlarda evliliği tıkıyor (nüfus 100 yılda 8'e inebiliyor); göç (M5) bunu çözecek.
 - Depo kapasitesi yok: kütük ve taş sınırsız birikebiliyor (botlar kendini kısıyor, oyuncu kısmayabilir).
 - Doğal kaynaklar tükenmiyor (orman, av, balık stoku, toprak verimi).
 - Alet ve giysi aşınması henüz yok.

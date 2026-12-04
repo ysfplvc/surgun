@@ -1,0 +1,254 @@
+import { MAP_GEN, MAP_SIZE, TERRAIN } from '../data/map';
+import { createRng, nextFloat, nextInt, type RngState } from './rng';
+import type { GameState } from './state';
+
+/**
+ * Tohumlu harita üretimi (GDD Bölüm 4).
+ *
+ * Harita GameState'in içinde saklanmaz: aynı tohum her zaman aynı haritayı
+ * verdiği için kayıttan yüklerken yeniden üretilir. Böylece kayıt dosyası küçük kalır.
+ * Binaların kapladığı alan haritaya yazılmaz; state.buildings'ten hesaplanır.
+ */
+
+export interface WorldMap {
+  seed: number;
+  size: number;
+  /** Karo türü (TERRAIN). */
+  terrain: Uint8Array;
+  /** 1 = karoda ağaç var. */
+  forest: Uint8Array;
+  /** Toprak verimi 0..100 (M3'te tarla verimine bağlanacak). */
+  fertility: Uint8Array;
+  /** En yakın su / kaya / ağaç karosuna uzaklık (8 yönlü adım, en fazla 255). */
+  distWater: Uint8Array;
+  distRock: Uint8Array;
+  distForest: Uint8Array;
+  /** Sürgünlerin vadiye vardığı nokta: köy meydanı buraya kurulur. */
+  start: { x: number; y: number };
+}
+
+export function tileIndex(x: number, y: number): number {
+  return y * MAP_SIZE + x;
+}
+
+export function inBounds(x: number, y: number): boolean {
+  return x >= 0 && y >= 0 && x < MAP_SIZE && y < MAP_SIZE;
+}
+
+// ---------- Gürültü ----------
+
+/** Tamsayı koordinat için tohumlu karma → 0..1 */
+function hash2(x: number, y: number, salt: number): number {
+  let h = Math.imul(x, 0x27d4eb2d) ^ Math.imul(y, 0x165667b1) ^ Math.imul(salt, 0x9e3779b1);
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+function smooth(t: number): number {
+  return t * t * (3 - 2 * t);
+}
+
+/** Değer gürültüsü 0..1 */
+function valueNoise(x: number, y: number, salt: number): number {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = smooth(x - ix);
+  const fy = smooth(y - iy);
+  const a = hash2(ix, iy, salt);
+  const b = hash2(ix + 1, iy, salt);
+  const c = hash2(ix, iy + 1, salt);
+  const d = hash2(ix + 1, iy + 1, salt);
+  return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+}
+
+/** Katmanlı gürültü 0..1 */
+function fbm(x: number, y: number, salt: number, octaves = 3): number {
+  let sum = 0;
+  let amp = 1;
+  let norm = 0;
+  let freq = 1;
+  for (let o = 0; o < octaves; o++) {
+    sum += valueNoise(x * freq, y * freq, salt + o * 101) * amp;
+    norm += amp;
+    amp *= 0.5;
+    freq *= 2;
+  }
+  return sum / norm;
+}
+
+function range(rng: RngState, [min, max]: readonly [number, number]): number {
+  return min + nextFloat(rng) * (max - min);
+}
+
+// ---------- Üretim ----------
+
+function paintBlob(
+  map: WorldMap,
+  cx: number,
+  cy: number,
+  radius: number,
+  salt: number,
+  paint: (i: number) => void,
+): void {
+  const r = Math.ceil(radius + 2);
+  for (let y = cy - r; y <= cy + r; y++) {
+    for (let x = cx - r; x <= cx + r; x++) {
+      if (!inBounds(x, y)) continue;
+      const wobble = (fbm(x * 0.25, y * 0.25, salt, 2) - 0.5) * radius * 0.6;
+      if (Math.hypot(x - cx, y - cy) <= radius + wobble) paint(tileIndex(x, y));
+    }
+  }
+}
+
+/** Çok kaynaklı genişlik öncelikli arama: her karonun en yakın kaynağa uzaklığı. */
+function distanceField(sources: (i: number) => boolean): Uint8Array {
+  const n = MAP_SIZE * MAP_SIZE;
+  const dist = new Uint8Array(n).fill(255);
+  const queue = new Int32Array(n);
+  let head = 0;
+  let tail = 0;
+  for (let i = 0; i < n; i++) {
+    if (sources(i)) {
+      dist[i] = 0;
+      queue[tail++] = i;
+    }
+  }
+  while (head < tail) {
+    const i = queue[head++]!;
+    const d = dist[i]!;
+    if (d >= 254) continue;
+    const x = i % MAP_SIZE;
+    const y = (i - x) / MAP_SIZE;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if ((dx === 0 && dy === 0) || !inBounds(nx, ny)) continue;
+        const j = tileIndex(nx, ny);
+        if (dist[j]! > d + 1) {
+          dist[j] = d + 1;
+          queue[tail++] = j;
+        }
+      }
+    }
+  }
+  return dist;
+}
+
+export function generateMap(seed: number): WorldMap {
+  const S = MAP_SIZE;
+  const rng = createRng((seed ^ 0x5bd1e995) >>> 0);
+  const salt = nextInt(rng, 0, 1_000_000);
+  const n = S * S;
+  const map: WorldMap = {
+    seed,
+    size: S,
+    terrain: new Uint8Array(n),
+    forest: new Uint8Array(n),
+    fertility: new Uint8Array(n),
+    distWater: new Uint8Array(n),
+    distRock: new Uint8Array(n),
+    distForest: new Uint8Array(n),
+    start: { x: 0, y: 0 },
+  };
+
+  // Nehir: haritayı kuzeyden güneye (y ekseni boyunca) kıvrılarak geçer.
+  const riverBase = S / 2 + (nextFloat(rng) - 0.5) * S * 0.3;
+  const riverX = (y: number) => riverBase + (fbm(y * 0.025, 0.5, salt + 7, 2) - 0.5) * 2 * MAP_GEN.riverMeander;
+  for (let y = 0; y < S; y++) {
+    const rx = riverX(y);
+    const half = MAP_GEN.riverHalfWidth + fbm(y * 0.1, 3.3, salt + 9, 2) * 1.2;
+    for (let x = 0; x < S; x++) {
+      if (Math.abs(x + 0.5 - rx) <= half) map.terrain[tileIndex(x, y)] = TERRAIN.water;
+    }
+  }
+
+  // Başlangıç noktası: haritanın ortasına yakın, nehrin bir yakasında.
+  const side = nextFloat(rng) < 0.5 ? -1 : 1;
+  const sy = Math.round(S / 2 + (nextFloat(rng) - 0.5) * 16);
+  const sx = Math.round(riverX(sy) + side * MAP_GEN.startRiverDistance);
+  map.start = { x: Math.max(16, Math.min(S - 16, sx)), y: sy };
+  const { x: stx, y: sty } = map.start;
+  const nearStart = (x: number, y: number, r: number) => Math.hypot(x - stx, y - sty) < r;
+
+  // Göller: başlangıçtan uzakta.
+  const lakeCount = Math.round(range(rng, MAP_GEN.lakes));
+  for (let l = 0; l < lakeCount; l++) {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const cx = nextInt(rng, 12, S - 12);
+      const cy = nextInt(rng, 12, S - 12);
+      const r = range(rng, MAP_GEN.lakeRadius);
+      if (nearStart(cx, cy, MAP_GEN.startClearing + r + 6)) continue;
+      paintBlob(map, cx, cy, r, salt + 30 + l, (i) => (map.terrain[i] = TERRAIN.water));
+      break;
+    }
+  }
+
+  // Kayalık yataklar: kara üstünde, başlangıç açıklığının dışında.
+  const deposits: { x: number; y: number }[] = [];
+  const rockCount = Math.round(range(rng, MAP_GEN.rockDeposits));
+  for (let k = 0; k < rockCount; k++) {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const cx = nextInt(rng, 6, S - 6);
+      const cy = nextInt(rng, 6, S - 6);
+      if (map.terrain[tileIndex(cx, cy)] !== TERRAIN.grass) continue;
+      if (nearStart(cx, cy, MAP_GEN.startClearing + 5)) continue;
+      paintRock(map, cx, cy, range(rng, MAP_GEN.rockRadius), salt + 60 + k);
+      deposits.push({ x: cx, y: cy });
+      break;
+    }
+  }
+  // Başlangıca yakın en az bir taş yatağı olsun (taş ocağı kurulabilsin).
+  if (!deposits.some((d) => nearStart(d.x, d.y, MAP_GEN.startRockMaxDistance))) {
+    for (let attempt = 0; attempt < 40; attempt++) {
+      const angle = nextFloat(rng) * Math.PI * 2;
+      const dist = MAP_GEN.startClearing + 5 + nextFloat(rng) * 6;
+      const cx = Math.round(stx + Math.cos(angle) * dist);
+      const cy = Math.round(sty + Math.sin(angle) * dist);
+      if (!inBounds(cx, cy) || map.terrain[tileIndex(cx, cy)] !== TERRAIN.grass) continue;
+      paintRock(map, cx, cy, MAP_GEN.rockRadius[0] + 0.5, salt + 99);
+      break;
+    }
+  }
+
+  // Orman ve toprak verimi.
+  const waterDist = distanceField((i) => map.terrain[i] === TERRAIN.water);
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const i = tileIndex(x, y);
+      const fert = 35 + fbm(x * 0.05, y * 0.05, salt + 200) * 45 + (waterDist[i]! < 7 ? 15 : 0);
+      map.fertility[i] = Math.max(0, Math.min(100, Math.round(fert)));
+      if (map.terrain[i] !== TERRAIN.grass || waterDist[i]! < 2) continue;
+      // Açıklığın kenarına doğru orman yavaşça başlar.
+      const d = Math.hypot(x - stx, y - sty);
+      const clearingPenalty = d < MAP_GEN.startClearing ? 1 : d < MAP_GEN.startClearing + 6 ? 0.12 : 0;
+      if (fbm(x * 0.07, y * 0.07, salt + 300) - clearingPenalty > MAP_GEN.forestThreshold) map.forest[i] = 1;
+    }
+  }
+
+  map.distWater = waterDist;
+  map.distRock = distanceField((i) => map.terrain[i] === TERRAIN.rock);
+  map.distForest = distanceField((i) => map.forest[i] === 1);
+  return map;
+}
+
+function paintRock(map: WorldMap, cx: number, cy: number, r: number, salt: number): void {
+  paintBlob(map, cx, cy, r, salt, (i) => {
+    if (map.terrain[i] === TERRAIN.grass) map.terrain[i] = TERRAIN.rock;
+  });
+}
+
+// Aynı tohumu tekrar tekrar üretmemek için küçük önbellek (durum değil; aynı girdi aynı çıktı).
+const cache: WorldMap[] = [];
+
+/** Durumun haritası (tohumdan üretilir, önbelleğe alınır). */
+export function getMap(state: Pick<GameState, 'seed'>): WorldMap {
+  let map = cache.find((m) => m.seed === state.seed);
+  if (!map) {
+    map = generateMap(state.seed);
+    cache.unshift(map);
+    if (cache.length > 4) cache.pop();
+  }
+  return map;
+}

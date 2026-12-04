@@ -4,7 +4,9 @@ import { FAMILY_NAMES, FEMALE_NAMES, MALE_NAMES } from '../data/names';
 import { RESOURCE_IDS, type ResourceId } from '../data/resources';
 import { SAVE_VERSION } from '../save/version';
 import { yearsToTicks } from './calendar';
-import { createBuilding, createCitizen, createHousehold } from './entities';
+import { createBuilding, createCitizen, createHousehold, type Site } from './entities';
+import { getMap } from './map';
+import { findSite } from './placement';
 import { addLog } from './log';
 import { createRng, nextFloat } from './rng';
 import type { GameState } from './state';
@@ -54,7 +56,16 @@ export function createInitialState(seed: number, difficulty: Difficulty = 'norma
     state.resources[id] = amount;
   }
 
-  const buildings = setup.buildings.map((type) => createBuilding(state, type, true));
+  // Köy meydanı haritanın başlangıç noktasına, diğer başlangıç binaları çevresine kurulur.
+  const map = getMap(state);
+  const buildings = setup.buildings.map((type) => {
+    const { w, h } = BUILDINGS[type].size;
+    const site: Site =
+      type === 'town_square'
+        ? { x: map.start.x - Math.floor(w / 2), y: map.start.y - Math.floor(h / 2), rot: 0 }
+        : findSite(state, type) ?? { x: map.start.x, y: map.start.y, rot: 0 };
+    return createBuilding(state, type, true, site);
+  });
   const workersLeft = { ...setup.workers };
   for (const b of buildings) {
     const want = workersLeft[b.type];

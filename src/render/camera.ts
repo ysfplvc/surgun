@@ -26,6 +26,12 @@ export class IsoCamera {
   private readonly pointers = new Map<number, { x: number; y: number }>();
   private lastPinchDistance = 0;
   private readonly keys = new Set<string>();
+  private home = new THREE.Vector3(0, 0, 0);
+  /** Dokunma/tıklama başlangıcı (kaydırmadan ayırt etmek için). */
+  private tapStart: { x: number; y: number; time: number; moved: number; multi: boolean } | null = null;
+
+  /** Kısa dokunuş/tıklama (sürüklemeden). Ekran koordinatı verir. */
+  onTap: ((clientX: number, clientY: number) => void) | null = null;
 
   constructor(
     private readonly dom: HTMLElement,
@@ -51,8 +57,14 @@ export class IsoCamera {
     this.applyProjection();
   }
 
+  /** Kamerayı bir noktaya odaklar ve orayı "ev" (sıfırlama noktası) yapar. */
+  lookAt(x: number, z: number): void {
+    this.home.set(x, 0, z);
+    this.target.copy(this.home);
+  }
+
   reset(): void {
-    this.target.set(0, 0, 0);
+    this.target.copy(this.home);
     this.viewHeight = DEFAULT_VIEW_HEIGHT;
     this.applyProjection();
   }
@@ -120,6 +132,8 @@ export class IsoCamera {
     el.addEventListener('pointerdown', (e) => {
       el.setPointerCapture(e.pointerId);
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.pointers.size === 1) this.tapStart = { x: e.clientX, y: e.clientY, time: performance.now(), moved: 0, multi: false };
+      else if (this.tapStart) this.tapStart.multi = true;
       if (this.pointers.size === 2) this.lastPinchDistance = this.pinchDistance();
     });
 
@@ -128,6 +142,7 @@ export class IsoCamera {
       if (!prev) return;
       if (this.pointers.size === 1) {
         this.panPixels(e.clientX - prev.x, e.clientY - prev.y);
+        if (this.tapStart) this.tapStart.moved += Math.hypot(e.clientX - prev.x, e.clientY - prev.y);
       }
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (this.pointers.size === 2) {
@@ -138,6 +153,11 @@ export class IsoCamera {
     });
 
     const release = (e: PointerEvent) => {
+      const t = this.tapStart;
+      if (e.type === 'pointerup' && t && this.pointers.size === 1 && !t.multi && t.moved < 10 && performance.now() - t.time < 450) {
+        this.onTap?.(e.clientX, e.clientY);
+      }
+      if (this.pointers.size <= 1) this.tapStart = null;
       this.pointers.delete(e.pointerId);
       this.lastPinchDistance = this.pointers.size === 2 ? this.pinchDistance() : 0;
     };
@@ -154,6 +174,7 @@ export class IsoCamera {
     );
 
     window.addEventListener('keydown', (e) => {
+      if (e.target instanceof HTMLInputElement) return;
       if (e.code === 'KeyQ') this.rotate(-1);
       else if (e.code === 'KeyE') this.rotate(1);
       else this.keys.add(e.code);

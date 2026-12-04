@@ -1,8 +1,9 @@
 import { BUILDINGS, type BuildingType } from '../data/buildings';
 import type { CropId } from '../data/crops';
 import type { MaterialId } from '../data/resources';
-import { createBuilding } from './entities';
+import { createBuilding, type Site } from './entities';
 import { addLog } from './log';
+import { placementProblem } from './placement';
 import { findBuilding } from './queries';
 import type { GameState } from './state';
 
@@ -18,15 +19,40 @@ export function canAfford(state: GameState, type: BuildingType): boolean {
   return (Object.keys(cost) as MaterialId[]).every((k) => state.resources[k] >= (cost[k] ?? 0));
 }
 
-/** Bina inşaatını başlatır. Malzeme hemen düşülür (M3'te taşıyıcılar getirecek). */
-export function placeBuilding(state: GameState, type: BuildingType): CommandResult {
-  if (type === 'town_square') return { ok: false, reason: 'cmd.cannotBuild' };
+/**
+ * Verilen yerde bina inşaatını başlatır. Malzeme hemen düşülür
+ * (M3'te taşıyıcılar getirecek). Yer uygun değilse sebebi döner.
+ */
+export function placeBuilding(state: GameState, type: BuildingType, site: Site): CommandResult {
+  const def = BUILDINGS[type];
+  if (!def.category) return { ok: false, reason: 'cmd.cannotBuild' };
   if (!canAfford(state, type)) return { ok: false, reason: 'cmd.notEnoughMaterials' };
-  const cost = BUILDINGS[type].cost;
-  for (const k of Object.keys(cost) as MaterialId[]) state.resources[k] -= cost[k] ?? 0;
-  const b = createBuilding(state, type, false);
-  addLog(state, 'log.constructionStarted', 'info', { building: BUILDINGS[type].nameKey });
+  const problem = placementProblem(state, type, site);
+  if (problem) return { ok: false, reason: problem };
+  for (const k of Object.keys(def.cost) as MaterialId[]) state.resources[k] -= def.cost[k] ?? 0;
+  const b = createBuilding(state, type, false, { x: site.x, y: site.y, rot: site.rot });
+  addLog(state, 'log.constructionStarted', 'info', { building: def.nameKey });
   return { ok: true, id: b.id };
+}
+
+/**
+ * Binayı yıkar. Bitmemiş inşaatın malzemesi tamamen geri alınır; biten binadan
+ * bir şey dönmez (M3'te bir kısmı geri kazanılabilir). Evdeki aile açıkta kalır
+ * ve boş bir konut bulunca taşınır.
+ */
+export function demolishBuilding(state: GameState, buildingId: number): CommandResult {
+  const b = findBuilding(state, buildingId);
+  if (!b) return { ok: false, reason: 'cmd.noSuchBuilding' };
+  const def = BUILDINGS[b.type];
+  if (!def.category) return { ok: false, reason: 'cmd.cannotDemolish' };
+  if (!b.complete) {
+    for (const k of Object.keys(def.cost) as MaterialId[]) state.resources[k] += def.cost[k] ?? 0;
+  }
+  for (const h of state.households) if (h.homeId === b.id) h.homeId = null;
+  for (const c of state.citizens) if (c.jobBuildingId === b.id) c.jobBuildingId = null;
+  state.buildings = state.buildings.filter((x) => x.id !== b.id);
+  addLog(state, 'log.demolished', 'info', { building: def.nameKey });
+  return { ok: true };
 }
 
 /** Binaya istenen işçi sayısını ayarlar (0..maxWorkers). */

@@ -4,8 +4,8 @@ import { SAVE_VERSION } from './version';
 /**
  * Kayıt dosyası biçimi (GDD Bölüm 20).
  *
- * M0'da yalnızca serileştirme ve sürüm kontrolü var. IndexedDB, kayıt
- * yuvaları ve dışa aktarma M2'de eklenecek.
+ * Serileştirme ve sürüm kontrolü. Kayıt yuvaları (IndexedDB) ve dosyaya
+ * aktarma save/storage.ts içinde.
  */
 export interface SaveFile {
   format: 'surgun-save';

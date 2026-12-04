@@ -15,7 +15,7 @@ npm run dev
 
 Tarayıcıda http://localhost:5173 adresini aç. Telefondan denemek için bilgisayarla aynı Wi-Fi ağındayken terminalde görünen "Network" adresini aç.
 
-## Kontroller (şimdilik)
+## Kontroller
 
 | | Masaüstü | Mobil |
 |---|---|---|
@@ -23,11 +23,17 @@ Tarayıcıda http://localhost:5173 adresini aç. Telefondan denemek için bilgis
 | Yakınlaştırma | Fare tekerleği | İki parmak |
 | Döndürme | Q / E | Sağdaki ↺ ↻ düğmeleri |
 | Hız | Boşluk (duraklat), 1 / 2 / 3 | Üstteki hız düğmeleri |
+| İnşa et | B veya sağ alttaki 🔨 | 🔨 İnşa et |
+| Yerleştirme | Tıkla: yeri seç, R: döndür, Enter: onayla, Esc: iptal | Dokun: yeri seç, ↻ ✓ ✕ düğmeleri |
+| Bina bilgisi | Binaya tıkla | Binaya dokun |
+| Menü (kaydet / yükle) | Esc veya ☰ | ☰ |
+
+Oyun her mevsim başında otomatik kaydeder (3 dönen yuva). Elle kayıt için 5 yuva vardır; kayıtlar dosyaya aktarılıp başka cihazda açılabilir.
 
 ## Diğer komutlar
 
 ```
 npm test                 # testler
-npm run sim -- 100 42    # 100 yılı grafiksiz simüle et (tohum 42)
+npm run sim              # denge koşucusu: 4 bot × 8 tohum × 100 yıl → reports/denge-raporu.html
 npm run build            # üretim derlemesi → dist/
 ```

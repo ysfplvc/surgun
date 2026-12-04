@@ -8,11 +8,26 @@ export function newId(state: GameState): number {
   return state.nextId++;
 }
 
-export function createBuilding(state: GameState, type: BuildingType, complete: boolean): Building {
+/** Binanın haritadaki yeri. */
+export interface Site {
+  x: number;
+  y: number;
+  rot: 0 | 1;
+}
+
+export function createBuilding(
+  state: GameState,
+  type: BuildingType,
+  complete: boolean,
+  site: Site = { x: 0, y: 0, rot: 0 },
+): Building {
   const def = BUILDINGS[type];
   const b: Building = {
     id: newId(state),
     type,
+    x: site.x,
+    y: site.y,
+    rot: site.rot,
     complete,
     buildProgress: complete ? def.buildWork : 0,
     desiredWorkers: 0,
