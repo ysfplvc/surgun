@@ -54,7 +54,7 @@ tests/      Vitest testleri
 
 ## Yol haritası durumu
 
-GDD Bölüm 22'deki aşamalar. **Şu an: M0–M3 tamamlandı; M4 (arayüz: paneller, tahminler, grafikler, bildirimler) ilk sürümüyle kuruldu, gerçek telefonda oyun testi bekliyor.**
+GDD Bölüm 22'deki aşamalar. **Şu an: M0–M4 tamamlandı (M4 Galaxy S24 Ultra'da dikey ve yatay denendi) → sırada M5 (hayatın dokusu: hastalık, mutluluk, şapel/meyhane, göç, olaylar, ticaret).**
 
 Harita GameState'te saklanmaz; `sim/map.ts` tohumdan üretir ve önbelleğe alır. Yerleşimden türeyen ızgaralar (doluluk, engel, yol) `sim/placement.ts` içinde `layoutVersion`'a göre önbelleğe alınır: bina kurulunca, bitince, yıkılınca ya da yol değişince `state.layoutVersion` artırılmalı. Yürüme mesafeleri (`sim/systems/logistics.ts`) de aynı sürümle önbelleğe alınır.
 
