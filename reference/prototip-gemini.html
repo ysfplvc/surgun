@@ -1,0 +1,3276 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Sürgün 3D - Hayatta Kalma & Aile Simülasyonu</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background-color: #1f2922;
+            touch-action: none;
+        }
+        .font-medieval {
+            font-family: 'Cinzel', serif;
+        }
+        #game-canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .parchment-card {
+            background: linear-gradient(145deg, #f4ead5 0%, #e5d4b3 100%);
+            border: 2px solid #8c6a43;
+            box-shadow: 0 12px 32px rgba(20, 14, 8, 0.55);
+            color: #2c1e16;
+        }
+        .btn-medieval {
+            background: linear-gradient(180deg, #6d4c2f 0%, #4e341e 100%);
+            border: 1px solid #a87e53;
+            color: #fdf6e7;
+            transition: transform 0.1s ease, filter 0.15s ease;
+        }
+        .btn-medieval:active {
+            transform: scale(0.96);
+        }
+        .btn-medieval.active {
+            background: linear-gradient(180deg, #b45309 0%, #78350f 100%);
+            border-color: #fbbf24;
+            box-shadow: 0 0 10px rgba(251, 191, 36, 0.45);
+        }
+        .hud-glass {
+            background: rgba(34, 24, 16, 0.84);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(180, 140, 90, 0.45);
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body>
+    <!-- 3D SAHNE ALANI -->
+    <div id="game-canvas-container"></div>
+
+    <!-- ÜST HUD BAR -->
+    <div class="fixed top-0 left-0 right-0 z-20 p-2 flex flex-col gap-1.5 pointer-events-none">
+        <!-- Üst Satır: Tarih, Mevsim, Hız Kontrolleri ve Yardımcı Butonlar -->
+        <div class="flex items-center justify-between gap-1.5 pointer-events-auto">
+            <!-- Mevsim & Yıl Kartı -->
+            <div id="season-pill" class="hud-glass px-2.5 py-1.5 rounded-xl flex items-center gap-2 text-amber-100 shadow-lg">
+                <span id="season-icon" class="text-base">🌱</span>
+                <div>
+                    <div class="flex items-center gap-1.5">
+                        <span id="hud-year" class="font-medieval font-bold text-xs text-amber-300">Yıl 1</span>
+                        <span class="text-stone-400 text-[10px]">•</span>
+                        <span id="hud-season" class="font-bold text-xs">İlkbahar (Mart)</span>
+                    </div>
+                    <div class="w-24 h-1.5 bg-stone-800 rounded-full overflow-hidden mt-0.5">
+                        <div id="season-progress" class="h-full bg-emerald-400 transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Hız Kontrolleri -->
+            <div class="hud-glass px-1.5 py-1 rounded-xl flex items-center gap-1 shadow-lg">
+                <button id="speed-0" onclick="setGameSpeed(0)" class="btn-medieval px-2 py-1 rounded-lg text-[11px] font-bold">⏸</button>
+                <button id="speed-1" onclick="setGameSpeed(1)" class="btn-medieval active px-2 py-1 rounded-lg text-[11px] font-bold">1x</button>
+                <button id="speed-2" onclick="setGameSpeed(2)" class="btn-medieval px-2 py-1 rounded-lg text-[11px] font-bold">2x</button>
+                <button id="speed-3" onclick="setGameSpeed(3)" class="btn-medieval px-2 py-1 rounded-lg text-[11px] font-bold">3x</button>
+            </div>
+
+            <!-- Görevler & Günlük -->
+            <div class="flex items-center gap-1">
+                <button onclick="openModal('modal-todos')" class="hud-glass px-2.5 py-1.5 rounded-xl text-amber-200 text-xs font-bold flex items-center gap-1 shadow-lg active:scale-95">
+                    <span>📋</span>
+                    <span class="hidden sm:inline">Görevler</span>
+                </button>
+                <button onclick="openModal('modal-log')" class="relative hud-glass px-2.5 py-1.5 rounded-xl text-amber-200 text-xs font-bold flex items-center gap-1 shadow-lg active:scale-95">
+                    <span>📜</span>
+                    <span id="log-dot" class="hidden absolute -top-1 -right-1 w-2.5 h-2.5 bg-amber-400 rounded-full"></span>
+                </button>
+            </div>
+        </div>
+
+        <!-- İkinci Satır: Kaynaklar, Nüfus, Ambar, Depo ve Pazar Stoğu -->
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pointer-events-auto pb-0.5 text-xs">
+            <!-- Nüfus & Aileler -->
+            <div onclick="openModal('modal-families')" class="hud-glass px-2.5 py-1 rounded-xl flex items-center gap-1.5 shrink-0 cursor-pointer hover:brightness-110">
+                <span>👨‍👩‍👧‍👦</span>
+                <div>
+                    <span class="text-[10px] text-stone-300 block leading-none">Nüfus / Boşta</span>
+                    <span class="font-bold text-amber-100"><span id="res-pop">16</span> <span id="idle-badge" class="text-emerald-300">(4)</span></span>
+                </div>
+            </div>
+
+            <!-- Sağlık & Mutluluk -->
+            <div class="hud-glass px-2.5 py-1 rounded-xl flex items-center gap-1.5 shrink-0">
+                <span>❤️</span>
+                <div>
+                    <span class="text-[10px] text-stone-300 block leading-none">Sağlık / Moral</span>
+                    <span class="font-bold text-rose-200"><span id="res-health">%95</span> • <span id="res-happy">%90</span></span>
+                </div>
+            </div>
+
+            <!-- Ambar (Toplam Gıda Kapasitesi - Tıklanabilir Ayrı Sekme) -->
+            <div onclick="openStorageModal('granary')" class="flex items-center gap-1.5 bg-amber-950/85 border border-amber-500/60 px-2.5 py-1 rounded-xl shrink-0 cursor-pointer hover:brightness-110" title="Gıda Ambarı Detaylarını Aç">
+                <svg class="w-4 h-4 text-amber-300 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L3 7v13h18V7l-9-5zm0 2.3L18.5 8H5.5L12 4.3zM5 10h14v8H5v-8zm3 2v4h3v-4H8zm5 0v4h3v-4h-3z"/></svg>
+                <div>
+                    <span class="text-[10px] text-amber-200/90 block leading-none">Ambar (Gıda ▾)</span>
+                    <span id="res-food" class="font-bold text-amber-100">320/4500</span>
+                </div>
+            </div>
+
+            <!-- Depo (Toplam Hammadde Kapasitesi - Tıklanabilir Ayrı Sekme) -->
+            <div onclick="openStorageModal('warehouse')" class="flex items-center gap-1.5 bg-stone-900/85 border border-stone-400/60 px-2.5 py-1 rounded-xl shrink-0 cursor-pointer hover:brightness-110" title="Hammadde Deposu Detaylarını Aç">
+                <svg class="w-4 h-4 text-stone-300 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M20 6h-3V4c0-1.1-.9-2-2-2H9c-1.1 0-2 .9-2 2v2H4c-1.1 0-2 .9-2 2v11c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zM9 4h6v2H9V4zm11 15H4V8h16v11zm-9-7h2v5h-2v-5z"/></svg>
+                <div>
+                    <span class="text-[10px] text-stone-300 block leading-none">Depo (Malzeme ▾)</span>
+                    <span id="res-storage" class="font-bold text-stone-100">520/4500</span>
+                </div>
+            </div>
+
+            <!-- Köy Pazarı Stoğu (Tıklanabilir Ayrı Sekme) -->
+            <div onclick="openStorageModal('market')" class="flex items-center gap-1.5 bg-rose-950/85 border border-rose-400/60 px-2.5 py-1 rounded-xl shrink-0 cursor-pointer hover:brightness-110" title="Köy Pazarı Tezgah Stoğunu Aç">
+                <span>🏪</span>
+                <div>
+                    <span class="text-[10px] text-rose-200 block leading-none">Pazar Stoğu ▾</span>
+                    <span id="res-market" class="font-bold text-rose-100">40/250</span>
+                </div>
+            </div>
+
+            <!-- Odun & Yakacak -->
+            <div class="hud-glass px-2.5 py-1 rounded-xl flex items-center gap-1.5 shrink-0">
+                <svg class="w-4 h-4 text-amber-500 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M19 7c0-1.66-2.24-3-5-3H7C4.24 4 2 5.34 2 7v10c0 1.66 2.24 3 5 3h7c2.76 0 5-1.34 5-3v-2h3v-6h-3V7zm-5 11H7c-1.65 0-3-.67-3-1.5S5.35 15 7 15h7c1.65 0 3 .67 3 1.5S15.65 18 14 18zm0-5H7c-1.65 0-3-.67-3-1.5S5.35 10 7 10h7c1.65 0 3 .67 3 1.5S15.65 13 14 13z"/></svg>
+                <div>
+                    <span class="text-[10px] text-stone-300 block leading-none">Odun / Yakacak</span>
+                    <span class="font-bold text-amber-200"><span id="res-wood">180</span> / <span id="res-firewood">90</span></span>
+                </div>
+            </div>
+
+            <!-- Taş & Demir -->
+            <div class="hud-glass px-2.5 py-1 rounded-xl flex items-center gap-1.5 shrink-0">
+                <svg class="w-4 h-4 text-slate-300 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M14.5 3L9 6 4 11l2 8 7 2 6-4 2-7-6.5-7zm-1.2 3.2l4.3 4.5-1.3 4.6-4.2 2.7-4.5-1.3-1.3-5 3.4-3.5 3.6-2z"/></svg>
+                <div>
+                    <span class="text-[10px] text-stone-300 block leading-none">Taş / Demir</span>
+                    <span class="font-bold text-slate-200"><span id="res-stone">140</span> / <span id="res-iron">60</span></span>
+                </div>
+            </div>
+
+            <!-- Alet & Giysi -->
+            <div class="hud-glass px-2.5 py-1 rounded-xl flex items-center gap-1.5 shrink-0">
+                <span>⚒️</span>
+                <div>
+                    <span class="text-[10px] text-stone-300 block leading-none">Alet / Giysi</span>
+                    <span class="font-bold text-sky-200"><span id="res-tools">25</span> / <span id="res-clothes">20</span></span>
+                </div>
+            </div>
+
+            <!-- Bilgi Puanı & Eğitim -->
+            <div class="hud-glass px-2.5 py-1 rounded-xl flex items-center gap-1.5 shrink-0">
+                <span>📜</span>
+                <div>
+                    <span class="text-[10px] text-stone-300 block leading-none">Bilgi / Eğitim</span>
+                    <span class="font-bold text-purple-200"><span id="res-knowledge">50</span> • <span id="res-edu-div">%0 • 3/7</span></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SAĞ ÜST KAMERA KONTROLLERİ -->
+    <div class="fixed right-2 top-24 z-20 flex flex-col gap-1.5 pointer-events-auto">
+        <button id="btn-cam-mode" onclick="toggleCameraOrbitMode()" class="hud-glass px-2.5 py-2 rounded-xl text-amber-200 text-xs font-bold shadow-lg active:scale-95" title="Dokunma Modu: Gezin / Döndür">
+            🧭 Gezin
+        </button>
+        <div class="hud-glass p-1 rounded-xl flex flex-col gap-1 shadow-lg">
+            <button onclick="rotateCameraBy(0.35, 0)" class="btn-medieval w-8 h-8 rounded-lg text-xs font-bold">↺</button>
+            <button onclick="rotateCameraBy(-0.35, 0)" class="btn-medieval w-8 h-8 rounded-lg text-xs font-bold">↻</button>
+            <button onclick="zoomCameraBy(-3.5)" class="btn-medieval w-8 h-8 rounded-lg text-xs font-bold">+</button>
+            <button onclick="zoomCameraBy(3.5)" class="btn-medieval w-8 h-8 rounded-lg text-xs font-bold">−</button>
+            <button onclick="resetCameraView()" class="btn-medieval w-8 h-8 rounded-lg text-[10px] font-bold">⌂</button>
+        </div>
+    </div>
+
+    <!-- İNŞAAT MODU & KÖYLÜ TAKİP BANNERI -->
+    <div id="build-banner" class="hidden fixed top-24 left-1/2 -translate-x-1/2 z-20 hud-glass px-3.5 py-2 rounded-2xl flex items-center gap-3 text-amber-100 text-xs shadow-xl">
+        <span id="build-banner-text" class="font-bold">🏗️ İnşaat için haritada uygun bir kareye dokunun</span>
+        <button onclick="cancelBuildMode()" class="bg-red-700 hover:bg-red-600 px-2.5 py-1 rounded-lg font-bold text-white">İptal</button>
+    </div>
+
+    <div id="follow-banner" class="hidden fixed top-24 left-1/2 -translate-x-1/2 z-20 hud-glass px-3.5 py-2 rounded-2xl flex items-center gap-3 text-amber-100 text-xs shadow-xl">
+        <span id="follow-banner-text" class="font-bold">👁️ Köylü takip ediliyor</span>
+        <button onclick="stopFollowCitizen()" class="bg-amber-700 hover:bg-amber-600 px-2.5 py-1 rounded-lg font-bold text-white">Bırak</button>
+    </div>
+
+    <!-- TOAST BİLDİRİM -->
+    <div id="toast-box" class="hidden fixed bottom-20 left-1/2 -translate-x-1/2 z-30 bg-stone-900/95 border border-amber-400/70 text-amber-100 px-4 py-2 rounded-2xl text-xs font-semibold shadow-2xl pointer-events-none"></div>
+
+    <!-- ALT AKSİYON MENÜSÜ -->
+    <div class="fixed bottom-2 left-1/2 -translate-x-1/2 z-20 w-[96%] max-w-2xl hud-glass p-1.5 rounded-2xl shadow-2xl">
+        <div class="grid grid-cols-5 gap-1.5 text-xs">
+            <button onclick="openModal('modal-build')" class="btn-medieval py-2.5 px-1 rounded-xl flex flex-col items-center justify-center gap-0.5 font-bold">
+                <span class="text-base">🏗️</span>
+                <span class="text-[11px]">İnşa Et</span>
+            </button>
+            <button onclick="openModal('modal-workers')" class="btn-medieval py-2.5 px-1 rounded-xl flex flex-col items-center justify-center gap-0.5 font-bold">
+                <span class="text-base">👷</span>
+                <span class="text-[11px]">Meslekler</span>
+            </button>
+            <button onclick="openModal('modal-task-tracker')" class="btn-medieval py-2.5 px-1 rounded-xl flex flex-col items-center justify-center gap-0.5 font-bold">
+                <span class="text-base">📊</span>
+                <span class="text-[11px]">İş Takibi</span>
+            </button>
+            <button onclick="openModal('modal-tech')" class="btn-medieval py-2.5 px-1 rounded-xl flex flex-col items-center justify-center gap-0.5 font-bold">
+                <span class="text-base">🔬</span>
+                <span class="text-[11px]">Teknoloji</span>
+            </button>
+            <button onclick="openModal('modal-families')" class="btn-medieval py-2.5 px-1 rounded-xl flex flex-col items-center justify-center gap-0.5 font-bold">
+                <span class="text-base">🏡</span>
+                <span class="text-[11px]">Aileler</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ==================== MODALLAR ==================== -->
+
+    <!-- KARŞILAMA / REHBER EKRANI -->
+    <div id="modal-help" class="fixed inset-0 bg-black/75 z-40 flex items-center justify-center p-3">
+        <div class="parchment-card w-full max-w-md rounded-2xl p-5 space-y-3 text-center">
+            <div class="text-3xl">🌲🏡🌾</div>
+            <h1 class="font-medieval text-2xl font-extrabold text-[#2c1e16]">SÜRGÜN 3D</h1>
+            <p class="text-xs text-stone-700 leading-relaxed">
+                4 sürgün aileyle bereketli bir vadiye adım attınız. Mevsimsel tarım döngülerini yönetin, üretim zincirleri kurun ve Köy Pazarı üzerinden halkınızın refahını sağlayın.
+            </p>
+            <div class="bg-white/65 rounded-xl p-3 text-left text-[11px] space-y-1.5 border border-stone-400">
+                <div>• <strong>Tarım Döngüsü:</strong> İlkbahar'da 1 ay içinde ekim, Sonbahar'da 1 ay içinde hasat yapılmalıdır; aksi halde tarla boş kalır veya ürün çürür.</div>
+                <div>• <strong>Köy Pazarı & Lojistik:</strong> Pazarcılar el arabasıyla ambar ve depolardan mal getirir; vatandaşlar pazardan alışveriş yapar.</div>
+                <div>• <strong>Eğitim & Nesiller:</strong> Köy Okulu'ndan mezun olan çocuklar %35 daha verimli yetişkin işçilere dönüşür.</div>
+            </div>
+            <button onclick="startGameFromHelp()" class="btn-medieval active w-full py-3 rounded-xl font-medieval font-bold text-sm shadow-lg">
+                3D Vadiye Adım At
+            </button>
+        </div>
+    </div>
+
+    <!-- İNŞAAT MENÜSÜ -->
+    <div id="modal-build" class="hidden fixed inset-0 bg-black/80 z-30 flex items-end sm:items-center justify-center p-2 sm:p-4">
+        <div class="parchment-card w-full max-w-xl rounded-2xl p-4 max-h-[86dvh] flex flex-col">
+            <div class="flex items-center justify-between border-b border-stone-400 pb-2 mb-2">
+                <div>
+                    <h2 class="font-medieval text-lg font-bold text-[#2c1e16]">🏗️ Yapı ve Üretim İnşaatı</h2>
+                    <p class="text-[11px] text-stone-700">Kurmak istediğiniz binayı seçin ve haritada konumlandırın</p>
+                </div>
+                <button onclick="closeAllModals()" class="btn-medieval px-3 py-1 rounded-lg text-sm font-bold">✕</button>
+            </div>
+            <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-2 text-xs">
+                <button onclick="filterBuildCategory('all')" id="bcat-all" class="btn-medieval active px-2.5 py-1 rounded-lg font-bold shrink-0">Tümü</button>
+                <button onclick="filterBuildCategory('living')" id="bcat-living" class="btn-medieval px-2.5 py-1 rounded-lg font-bold shrink-0">Yaşam & Pazar</button>
+                <button onclick="filterBuildCategory('food')" id="bcat-food" class="btn-medieval px-2.5 py-1 rounded-lg font-bold shrink-0">Tarım & Gıda</button>
+                <button onclick="filterBuildCategory('industry')" id="bcat-industry" class="btn-medieval px-2.5 py-1 rounded-lg font-bold shrink-0">Sanayi & Depo</button>
+            </div>
+            <div id="build-list" class="overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2 pr-1 flex-1 text-xs"></div>
+        </div>
+    </div>
+
+    <!-- BİNA BİLGİ EKRANI -->
+    <div id="modal-building-info" class="hidden fixed inset-0 bg-black/80 z-30 flex items-end sm:items-center justify-center p-2 sm:p-4">
+        <div class="parchment-card w-full max-w-md rounded-2xl p-4 max-h-[86dvh] flex flex-col">
+            <div class="flex items-center justify-between border-b border-stone-400 pb-2 mb-2">
+                <h2 id="binfo-title" class="font-medieval text-lg font-bold text-[#2c1e16]">🏡 Bina Bilgisi</h2>
+                <button onclick="closeAllModals()" class="btn-medieval px-3 py-1 rounded-lg text-sm font-bold">✕</button>
+            </div>
+            <div id="binfo-body" class="overflow-y-auto space-y-2.5 pr-1 flex-1 text-xs"></div>
+        </div>
+    </div>
+
+    <!-- MESLEK DAĞILIMI -->
+    <div id="modal-workers" class="hidden fixed inset-0 bg-black/80 z-30 flex items-end sm:items-center justify-center p-2 sm:p-4">
+        <div class="parchment-card w-full max-w-lg rounded-2xl p-4 max-h-[86dvh] flex flex-col">
+            <div class="flex items-center justify-between border-b border-stone-400 pb-2 mb-2">
+                <div>
+                    <h2 class="font-medieval text-lg font-bold text-[#2c1e16]">👷 İşçi ve Meslek Dağılımı</h2>
+                    <p id="workers-summary" class="text-[11px] text-stone-700">Yetişkin işçileri binalara atayın</p>
+                </div>
+                <button onclick="closeAllModals()" class="btn-medieval px-3 py-1 rounded-lg text-sm font-bold">✕</button>
+            </div>
+            <div id="worker-roles-list" class="overflow-y-auto space-y-1.5 pr-1 flex-1 text-xs"></div>
+        </div>
+    </div>
+
+    <!-- AMBAR, DEPO & PAZAR DETAY EKRANI -->
+    <div id="modal-storage" class="hidden fixed inset-0 bg-black/80 z-30 flex items-end sm:items-center justify-center p-2 sm:p-4">
+        <div class="parchment-card w-full max-w-lg rounded-2xl p-4 max-h-[88dvh] flex flex-col">
+            <div class="flex items-center justify-between border-b border-stone-400 pb-2 mb-2">
+                <div>
+                    <h2 id="storage-modal-title" class="font-medieval text-lg font-bold text-[#2c1e16]">🏛️ Ambar ve Depo Envanteri</h2>
+                    <p id="storage-modal-subtitle" class="text-[11px] text-stone-700">Depolama alanlarının ayrıntılı stok dağılımı</p>
+                </div>
+                <button onclick="closeAllModals()" class="btn-medieval px-3 py-1 rounded-lg text-sm font-bold">✕</button>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5 mb-2.5 text-xs">
+                <button id="stab-granary" onclick="switchStorageTab('granary')" class="btn-medieval active py-1.5 px-2 rounded-xl font-bold">🏛️ Gıda Ambarı</button>
+                <button id="stab-warehouse" onclick="switchStorageTab('warehouse')" class="btn-medieval py-1.5 px-2 rounded-xl font-bold">📦 Hammadde Deposu</button>
+                <button id="stab-market" onclick="switchStorageTab('market')" class="btn-medieval py-1.5 px-2 rounded-xl font-bold">🏪 Köy Pazarı</button>
+            </div>
+            <div id="storage-detail-body" class="overflow-y-auto space-y-3 pr-1 flex-1 text-xs"></div>
+        </div>
+    </div>
+
+    <!-- CANLI EYLEM & İŞ TAKİBİ EKRANI -->
+    <div id="modal-task-tracker" class="hidden fixed inset-0 bg-black/80 z-30 flex items-end sm:items-center justify-center p-2 sm:p-4">
+        <div class="parchment-card w-full max-w-xl rounded-2xl p-4 max-h-[88dvh] flex flex-col">
+            <div class="flex items-center justify-between border-b border-stone-400 pb-2 mb-2">
+                <div>
+                    <h2 class="font-medieval text-lg font-bold text-[#2c1e16]">📊 Canlı Eylem & İş Takibi</h2>
+                    <p id="task-workload-summary" class="text-[11px] text-stone-700">Köy iş yoğunluğu ve köylü eylemleri</p>
+                </div>
+                <button onclick="closeAllModals()" class="btn-medieval px-3 py-1 rounded-lg text-sm font-bold">✕</button>
+            </div>
+            <div id="task-tracker-body" class="overflow-y-auto space-y-2 pr-1 flex-1 text-xs"></div>
+        </div>
+    </div>
+
+    <!-- TEKNOLOJİ AĞACI -->
+    <div id="modal-tech" class="hidden fixed inset-0 bg-black/80 z-30 flex items-end sm:items-center justify-center p-2 sm:p-4">
+        <div class="parchment-card w-full max-w-lg rounded-2xl p-4 max-h-[86dvh] flex flex-col">
+            <div class="flex items-center justify-between border-b border-stone-400 pb-2 mb-2">
+                <div>
+                    <h2 class="font-medieval text-lg font-bold text-[#2c1e16]">🔬 Teknoloji ve Gelişim Ağacı</h2>
+                    <p class="text-[11px] text-stone-700">Bilgelik Ocağı ile yeni yapıların kilidini açın</p>
+                </div>
+                <button onclick="closeAllModals()" class="btn-medieval px-3 py-1 rounded-lg text-sm font-bold">✕</button>
+            </div>
+            <div id="tech-list" class="overflow-y-auto space-y-2 pr-1 flex-1 text-xs"></div>
+        </div>
+    </div>
+
+    <!-- AİLELER & NÜFUS -->
+    <div id="modal-families" class="hidden fixed inset-0 bg-black/80 z-30 flex items-end sm:items-center justify-center p-2 sm:p-4">
+        <div class="parchment-card w-full max-w-lg rounded-2xl p-4 max-h-[86dvh] flex flex-col">
+            <div class="flex items-center justify-between border-b border-stone-400 pb-2 mb-2">
+                <div>
+                    <h2 class="font-medieval text-lg font-bold text-[#2c1e16]">🏡 Aileler ve Hane Halkı</h2>
+                    <p id="families-summary" class="text-[11px] text-stone-700">Evlilik, doğum, eğitim ve yaş durumu</p>
+                </div>
+                <button onclick="closeAllModals()" class="btn-medieval px-3 py-1 rounded-lg text-sm font-bold">✕</button>
+            </div>
+            <div id="families-list" class="overflow-y-auto space-y-2 pr-1 flex-1 text-xs"></div>
+        </div>
+    </div>
+
+    <!-- YAPILACAKLAR LİSTESİ -->
+    <div id="modal-todos" class="hidden fixed inset-0 bg-black/80 z-30 flex items-end sm:items-center justify-center p-2 sm:p-4">
+        <div class="parchment-card w-full max-w-md rounded-2xl p-4 max-h-[85dvh] flex flex-col">
+            <div class="flex items-center justify-between border-b border-stone-400 pb-2 mb-2">
+                <h2 class="font-medieval text-lg font-bold text-[#2c1e16]">📋 Yerleşim Yapılacaklar Listesi</h2>
+                <button onclick="closeAllModals()" class="btn-medieval px-3 py-1 rounded-lg text-sm font-bold">✕</button>
+            </div>
+            <div id="todo-list" class="overflow-y-auto space-y-2 pr-1 flex-1 text-xs"></div>
+        </div>
+    </div>
+
+    <!-- OLAY GÜNLÜĞÜ -->
+    <div id="modal-log" class="hidden fixed inset-0 bg-black/80 z-30 flex items-end sm:items-center justify-center p-2 sm:p-4">
+        <div class="parchment-card w-full max-w-md rounded-2xl p-4 max-h-[80dvh] flex flex-col">
+            <div class="flex items-center justify-between border-b border-stone-400 pb-2 mb-2">
+                <h2 class="font-medieval text-lg font-bold text-[#2c1e16]">📜 Vadi Günlüğü</h2>
+                <button onclick="closeAllModals()" class="btn-medieval px-3 py-1 rounded-lg text-sm font-bold">✕</button>
+            </div>
+            <div id="event-log-list" class="overflow-y-auto space-y-1.5 pr-1 flex-1 text-xs"></div>
+        </div>
+    </div>
+
+    <!-- OYUN SONU -->
+    <div id="modal-gameover" class="hidden fixed inset-0 bg-black/85 z-40 flex items-center justify-center p-4">
+        <div class="parchment-card w-full max-w-sm rounded-2xl p-5 text-center space-y-3">
+            <div class="text-4xl">🕯️</div>
+            <h2 class="font-medieval text-xl font-bold text-red-900">Yerleşim Terk Edildi</h2>
+            <p id="gameover-reason" class="text-xs text-stone-700">Zorlu doğa koşulları karşısında nüfus tükendi.</p>
+            <button onclick="restartGame()" class="btn-medieval active w-full py-2.5 rounded-xl font-bold text-sm">Yeni Vadi Kur</button>
+        </div>
+    </div>
+
+    <script>
+        // ==================== SABİTLER & VERİ TANIMLARI ====================
+        const GRID_SIZE = 24;
+        const TILE_WORLD_SIZE = 2.0;
+        const HALF_WORLD = (GRID_SIZE * TILE_WORLD_SIZE) / 2;
+
+        const SEASONS = [
+            { id: 'spring', name: 'İlkbahar', months: ['Mart', 'Nisan', 'Mayıs'], icon: '🌱', cold: 0, skyTop: 0x6ea8d8, skyBot: 0xf7e1b5, fog: 0xdbe7cf, ground: 0x659247 },
+            { id: 'summer', name: 'Yaz', months: ['Haziran', 'Temmuz', 'Ağustos'], icon: '☀️', cold: 0, skyTop: 0x4f93ce, skyBot: 0xfbe3a8, fog: 0xdfead0, ground: 0x5d8c3e },
+            { id: 'autumn', name: 'Sonbahar', months: ['Eylül', 'Ekim', 'Kasım'], icon: '🍂', cold: 0.4, skyTop: 0x7b89a8, skyBot: 0xf2b880, fog: 0xe3cfb8, ground: 0x8f7438 },
+            { id: 'winter', name: 'Kış', months: ['Aralık', 'Ocak', 'Şubat'], icon: '❄️', cold: 1.0, skyTop: 0x6e8098, skyBot: 0xcbd5e1, fog: 0xd8e0e8, ground: 0xdce4ec }
+        ];
+
+        const MALE_NAMES = ['Alper', 'Boran', 'Cihan', 'Demir', 'Eren', 'Fırat', 'Gökhan', 'Hakan', 'İsmail', 'Kaan', 'Levent', 'Mert', 'Oğuz', 'Selim', 'Tarık', 'Yusuf'];
+        const FEMALE_NAMES = ['Aslı', 'Ayşe', 'Bahar', 'Ceren', 'Defne', 'Elif', 'Fatma', 'Gül', 'Hatice', 'İpek', 'Leyla', 'Meryem', 'Nehir', 'Selin', 'Zeynep', 'Zehra'];
+
+        const CROPS = {
+            wheat: { id: 'wheat', name: 'Buğday', icon: '🌾', foodYield: 14, desc: 'Yel Değirmeni ve Taş Fırın ile ekmeğe dönüşür.' },
+            corn: { id: 'corn', name: 'Mısır', icon: '🌽', foodYield: 16, desc: 'Yüksek verimli tahıl ürünüdür.' },
+            potato: { id: 'potato', name: 'Patates', icon: '🥔', foodYield: 18, desc: 'Doyurucu kök sebze; gıda çeşitliliğini artırır.' }
+        };
+
+        const LIVESTOCK = {
+            cow: { id: 'cow', name: 'İnek', icon: '🐄', desc: 'Süt, et ve deri üretir.' },
+            pig: { id: 'pig', name: 'Domuz', icon: '🐖', desc: 'Yüksek miktarda et sağlar.' },
+            chicken: { id: 'chicken', name: 'Tavuk', icon: '🐓', desc: 'Düzenli yumurta ve et verir.' }
+        };
+
+        const ROLES = {
+            farmer: { name: 'Çiftçi', icon: '🌾' },
+            vendor: { name: 'Pazarcı', icon: '🏪' },
+            miner: { name: 'Madenci', icon: '⛏️' },
+            forester: { name: 'Ormancı', icon: '🪓' },
+            gatherer: { name: 'Toplayıcı', icon: '🧺' },
+            woodcutter: { name: 'Odun Kesici', icon: '🪵' },
+            hunter: { name: 'Avcı', icon: '🏹' },
+            fisher: { name: 'Balıkçı', icon: '🎣' },
+            herder: { name: 'Çoban', icon: '🐄' },
+            miller: { name: 'Değirmenci', icon: '🌬️' },
+            baker: { name: 'Fırıncı', icon: '🍞' },
+            smelter: { name: 'Dökümcü', icon: '🔥' },
+            carpenter: { name: 'Marangoz', icon: '🪚' },
+            blacksmith: { name: 'Demirci', icon: '⚒️' },
+            tailor: { name: 'Terzi', icon: '🧥' },
+            teacher: { name: 'Öğretmen', icon: '🎓' },
+            scholar: { name: 'Bilge', icon: '📜' },
+            herbalist: { name: 'Şifacı', icon: '🌿' }
+        };
+
+        const BUILDINGS = {
+            town_square: { id: 'town_square', name: 'Köy Meydanı', category: 'living', icon: '🔥', cost: {}, buildWorkRequired: 10, desc: 'Yerleşimin merkezi kamp ateşi ve buluşma alanı.' },
+            house: { id: 'house', name: 'Ahşap Ev', category: 'living', icon: '🏡', cost: { wood: 25, stone: 10 }, buildWorkRequired: 40, desc: '1 aileyi barındırır; yeni evlilikler ve doğumlar için gereklidir.' },
+            stone_house: { id: 'stone_house', name: 'Taş Konak', category: 'living', icon: '🏰', cost: { wood: 20, stone: 35, timber: 10 }, buildWorkRequired: 70, reqTech: 'masonry', desc: 'İyi yalıtımlı taş ev; kışın yakacak tüketimini yarıya indirir.' },
+            market: { id: 'market', name: 'Köy Pazarı', category: 'living', icon: '🏪', cost: { wood: 30, stone: 15 }, buildWorkRequired: 50, workerRole: 'vendor', desc: 'Pazarcılar ambar ve depolardan ürün getirir; köylüler alışveriş yapar.' },
+            school: { id: 'school', name: 'Köy Okulu', category: 'living', icon: '🎓', cost: { wood: 35, stone: 20 }, buildWorkRequired: 60, workerRole: 'teacher', desc: '6-14 yaş çocukları eğitir; mezunlar %35 daha verimli çalışır.' },
+            herbalist: { id: 'herbalist', name: 'Şifacı Kulübesi', category: 'living', icon: '🌿', cost: { wood: 20, stone: 10 }, buildWorkRequired: 40, workerRole: 'herbalist', desc: 'Şifalı bitkilerle halkın sağlığını ve ömrünü korur.' },
+            cemetery: { id: 'cemetery', name: 'Mezarlık', category: 'living', icon: '🪦', cost: { stone: 25 }, buildWorkRequired: 35, desc: 'Vefat eden köylüler için huzurlu anıt alanı; yas kaybını önler.' },
+            wisdom_hearth: { id: 'wisdom_hearth', name: 'Bilgelik Ocağı', category: 'living', icon: '📜', cost: { wood: 30, stone: 25 }, buildWorkRequired: 55, workerRole: 'scholar', desc: 'Bilgeler yeni teknolojiler ve üretim yöntemleri araştırır.' },
+
+            farm: { id: 'farm', name: 'Tarla', category: 'food', icon: '🌾', cost: { wood: 15 }, buildWorkRequired: 25, workerRole: 'farmer', desc: 'İlkbaharda 1 ay ekim, Sonbaharda 1 ay hasat gerektirir.' },
+            pasture: { id: 'pasture', name: 'Hayvan Ağılı', category: 'food', icon: '🐄', cost: { wood: 30, stone: 10 }, buildWorkRequired: 45, workerRole: 'herder', desc: 'İnek (süt/et/deri), Domuz (et) veya Tavuk (yumurta) yetiştirir.' },
+            gatherer_hut: { id: 'gatherer_hut', name: 'Toplayıcı Kulübesi', category: 'food', icon: '🧺', cost: { wood: 20 }, buildWorkRequired: 35, workerRole: 'gatherer', desc: 'Ormandaki elma, böğürtlen ve mantarları toplar.' },
+            hunter_cabin: { id: 'hunter_cabin', name: 'Avcı Kulübesi', category: 'food', icon: '🏹', cost: { wood: 25, stone: 10 }, buildWorkRequired: 40, workerRole: 'hunter', desc: 'Ormandaki geyik ve tavşanları avlayarak et ve deri sağlar.' },
+            fisher_dock: { id: 'fisher_dock', name: 'Balıkçı İskelesi', category: 'food', icon: '🎣', cost: { wood: 25, stone: 10 }, buildWorkRequired: 40, workerRole: 'fisher', reqWater: true, desc: 'Nehir kıyısına kurulur; yıl boyu taze balık tutar.' },
+            windmill: { id: 'windmill', name: 'Yel Değirmeni', category: 'food', icon: '🌬️', cost: { wood: 35, stone: 20 }, buildWorkRequired: 55, workerRole: 'miller', reqTech: 'milling', desc: 'Buğday ve mısırı öğüterek ince Un haline getirir.' },
+            bakery: { id: 'bakery', name: 'Taş Fırın', category: 'food', icon: '🍞', cost: { stone: 35, wood: 15 }, buildWorkRequired: 55, workerRole: 'baker', reqTech: 'milling', desc: 'Un ve yakacak odun kullanarak doyurucu Ekmek pişirir.' },
+
+            granary: { id: 'granary', name: 'Gıda Ambarı', category: 'industry', icon: '🏛️', cost: { wood: 35, stone: 15 }, buildWorkRequired: 45, desc: 'Gıda depolama kapasitesini artırır ve yiyecekleri korur.' },
+            warehouse: { id: 'warehouse', name: 'Hammadde Deposu', category: 'industry', icon: '📦', cost: { wood: 35, stone: 15 }, buildWorkRequired: 45, desc: 'Odun, taş, demir, kereste ve alet kapasitesini artırır.' },
+            woodcutter: { id: 'woodcutter', name: 'Odun Kesme Alanı', category: 'industry', icon: '🪵', cost: { wood: 20 }, buildWorkRequired: 30, workerRole: 'woodcutter', desc: 'Kütükleri kışın ısınmak için Yakacak Oduna böler.' },
+            forester_lodge: { id: 'forester_lodge', name: 'Ormancı Kulübesi', category: 'industry', icon: '🪓', cost: { wood: 25, stone: 10 }, buildWorkRequired: 40, workerRole: 'forester', desc: 'Olgun ağaçları keser ve yeni fidanlar dikerek ormanı yeniler.' },
+            sawmill: { id: 'sawmill', name: 'Bıçkıhane', category: 'industry', icon: '🪚', cost: { wood: 30, stone: 20 }, buildWorkRequired: 50, workerRole: 'carpenter', reqTech: 'carpentry', desc: 'Ham kütükleri gelişmiş yapılar için Keresteye biçer.' },
+            stone_quarry: { id: 'stone_quarry', name: 'Taş Ocağı', category: 'industry', icon: '⛏️', cost: { wood: 30 }, buildWorkRequired: 45, workerRole: 'miner', desc: 'Kayalık damarlardan düzenli Taş bloğu çıkarır.' },
+            iron_mine: { id: 'iron_mine', name: 'Demir Madeni', category: 'industry', icon: '⚒️', cost: { wood: 40, stone: 25 }, buildWorkRequired: 65, workerRole: 'miner', reqMountain: true, desc: 'Dağ yamacına kurulur; derin galerilerden Demir Cevheri çıkarır.' },
+            smeltery: { id: 'smeltery', name: 'İzabe Ocağı', category: 'industry', icon: '🔥', cost: { stone: 40, iron: 15 }, buildWorkRequired: 60, workerRole: 'smelter', reqTech: 'metallurgy', desc: 'Demir cevherini yüksek ısıda eriterek Saf Demir Külçe döker.' },
+            blacksmith: { id: 'blacksmith', name: 'Demirci Atölyesi', category: 'industry', icon: '🗡️', cost: { wood: 25, stone: 25, iron: 10 }, buildWorkRequired: 50, workerRole: 'blacksmith', desc: 'Demir ve odun kullanarak köylüler için dayanıklı Aletler üretir.' },
+            tailor: { id: 'tailor', name: 'Terzi Atölyesi', category: 'industry', icon: '🧥', cost: { wood: 25, stone: 15 }, buildWorkRequired: 45, workerRole: 'tailor', desc: 'Deri ve yün işleyerek halkı kış soğuğundan koruyan Giysiler diker.' }
+        };
+
+        const TECHS = [
+            { id: 'milling', name: 'Değirmencilik ve Fırıncılık', cost: 40, icon: '🍞', desc: 'Yel Değirmeni ve Taş Fırın binalarının kilidini açar.' },
+            { id: 'carpentry', name: 'Gelişmiş Marangozluk', cost: 45, icon: '🪚', desc: 'Bıçkıhane binasını açar; kereste üretimini başlatır.' },
+            { id: 'masonry', name: 'Taş Ustalığı', cost: 55, icon: '🏰', desc: 'Kışın yakacak tasarrufu sağlayan Taş Konak inşasını açar.' },
+            { id: 'metallurgy', name: 'Demir İzabe Tekniği', cost: 65, icon: '🔥', desc: 'İzabe Ocağı ile saf demir külçe üretimini açar.' },
+            { id: 'steel_forging', name: 'Çelik Dövme Ustalığı', cost: 80, icon: '⚔️', desc: 'Tüm üretim ve hasat verimliliğini kalıcı olarak %25 artırır.' }
+        ];
+
+        // ==================== GLOBAL OYUN DURUMU & THREE.JS NESNELERİ ====================
+        let state = {};
+        let scene, camera, renderer, sunLight, hemiLight, skyMat, waterMesh;
+        let terrainGroup, buildingsGroup, featuresGroup, citizensGroup, wildlifeGroup, snowPoints;
+        let raycaster, pointerNDC;
+        let obstacleGrid = [];
+        let pathTraffic = null;
+        let animStarted = false;
+        let lastFrameTime = performance.now();
+        let econAccumulator = 0;
+        let ageAccumulator = 0;
+
+        let activeBuildType = null;
+        let activeBuildCategory = 'all';
+        let activeStorageTab = 'granary';
+        let selectedCitizenId = null;
+        let followedCitizenId = null;
+        let cameraOrbitMode = false;
+
+        const camState = {
+            targetX: 0,
+            targetZ: 0,
+            yaw: 0.78,
+            pitch: 0.85,
+            distance: 24,
+            isDragging: false,
+            dragMoved: false,
+            startX: 0,
+            startY: 0,
+            pinchDist: 0
+        };
+
+        const citizenMeshes = new Map();
+        const wildlifeEntities = [];
+
+        // ==================== YARDIMCI KOORDİNAT & DOKU FONKSİYONLARI ====================
+        function gridToWorld(gx, gy) {
+            return {
+                x: (gx - GRID_SIZE / 2 + 0.5) * TILE_WORLD_SIZE,
+                z: (gy - GRID_SIZE / 2 + 0.5) * TILE_WORLD_SIZE
+            };
+        }
+
+        function worldToGrid(wx, wz) {
+            const gx = Math.floor((wx + HALF_WORLD) / TILE_WORLD_SIZE);
+            const gy = Math.floor((wz + HALF_WORLD) / TILE_WORLD_SIZE);
+            return {
+                x: Math.max(0, Math.min(GRID_SIZE - 1, gx)),
+                y: Math.max(0, Math.min(GRID_SIZE - 1, gy))
+            };
+        }
+
+        function getTerrainHeight(wx, wz) {
+            const radial = Math.hypot(wx, wz);
+            let h = 0;
+            if (radial > 16) {
+                h += Math.pow((radial - 16) * 0.24, 1.45);
+            }
+            const riverCenterX = Math.sin(wz * 0.14) * 3.5 - 5.5;
+            const distToRiver = Math.abs(wx - riverCenterX);
+            if (distToRiver < 2.3) {
+                h -= (2.3 - distToRiver) * 0.42;
+            }
+            return h;
+        }
+
+        function createProceduralTexture(baseHex, accentHex, mode = 'grass') {
+            const canvas = document.createElement('canvas');
+            canvas.width = 128;
+            canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = baseHex;
+            ctx.fillRect(0, 0, 128, 128);
+
+            for (let i = 0; i < 320; i++) {
+                const x = Math.random() * 128;
+                const y = Math.random() * 128;
+                ctx.fillStyle = accentHex;
+                ctx.globalAlpha = 0.16;
+                if (mode === 'wood') {
+                    ctx.fillRect(x, 0, 2, 128);
+                } else if (mode === 'stone') {
+                    ctx.beginPath();
+                    ctx.arc(x, y, 3 + Math.random() * 5, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    ctx.fillRect(x, y, 3, 3);
+                }
+            }
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            return tex;
+        }
+
+        // ==================== OYUN BAŞLANGIÇ DURUMU ====================
+        function initGameState() {
+            state = {
+                year: 1,
+                seasonIndex: 0,
+                seasonTimer: 0,
+                monthDuration: 60,      // 1 ay = 60 saniye
+                seasonDuration: 180,    // 1 mevsim = 180 saniye (3 dakika)
+                speed: 1,
+                health: 95,
+                happiness: 90,
+                gameOver: false,
+
+                resources: {
+                    food: 320,
+                    wood: 180,
+                    timber: 40,
+                    firewood: 90,
+                    stone: 140,
+                    iron: 60,
+                    ingot: 20,
+                    leather: 25,
+                    clothes: 20,
+                    tools: 25,
+                    knowledge: 50
+                },
+
+                foodBreakdown: {
+                    grain: 110,
+                    flour: 30,
+                    bread: 50,
+                    vegetable: 45,
+                    fruit: 35,
+                    meat: 30,
+                    dairy: 20
+                },
+
+                marketStock: {
+                    food: 30,
+                    firewood: 10,
+                    clothes: 2
+                },
+
+                workers: {
+                    farmer: 2,
+                    vendor: 1,
+                    miner: 1,
+                    forester: 1,
+                    gatherer: 1,
+                    woodcutter: 0,
+                    hunter: 0,
+                    fisher: 0,
+                    herder: 0,
+                    miller: 0,
+                    baker: 0,
+                    smelter: 0,
+                    carpenter: 0,
+                    blacksmith: 0,
+                    tailor: 0,
+                    teacher: 0,
+                    scholar: 0,
+                    herbalist: 0
+                },
+
+                unlockedTechs: [],
+                citizens: [],
+                families: [],
+                graves: [],
+                stockpileTile: { x: 12, y: 11 },
+                grid: [],
+                logs: []
+            };
+
+            pathTraffic = new Float32Array(GRID_SIZE * GRID_SIZE);
+            generateMap();
+            createInitialFamilies();
+            addLog('Sürgün edilen 4 aile (16 köylü) bereketli vadiye yerleşti!', 'info');
+        }
+
+        function generateMap() {
+            state.grid = [];
+            for (let y = 0; y < GRID_SIZE; y++) {
+                const row = [];
+                for (let x = 0; x < GRID_SIZE; x++) {
+                    const wp = gridToWorld(x, y);
+                    const radial = Math.hypot(wp.x, wp.z);
+                    const riverCenterX = Math.sin(wp.z * 0.14) * 3.5 - 5.5;
+                    const distToRiver = Math.abs(wp.x - riverCenterX);
+
+                    let terrain = 'grass';
+                    if (distToRiver < 1.65) {
+                        terrain = (y === 11) ? 'bridge' : 'water';
+                    } else if (radial > 18.5) {
+                        terrain = 'mountain';
+                    }
+
+                    let feature = null;
+                    let featureAmount = 0;
+                    const distCenter = Math.hypot(x - 12, y - 11);
+
+                    if (terrain === 'grass' && distCenter > 3.6 && radial < 17.5) {
+                        const r = Math.random();
+                        if (r < 0.18) {
+                            feature = 'tree';
+                            featureAmount = 25;
+                        } else if (r < 0.21) {
+                            feature = 'apple_tree';
+                            featureAmount = 16;
+                        } else if (r < 0.24) {
+                            feature = 'berry_bush';
+                            featureAmount = 14;
+                        } else if (r < 0.265) {
+                            feature = 'mushroom_patch';
+                            featureAmount = 12;
+                        } else if (r < 0.295) {
+                            feature = 'stone_pile';
+                            featureAmount = 30;
+                        }
+                    }
+
+                    row.push({
+                        x,
+                        y,
+                        terrain,
+                        feature,
+                        featureAmount,
+                        building: null,
+                        isUnderConstruction: false,
+                        materialsDelivered: true,
+                        buildProgress: 0,
+                        buildRequired: 100,
+                        cropType: 'wheat',
+                        farmStage: 'empty',
+                        sowProgress: 0,
+                        harvestProgress: 0,
+                        livestockType: 'cow',
+                        houseId: null,
+                        graveCount: 0,
+                        totalProduced: 0
+                    });
+                }
+                state.grid.push(row);
+            }
+
+            // Başlangıç yapıları: 4 Ev, 1 Depo, 1 Ambar, 1 Köy Pazarı, 1 Buğday Tarlası ve 1 Taş Ocağı
+            const starterBuildings = [
+                { x: 12, y: 11, type: 'town_square' },
+                { x: 11, y: 10, type: 'house' },
+                { x: 13, y: 10, type: 'house' },
+                { x: 11, y: 12, type: 'house' },
+                { x: 13, y: 12, type: 'house' },
+                { x: 13, y: 11, type: 'warehouse' },
+                { x: 11, y: 11, type: 'granary' },
+                { x: 12, y: 10, type: 'market' },
+                { x: 14, y: 12, type: 'farm', cropType: 'wheat' },
+                { x: 16, y: 9, type: 'stone_quarry' }
+            ];
+
+            starterBuildings.forEach((sb, idx) => {
+                const c = state.grid[sb.y][sb.x];
+                c.terrain = 'grass';
+                c.feature = null;
+                c.building = sb.type;
+                c.isUnderConstruction = false;
+                c.materialsDelivered = true;
+                c.buildProgress = BUILDINGS[sb.type].buildWorkRequired;
+                c.buildRequired = BUILDINGS[sb.type].buildWorkRequired;
+                if (sb.cropType) {
+                    c.cropType = sb.cropType;
+                    c.farmStage = 'empty';
+                }
+                if (sb.type === 'house') c.houseId = `home_${idx}`;
+            });
+        }
+
+        function spawnCitizen(name, surname, gender, age, familyId, houseTile, educated = false) {
+            const startWorld = gridToWorld(houseTile.x, houseTile.y);
+            const c = {
+                id: 'cit_' + Math.random().toString(36).slice(2, 9),
+                name,
+                surname,
+                gender,
+                age,
+                familyId,
+                houseTile: { x: houseTile.x, y: houseTile.y },
+                educated,
+                happiness: 90,
+                energy: 85 + Math.random() * 15,
+                hunger: 15 + Math.random() * 15,
+                wish: 'Sıcak bir yuva ve bereketli hasat diliyor',
+                aiState: 'idle',
+                taskLabel: 'Köy meydanında',
+                nextTaskLabel: 'İş planı hazırlanıyor',
+                wx: startWorld.x + (Math.random() - 0.5) * 0.8,
+                wz: startWorld.z + (Math.random() - 0.5) * 0.8,
+                waypoints: [],
+                workTimer: 0,
+                carrying: null,
+                carryingCategory: null,
+                carryingPayload: null,
+                usingCart: false,
+                targetCell: null
+            };
+            state.citizens.push(c);
+            return c;
+        }
+
+        function createInitialFamilies() {
+            const initialSetups = [
+                { surname: 'Demirci', house: { x: 11, y: 10 }, mAge: 30, fAge: 28, children: [{ g: 'M', a: 7 }, { g: 'F', a: 4 }] },
+                { surname: 'Ormancı', house: { x: 13, y: 10 }, mAge: 32, fAge: 29, children: [{ g: 'F', a: 8 }, { g: 'M', a: 5 }] },
+                { surname: 'Çiftçi', house: { x: 11, y: 12 }, mAge: 34, fAge: 31, children: [{ g: 'M', a: 9 }, { g: 'F', a: 6 }] },
+                { surname: 'Taşçı', house: { x: 13, y: 12 }, mAge: 29, fAge: 27, children: [{ g: 'F', a: 5 }, { g: 'M', a: 3 }] }
+            ];
+
+            initialSetups.forEach((setup, idx) => {
+                const famId = 'fam_' + (idx + 1);
+                const father = spawnCitizen(MALE_NAMES[idx * 2], setup.surname, 'M', setup.mAge, famId, setup.house, true);
+                const mother = spawnCitizen(FEMALE_NAMES[idx * 2], setup.surname, 'F', setup.fAge, famId, setup.house, true);
+                const memberIds = [father.id, mother.id];
+                setup.children.forEach((ch, cIdx) => {
+                    const cName = ch.g === 'M' ? MALE_NAMES[idx * 2 + 1 + cIdx] : FEMALE_NAMES[idx * 2 + 1 + cIdx];
+                    const child = spawnCitizen(cName, setup.surname, ch.g, ch.a, famId, setup.house, false);
+                    memberIds.push(child.id);
+                });
+                state.families.push({
+                    id: famId,
+                    surname: setup.surname,
+                    houseTile: setup.house,
+                    memberIds
+                });
+            });
+        }
+
+        // ==================== DEPO, AMBAR & PAZAR HESAPLAMALARI ====================
+        function countCompletedBuildings(bType) {
+            let count = 0;
+            for (let y = 0; y < GRID_SIZE; y++) {
+                for (let x = 0; x < GRID_SIZE; x++) {
+                    const cell = state.grid[y][x];
+                    if (cell.building === bType && !cell.isUnderConstruction) count++;
+                }
+            }
+            return count;
+        }
+
+        function getStorageStats() {
+            const warehouseCount = countCompletedBuildings('warehouse');
+            const granaryCount = countCompletedBuildings('granary');
+            const marketCount = countCompletedBuildings('market');
+
+            const maxMaterialCap = (150 + warehouseCount * 300) * 10;
+            const maxFoodCap = (150 + granaryCount * 300) * 10;
+            const maxMarketCap = Math.max(250, marketCount * 250);
+
+            const currentMaterial =
+                (state.resources.wood || 0) +
+                (state.resources.timber || 0) +
+                (state.resources.stone || 0) +
+                (state.resources.iron || 0) +
+                (state.resources.ingot || 0) +
+                (state.resources.firewood || 0) +
+                (state.resources.leather || 0) +
+                (state.resources.clothes || 0) +
+                (state.resources.tools || 0);
+
+            const currentFood = state.resources.food || 0;
+            const ms = state.marketStock || { food: 0, firewood: 0, clothes: 0 };
+            const currentMarket = (ms.food || 0) + (ms.firewood || 0) + (ms.clothes || 0);
+
+            return {
+                warehouseCount,
+                granaryCount,
+                marketCount,
+                maxMaterialCap,
+                maxFoodCap,
+                maxMarketCap,
+                currentMaterial,
+                currentFood,
+                currentMarket
+            };
+        }
+
+        function addResourceCapped(resKey, amount, foodSubType = 'grain') {
+            if (amount <= 0) return 0;
+            const st = getStorageStats();
+            if (resKey === 'food') {
+                const space = Math.max(0, st.maxFoodCap - st.currentFood);
+                const added = Math.min(amount, space);
+                state.resources.food += added;
+                state.foodBreakdown[foodSubType] = (state.foodBreakdown[foodSubType] || 0) + added;
+                return added;
+            } else {
+                const space = Math.max(0, st.maxMaterialCap - st.currentMaterial);
+                const added = Math.min(amount, space);
+                state.resources[resKey] = (state.resources[resKey] || 0) + added;
+                return added;
+            }
+        }
+
+        function consumeFoodFromBreakdown(amount) {
+            let rem = amount;
+            const keys = ['bread', 'meat', 'dairy', 'fruit', 'vegetable', 'grain', 'flour'];
+            for (const k of keys) {
+                if (rem <= 0) break;
+                const avail = state.foodBreakdown[k] || 0;
+                const take = Math.min(avail, rem);
+                state.foodBreakdown[k] = Math.max(0, avail - take);
+                rem -= take;
+            }
+        }
+
+        function getFoodDiversityCount() {
+            const fb = state.foodBreakdown || {};
+            let cnt = 0;
+            if ((fb.grain || 0) > 0) cnt++;
+            if ((fb.bread || 0) > 0) cnt++;
+            if ((fb.vegetable || 0) > 0) cnt++;
+            if ((fb.fruit || 0) > 0) cnt++;
+            if ((fb.meat || 0) > 0) cnt++;
+            if ((fb.dairy || 0) > 0) cnt++;
+            return cnt;
+        }
+
+        // ==================== THREE.JS 3D SAHNE & MODELLER ====================
+        function initThreeJS() {
+            const container = document.getElementById('game-canvas-container');
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0xdbe7cf, 0.014);
+
+            camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.5, 160);
+            updateCameraPosition3D();
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 0.88;
+            container.innerHTML = '';
+            container.appendChild(renderer.domElement);
+
+            raycaster = new THREE.Raycaster();
+            pointerNDC = new THREE.Vector2();
+
+            // Işıklandırma (Foundation sıcak altın saati atmosferi)
+            hemiLight = new THREE.HemisphereLight(0xfff5e0, 0x4d6b3c, 0.72);
+            scene.add(hemiLight);
+
+            sunLight = new THREE.DirectionalLight(0xffe8bd, 0.95);
+            sunLight.position.set(22, 34, 18);
+            sunLight.castShadow = true;
+            sunLight.shadow.mapSize.width = 1024;
+            sunLight.shadow.mapSize.height = 1024;
+            sunLight.shadow.camera.near = 5;
+            sunLight.shadow.camera.far = 90;
+            const d = 28;
+            sunLight.shadow.camera.left = -d;
+            sunLight.shadow.camera.right = d;
+            sunLight.shadow.camera.top = d;
+            sunLight.shadow.camera.bottom = -d;
+            scene.add(sunLight);
+
+            // Gökyüzü Kubbesi
+            skyMat = new THREE.MeshBasicMaterial({ color: 0x8cc0e8, side: THREE.BackSide });
+            const skyDome = new THREE.Mesh(new THREE.SphereGeometry(95, 24, 16), skyMat);
+            scene.add(skyDome);
+
+            terrainGroup = new THREE.Group();
+            buildingsGroup = new THREE.Group();
+            featuresGroup = new THREE.Group();
+            citizensGroup = new THREE.Group();
+            wildlifeGroup = new THREE.Group();
+            scene.add(terrainGroup, buildingsGroup, featuresGroup, citizensGroup, wildlifeGroup);
+
+            buildSmoothTerrain3D();
+            populateAll3DEntities();
+            initSnowParticles3D();
+            setupControls();
+
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        }
+
+        function buildSmoothTerrain3D() {
+            const segs = 96;
+            const size = GRID_SIZE * TILE_WORLD_SIZE + 18;
+            const geo = new THREE.PlaneGeometry(size, size, segs, segs);
+            geo.rotateX(-Math.PI / 2);
+
+            const pos = geo.attributes.position;
+            const colors = [];
+            const colGrass = new THREE.Color(0x659247);
+            const colSand = new THREE.Color(0xc8b282);
+            const colRock = new THREE.Color(0x7c7872);
+            const colPlaza = new THREE.Color(0x9c8260);
+
+            for (let i = 0; i < pos.count; i++) {
+                const vx = pos.getX(i);
+                const vz = pos.getZ(i);
+                const vy = getTerrainHeight(vx, vz);
+                pos.setY(i, vy);
+
+                const radial = Math.hypot(vx, vz);
+                const riverCenterX = Math.sin(vz * 0.14) * 3.5 - 5.5;
+                const distToRiver = Math.abs(vx - riverCenterX);
+
+                let c = colGrass.clone();
+                if (radial < 4.5) {
+                    c.lerp(colPlaza, 0.55);
+                } else if (distToRiver < 2.4) {
+                    c.lerp(colSand, 0.75);
+                } else if (vy > 1.2) {
+                    c.lerp(colRock, Math.min(1, (vy - 1.2) * 0.45));
+                }
+                colors.push(c.r, c.g, c.b);
+            }
+            geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+            geo.computeVertexNormals();
+
+            const groundMat = new THREE.MeshStandardMaterial({
+                vertexColors: true,
+                roughness: 0.92,
+                metalness: 0.02
+            });
+            const groundMesh = new THREE.Mesh(geo, groundMat);
+            groundMesh.receiveShadow = true;
+            groundMesh.name = 'groundMesh';
+            terrainGroup.add(groundMesh);
+
+            // Kıvrımlı Nehir Yatağı
+            const riverPoints = [];
+            for (let z = -32; z <= 32; z += 2) {
+                const rx = Math.sin(z * 0.14) * 3.5 - 5.5;
+                riverPoints.push(new THREE.Vector3(rx, -0.22, z));
+            }
+            const riverCurve = new THREE.CatmullRomCurve3(riverPoints);
+            const riverGeo = new THREE.TubeGeometry(riverCurve, 64, 1.85, 8, false);
+            riverGeo.scale(1, 0.12, 1);
+            const riverMat = new THREE.MeshStandardMaterial({
+                color: 0x3b82f6,
+                roughness: 0.25,
+                metalness: 0.15,
+                transparent: true,
+                opacity: 0.88
+            });
+            waterMesh = new THREE.Mesh(riverGeo, riverMat);
+            terrainGroup.add(waterMesh);
+        }
+
+        function spawnBridgeMesh3D(cell) {
+            const wp = gridToWorld(cell.x, cell.y);
+            const group = new THREE.Group();
+            group.position.set(wp.x, 0.05, wp.z);
+
+            const woodMat = new THREE.MeshStandardMaterial({ color: 0x7c5332, roughness: 0.85 });
+            const deck = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.18, 1.7), woodMat);
+            deck.castShadow = true;
+            deck.receiveShadow = true;
+            group.add(deck);
+
+            for (const side of [-0.78, 0.78]) {
+                const rail = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.12, 0.1), woodMat);
+                rail.position.set(0, 0.42, side);
+                group.add(rail);
+                for (const px of [-1.5, 0, 1.5]) {
+                    const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.45, 0.12), woodMat);
+                    post.position.set(px, 0.22, side);
+                    group.add(post);
+                }
+            }
+            terrainGroup.add(group);
+        }
+
+        function spawnFeatureMesh3D(cell) {
+            if (cell.featureMesh) {
+                featuresGroup.remove(cell.featureMesh);
+                cell.featureMesh = null;
+            }
+            if (!cell.feature || cell.featureAmount <= 0) return;
+
+            const wp = gridToWorld(cell.x, cell.y);
+            const wy = Math.max(0, getTerrainHeight(wp.x, wp.z));
+            const group = new THREE.Group();
+            group.position.set(wp.x, wy, wp.z);
+
+            if (cell.feature === 'tree' || cell.feature === 'apple_tree') {
+                const trunk = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.14, 0.22, 1.1, 7),
+                    new THREE.MeshStandardMaterial({ color: 0x5c3c24, roughness: 0.9 })
+                );
+                trunk.position.y = 0.55;
+                trunk.castShadow = true;
+                group.add(trunk);
+
+                const leafColor = cell.feature === 'apple_tree' ? 0x4d8b31 : 0x3b7228;
+                const leafMat = new THREE.MeshStandardMaterial({ color: leafColor, roughness: 0.82 });
+                const crown1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.75, 1), leafMat);
+                crown1.position.y = 1.35;
+                crown1.castShadow = true;
+                group.add(crown1);
+
+                const crown2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55, 1), leafMat);
+                crown2.position.set(0.28, 1.65, 0.18);
+                group.add(crown2);
+
+                if (cell.feature === 'apple_tree') {
+                    const appleMat = new THREE.MeshStandardMaterial({ color: 0xdc2626 });
+                    for (let i = 0; i < 5; i++) {
+                        const a = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), appleMat);
+                        const ang = (i / 5) * Math.PI * 2;
+                        a.position.set(Math.cos(ang) * 0.62, 1.25, Math.sin(ang) * 0.62);
+                        group.add(a);
+                    }
+                }
+            } else if (cell.feature === 'berry_bush') {
+                const bush = new THREE.Mesh(
+                    new THREE.DodecahedronGeometry(0.45, 1),
+                    new THREE.MeshStandardMaterial({ color: 0x2f6f31 })
+                );
+                bush.position.y = 0.32;
+                bush.castShadow = true;
+                group.add(bush);
+                const berryMat = new THREE.MeshStandardMaterial({ color: 0xbe185d });
+                for (let i = 0; i < 6; i++) {
+                    const b = new THREE.Mesh(new THREE.SphereGeometry(0.055, 5, 5), berryMat);
+                    b.position.set((Math.random() - 0.5) * 0.6, 0.38, (Math.random() - 0.5) * 0.6);
+                    group.add(b);
+                }
+            } else if (cell.feature === 'mushroom_patch') {
+                const capMat = new THREE.MeshStandardMaterial({ color: 0xd97706 });
+                const stemMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7 });
+                for (let i = 0; i < 4; i++) {
+                    const mx = (Math.random() - 0.5) * 0.6;
+                    const mz = (Math.random() - 0.5) * 0.6;
+                    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.16, 6), stemMat);
+                    stem.position.set(mx, 0.08, mz);
+                    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.12, 7), capMat);
+                    cap.position.set(mx, 0.18, mz);
+                    group.add(stem, cap);
+                }
+            } else if (cell.feature === 'stone_pile') {
+                const rockMat = new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.9 });
+                for (let i = 0; i < 3; i++) {
+                    const r = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32 - i * 0.05, 0), rockMat);
+                    r.position.set((i - 1) * 0.24, 0.2, (i % 2) * 0.18);
+                    r.castShadow = true;
+                    group.add(r);
+                }
+            }
+
+            cell.featureMesh = group;
+            featuresGroup.add(group);
+        }
+
+        function spawnBuildingMesh3D(cell) {
+            if (cell.buildingMesh) {
+                buildingsGroup.remove(cell.buildingMesh);
+                cell.buildingMesh = null;
+            }
+            if (!cell.building) return;
+
+            const bType = cell.building;
+            const wp = gridToWorld(cell.x, cell.y);
+            const wy = Math.max(0, getTerrainHeight(wp.x, wp.z));
+            const modelGroup = new THREE.Group();
+            modelGroup.position.set(wp.x, wy, wp.z);
+
+            const wallTex = createProceduralTexture('#e7dcc8', '#8c6239', 'wood');
+            const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.82 });
+            const woodMat = new THREE.MeshStandardMaterial({ color: 0x5c3c24, roughness: 0.85 });
+            const stoneMat = new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.9 });
+            const roofMat = new THREE.MeshStandardMaterial({ color: 0xa1442c, roughness: 0.78 });
+
+            if (cell.isUnderConstruction) {
+                // İnşaat İskelesi Modeli
+                const base = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.12, 1.5), stoneMat);
+                base.position.y = 0.06;
+                modelGroup.add(base);
+
+                const ratio = Math.min(1, (cell.buildProgress || 0) / Math.max(1, cell.buildRequired || 40));
+                if (ratio > 0.15) {
+                    const partial = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.9 * ratio, 1.35), wallMat);
+                    partial.position.y = 0.12 + (0.45 * ratio);
+                    modelGroup.add(partial);
+                }
+                for (const px of [-0.72, 0.72]) {
+                    for (const pz of [-0.72, 0.72]) {
+                        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.4, 6), woodMat);
+                        pole.position.set(px, 0.7, pz);
+                        modelGroup.add(pole);
+                    }
+                }
+            } else if (bType === 'town_square') {
+                const cobble = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.65, 0.08, 16), stoneMat);
+                cobble.position.y = 0.04;
+                cobble.receiveShadow = true;
+                modelGroup.add(cobble);
+
+                const fireRing = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.08, 6, 12), stoneMat);
+                fireRing.rotation.x = Math.PI / 2;
+                fireRing.position.y = 0.1;
+                modelGroup.add(fireRing);
+
+                const flame = new THREE.Mesh(
+                    new THREE.ConeGeometry(0.24, 0.55, 7),
+                    new THREE.MeshBasicMaterial({ color: 0xf97316 })
+                );
+                flame.position.y = 0.35;
+                modelGroup.add(flame);
+            } else if (bType === 'house' || bType === 'stone_house') {
+                const isStone = bType === 'stone_house';
+                const body = new THREE.Mesh(
+                    new THREE.BoxGeometry(1.35, 0.95, 1.25),
+                    isStone ? stoneMat : wallMat
+                );
+                body.position.y = 0.48;
+                body.castShadow = true;
+                body.receiveShadow = true;
+                modelGroup.add(body);
+
+                const roof = new THREE.Mesh(
+                    new THREE.ConeGeometry(1.12, 0.75, 4),
+                    isStone ? new THREE.MeshStandardMaterial({ color: 0x334155 }) : roofMat
+                );
+                roof.position.y = 1.32;
+                roof.rotation.y = Math.PI / 4;
+                roof.castShadow = true;
+                modelGroup.add(roof);
+
+                const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.65, 0.22), stoneMat);
+                chimney.position.set(0.38, 1.35, -0.25);
+                modelGroup.add(chimney);
+            } else if (bType === 'market') {
+                const platform = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.1, 1.75), stoneMat);
+                platform.position.y = 0.05;
+                modelGroup.add(platform);
+
+                const stallColors = [0xdc2626, 0xf59e0b];
+                [-0.45, 0.45].forEach((sx, idx) => {
+                    const table = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.38, 1.1), woodMat);
+                    table.position.set(sx, 0.28, 0);
+                    modelGroup.add(table);
+
+                    const awning = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.75, 0.08, 1.25),
+                        new THREE.MeshStandardMaterial({ color: stallColors[idx] })
+                    );
+                    awning.position.set(sx, 0.95, 0);
+                    awning.rotation.z = idx === 0 ? 0.18 : -0.18;
+                    modelGroup.add(awning);
+                });
+            } else if (bType === 'farm') {
+                const stage = cell.farmStage || 'empty';
+                const soilColor = stage === 'rotted' ? 0x3b2f2f : (stage === 'empty' ? 0x6b4423 : 0x4a2e16);
+                const soil = new THREE.Mesh(
+                    new THREE.BoxGeometry(1.68, 0.08, 1.68),
+                    new THREE.MeshStandardMaterial({ color: soilColor, roughness: 0.95 })
+                );
+                soil.position.y = 0.04;
+                soil.receiveShadow = true;
+                modelGroup.add(soil);
+
+                for (let r = -0.6; r <= 0.6; r += 0.3) {
+                    const furrow = new THREE.Mesh(
+                        new THREE.BoxGeometry(1.52, 0.04, 0.14),
+                        new THREE.MeshStandardMaterial({ color: 0x3e2411, roughness: 1.0 })
+                    );
+                    furrow.position.set(0, 0.09, r);
+                    modelGroup.add(furrow);
+                }
+
+                const cropType = cell.cropType || 'wheat';
+                if (stage === 'growing' || stage === 'ripe' || stage === 'rotted') {
+                    const isRipe = stage === 'ripe';
+                    const isRotted = stage === 'rotted';
+                    const hScale = isRipe ? 1.15 : (isRotted ? 0.45 : 0.72);
+
+                    if (cropType === 'wheat') {
+                        const wheatColor = isRotted ? 0x57534e : (isRipe ? 0xeab308 : 0x22c55e);
+                        const wheatMat = new THREE.MeshStandardMaterial({ color: wheatColor });
+                        for (let r = -0.58; r <= 0.58; r += 0.29) {
+                            const h = 0.26 * hScale;
+                            const rowMesh = new THREE.Mesh(new THREE.BoxGeometry(1.42, h, 0.14), wheatMat);
+                            rowMesh.position.set(0, 0.09 + h / 2, r);
+                            rowMesh.castShadow = true;
+                            modelGroup.add(rowMesh);
+                        }
+                    } else if (cropType === 'corn') {
+                        const stalkColor = isRotted ? 0x57534e : (isRipe ? 0xca8a04 : 0x16a34a);
+                        const stalkMat = new THREE.MeshStandardMaterial({ color: stalkColor });
+                        const cobMat = new THREE.MeshStandardMaterial({ color: isRotted ? 0x44403c : 0xfacc15 });
+                        for (let r = -0.55; r <= 0.55; r += 0.36) {
+                            for (let cx = -0.55; cx <= 0.55; cx += 0.36) {
+                                const h = 0.48 * hScale;
+                                const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, h, 6), stalkMat);
+                                stalk.position.set(cx, 0.09 + h / 2, r);
+                                modelGroup.add(stalk);
+                                if (isRipe || isRotted) {
+                                    const cob = new THREE.Mesh(new THREE.SphereGeometry(0.065, 6, 6), cobMat);
+                                    cob.position.set(cx + 0.04, 0.09 + h * 0.65, r);
+                                    modelGroup.add(cob);
+                                }
+                            }
+                        }
+                    } else if (cropType === 'potato') {
+                        const leafColor = isRotted ? 0x57534e : (isRipe ? 0x84cc16 : 0x15803d);
+                        const leafMat = new THREE.MeshStandardMaterial({ color: leafColor });
+                        for (let r = -0.55; r <= 0.55; r += 0.36) {
+                            for (let cx = -0.55; cx <= 0.55; cx += 0.36) {
+                                const mound = new THREE.Mesh(new THREE.DodecahedronGeometry(0.14 * Math.max(0.6, hScale), 1), leafMat);
+                                mound.position.set(cx, 0.12, r);
+                                modelGroup.add(mound);
+                            }
+                        }
+                    }
+                } else if (stage === 'sowing') {
+                    const sproutMat = new THREE.MeshStandardMaterial({ color: 0x86efac });
+                    for (let r = -0.55; r <= 0.55; r += 0.28) {
+                        for (let cx = -0.55; cx <= 0.55; cx += 0.28) {
+                            const sp = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.08, 4), sproutMat);
+                            sp.position.set(cx, 0.12, r);
+                            modelGroup.add(sp);
+                        }
+                    }
+                }
+            } else if (bType === 'pasture') {
+                const fence = new THREE.Mesh(
+                    new THREE.BoxGeometry(1.75, 0.22, 1.75),
+                    new THREE.MeshStandardMaterial({ color: 0x785536, wireframe: true })
+                );
+                fence.position.y = 0.15;
+                modelGroup.add(fence);
+
+                const aType = cell.livestockType || 'cow';
+                const aColor = aType === 'cow' ? 0xf5f5f4 : (aType === 'pig' ? 0xf9a8d4 : 0xfef08a);
+                const aScale = aType === 'chicken' ? 0.5 : 1.0;
+                for (let i = 0; i < 3; i++) {
+                    const animal = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.32 * aScale, 0.24 * aScale, 0.2 * aScale),
+                        new THREE.MeshStandardMaterial({ color: aColor })
+                    );
+                    animal.position.set((i - 1) * 0.45, 0.16 * aScale, (i % 2) * 0.3 - 0.15);
+                    modelGroup.add(animal);
+                }
+            } else if (bType === 'iron_mine') {
+                const cliff = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 1), stoneMat);
+                cliff.position.set(0, 0.65, -0.2);
+                cliff.castShadow = true;
+                modelGroup.add(cliff);
+
+                const tunnel = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.65, 0.72, 0.5),
+                    new THREE.MeshStandardMaterial({ color: 0x1c1917 })
+                );
+                tunnel.position.set(0, 0.36, 0.32);
+                modelGroup.add(tunnel);
+
+                const beamTop = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.1, 0.14), woodMat);
+                beamTop.position.set(0, 0.76, 0.56);
+                modelGroup.add(beamTop);
+
+                const cart = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.24, 0.45), new THREE.MeshStandardMaterial({ color: 0x475569 }));
+                cart.position.set(0, 0.16, 0.72);
+                modelGroup.add(cart);
+            } else if (bType === 'granary' || bType === 'warehouse') {
+                const isGranary = bType === 'granary';
+                const hall = new THREE.Mesh(
+                    new THREE.BoxGeometry(1.55, 1.05, 1.35),
+                    isGranary ? wallMat : woodMat
+                );
+                hall.position.y = 0.52;
+                hall.castShadow = true;
+                modelGroup.add(hall);
+
+                const roof = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.1, 1.15, 0.65, 4),
+                    isGranary ? roofMat : stoneMat
+                );
+                roof.position.y = 1.35;
+                roof.rotation.y = Math.PI / 4;
+                modelGroup.add(roof);
+            } else {
+                // Diğer üretim binaları (Değirmen, Fırın, Okul, Demirci, Terzi, Taş Ocağı vb.)
+                const hall = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.95, 1.3), wallMat);
+                hall.position.y = 0.48;
+                hall.castShadow = true;
+                modelGroup.add(hall);
+
+                const roof = new THREE.Mesh(new THREE.ConeGeometry(1.08, 0.68, 4), roofMat);
+                roof.position.y = 1.28;
+                roof.rotation.y = Math.PI / 4;
+                modelGroup.add(roof);
+
+                if (bType === 'windmill') {
+                    const blades = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.45, 0.08), woodMat);
+                    blades.position.set(0, 1.15, 0.72);
+                    blades.rotation.z = 0.4;
+                    modelGroup.add(blades);
+                }
+            }
+
+            cell.buildingMesh = modelGroup;
+            buildingsGroup.add(modelGroup);
+        }
+
+        function createCitizenMesh3D(c) {
+            const group = new THREE.Group();
+            const isChild = c.age < 15;
+            const scale = isChild ? 0.68 : 1.0;
+
+            const tunicColor = c.gender === 'F' ? 0xb45309 : 0x1d4ed8;
+            const tunicMat = new THREE.MeshStandardMaterial({ color: tunicColor, roughness: 0.75 });
+            const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.7 });
+            const legMat = new THREE.MeshStandardMaterial({ color: 0x3f2e21, roughness: 0.85 });
+
+            const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.46, 10), tunicMat);
+            torso.position.y = 0.56;
+            torso.castShadow = true;
+            group.add(torso);
+
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), skinMat);
+            head.position.y = 0.92;
+            head.castShadow = true;
+            group.add(head);
+
+            const leftLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.045, 0.34, 8), legMat);
+            leftLeg.position.set(-0.07, 0.18, 0);
+            leftLeg.name = 'leftLeg';
+            group.add(leftLeg);
+
+            const rightLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.045, 0.34, 8), legMat);
+            rightLeg.position.set(0.07, 0.18, 0);
+            rightLeg.name = 'rightLeg';
+            group.add(rightLeg);
+
+            const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.035, 0.34, 8), skinMat);
+            leftArm.position.set(-0.2, 0.58, 0);
+            leftArm.name = 'leftArm';
+            group.add(leftArm);
+
+            const rightArm = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.035, 0.34, 8), skinMat);
+            rightArm.position.set(0.2, 0.58, 0);
+            rightArm.name = 'rightArm';
+            group.add(rightArm);
+
+            // El Arabası (Lojistik ve Pazarcı taşımaları için)
+            const cartGroup = new THREE.Group();
+            const cartBox = new THREE.Mesh(
+                new THREE.BoxGeometry(0.36, 0.2, 0.48),
+                new THREE.MeshStandardMaterial({ color: 0x78350f })
+            );
+            cartBox.position.set(0, 0.22, 0.46);
+            const wheel = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.12, 0.12, 0.06, 10),
+                new THREE.MeshStandardMaterial({ color: 0x292524 })
+            );
+            wheel.rotation.z = Math.PI / 2;
+            wheel.position.set(0, 0.12, 0.62);
+            cartGroup.add(cartBox, wheel);
+            cartGroup.visible = false;
+            cartGroup.name = 'handCart';
+            group.add(cartGroup);
+
+            group.scale.set(scale, scale, scale);
+            group.position.set(c.wx, Math.max(0, getTerrainHeight(c.wx, c.wz)), c.wz);
+            group.userData = { citizenId: c.id };
+            citizensGroup.add(group);
+            citizenMeshes.set(c.id, group);
+        }
+
+        function populateAll3DEntities() {
+            for (let y = 0; y < GRID_SIZE; y++) {
+                for (let x = 0; x < GRID_SIZE; x++) {
+                    const cell = state.grid[y][x];
+                    if (cell.terrain === 'bridge') spawnBridgeMesh3D(cell);
+                    if (cell.feature) spawnFeatureMesh3D(cell);
+                    if (cell.building) spawnBuildingMesh3D(cell);
+                }
+            }
+            state.citizens.forEach(c => createCitizenMesh3D(c));
+            spawnWildlifeAndFish3D();
+            rebuildObstacleGrid();
+        }
+
+        function spawnWildlifeAndFish3D() {
+            wildlifeEntities.length = 0;
+            while (wildlifeGroup.children.length > 0) wildlifeGroup.remove(wildlifeGroup.children[0]);
+
+            // 6 Geyik (4 bacaklı)
+            const deerMat = new THREE.MeshStandardMaterial({ color: 0x9a6338 });
+            for (let i = 0; i < 6; i++) {
+                const g = new THREE.Group();
+                const body = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.62, 8), deerMat);
+                body.rotation.x = Math.PI / 2;
+                body.position.y = 0.46;
+                g.add(body);
+
+                const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 8), deerMat);
+                head.position.set(0, 0.68, 0.34);
+                g.add(head);
+
+                const legs = [];
+                for (const lx of [-0.09, 0.09]) {
+                    for (const lz of [-0.2, 0.2]) {
+                        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.025, 0.38, 6), deerMat);
+                        leg.position.set(lx, 0.2, lz);
+                        g.add(leg);
+                        legs.push(leg);
+                    }
+                }
+                const ang = (i / 6) * Math.PI * 2;
+                const wx = Math.cos(ang) * 12;
+                const wz = Math.sin(ang) * 12;
+                g.position.set(wx, 0, wz);
+                wildlifeGroup.add(g);
+                wildlifeEntities.push({ mesh: g, legs, wx, wz, dir: Math.random() * Math.PI * 2, timer: 2 + Math.random() * 3 });
+            }
+        }
+
+        function initSnowParticles3D() {
+            const count = 450;
+            const geo = new THREE.BufferGeometry();
+            const positions = new Float32Array(count * 3);
+            for (let i = 0; i < count * 3; i += 3) {
+                positions[i] = (Math.random() - 0.5) * 48;
+                positions[i + 1] = Math.random() * 18;
+                positions[i + 2] = (Math.random() - 0.5) * 48;
+            }
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            const mat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.18, transparent: true, opacity: 0.85 });
+            snowPoints = new THREE.Points(geo, mat);
+            snowPoints.visible = false;
+            scene.add(snowPoints);
+        }
+
+        function updateSnow3D(dt) {
+            if (!snowPoints) return;
+            const isWinter = SEASONS[state.seasonIndex]?.id === 'winter';
+            snowPoints.visible = isWinter;
+            if (!isWinter) return;
+            const pos = snowPoints.geometry.attributes.position;
+            for (let i = 1; i < pos.count * 3; i += 3) {
+                pos.array[i] -= dt * 2.2 * Math.max(0.5, state.speed);
+                if (pos.array[i] < 0) pos.array[i] = 16;
+            }
+            pos.needsUpdate = true;
+        }
+
+        function updateSeasonAtmosphere3D() {
+            const s = SEASONS[state.seasonIndex];
+            if (!s || !scene) return;
+            scene.fog.color.setHex(s.fog);
+            if (skyMat) skyMat.color.setHex(s.skyTop);
+        }
+
+        // ==================== A* YOL BULMA & ENGELLER ====================
+        function rebuildObstacleGrid() {
+            obstacleGrid = [];
+            for (let y = 0; y < GRID_SIZE; y++) {
+                const row = [];
+                for (let x = 0; x < GRID_SIZE; x++) {
+                    const cell = state.grid[y][x];
+                    const blocked = cell.terrain === 'water' || cell.terrain === 'mountain';
+                    row.push(blocked ? 1 : 0);
+                }
+                obstacleGrid.push(row);
+            }
+        }
+
+        function findPathAStar(sx, sy, gx, gy) {
+            sx = Math.max(0, Math.min(GRID_SIZE - 1, sx));
+            sy = Math.max(0, Math.min(GRID_SIZE - 1, sy));
+            gx = Math.max(0, Math.min(GRID_SIZE - 1, gx));
+            gy = Math.max(0, Math.min(GRID_SIZE - 1, gy));
+
+            const open = [{ x: sx, y: sy, g: 0, f: Math.hypot(gx - sx, gy - sy), parent: null }];
+            const closed = new Set();
+            let steps = 0;
+
+            while (open.length > 0 && steps < 450) {
+                steps++;
+                open.sort((a, b) => a.f - b.f);
+                const cur = open.shift();
+                if (cur.x === gx && cur.y === gy) {
+                    const pts = [];
+                    let p = cur;
+                    while (p.parent) {
+                        pts.unshift(gridToWorld(p.x, p.y));
+                        p = p.parent;
+                    }
+                    return pts;
+                }
+                const key = `${cur.x},${cur.y}`;
+                if (closed.has(key)) continue;
+                closed.add(key);
+
+                const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+                for (const [dx, dy] of dirs) {
+                    const nx = cur.x + dx;
+                    const ny = cur.y + dy;
+                    if (nx < 0 || ny < 0 || nx >= GRID_SIZE || ny >= GRID_SIZE) continue;
+                    if (closed.has(`${nx},${ny}`)) continue;
+                    if (obstacleGrid[ny][nx] === 1 && !(nx === gx && ny === gy)) continue;
+                    const g = cur.g + 1;
+                    open.push({ x: nx, y: ny, g, f: g + Math.hypot(gx - nx, gy - ny), parent: cur });
+                }
+            }
+            return [gridToWorld(gx, gy)];
+        }
+
+        function setCitizenDestinationGrid(c, gx, gy) {
+            const curG = worldToGrid(c.wx, c.wz);
+            c.waypoints = findPathAStar(curG.x, curG.y, gx, gy);
+        }
+
+        // ==================== KÖYLÜ YAPAY ZEKASI & GÖREV DÖNGÜSÜ ====================
+        function getCitizenRolesMap() {
+            const adults = state.citizens.filter(c => c.age >= 15);
+            const map = new Map();
+            let idx = 0;
+            for (const [roleKey, count] of Object.entries(state.workers)) {
+                for (let i = 0; i < count; i++) {
+                    if (idx < adults.length) {
+                        map.set(adults[idx].id, roleKey);
+                        idx++;
+                    }
+                }
+            }
+            return map;
+        }
+
+        function getCitizenRole(c) {
+            if (c.age < 15) return null;
+            return getCitizenRolesMap().get(c.id) || null;
+        }
+
+        function findNearestBuilding(wx, wz, types, completedOnly = true) {
+            let best = null;
+            let bestDist = Infinity;
+            for (let y = 0; y < GRID_SIZE; y++) {
+                for (let x = 0; x < GRID_SIZE; x++) {
+                    const cell = state.grid[y][x];
+                    if (cell.building && types.includes(cell.building)) {
+                        if (completedOnly && cell.isUnderConstruction) continue;
+                        const wp = gridToWorld(x, y);
+                        const d = Math.hypot(wp.x - wx, wp.z - wz);
+                        if (d < bestDist) {
+                            bestDist = d;
+                            best = cell;
+                        }
+                    }
+                }
+            }
+            return best;
+        }
+
+        function findUnderConstructionBuilding() {
+            for (let y = 0; y < GRID_SIZE; y++) {
+                for (let x = 0; x < GRID_SIZE; x++) {
+                    const cell = state.grid[y][x];
+                    if (cell.building && cell.isUnderConstruction) return cell;
+                }
+            }
+            return null;
+        }
+
+        function assignVillagerTask(c, role) {
+            const stockTile = state.stockpileTile;
+
+            // Çocuklar (6-14 yaş): Köy Okulu varsa okula gider, yoksa oyun oynar
+            if (c.age < 15) {
+                c.usingCart = false;
+                if (c.age >= 6 && countCompletedBuildings('school') > 0 && (state.workers.teacher || 0) > 0) {
+                    const schoolB = findNearestBuilding(c.wx, c.wz, ['school'], true);
+                    if (schoolB) {
+                        setCitizenDestinationGrid(c, schoolB.x, schoolB.y);
+                        c.aiState = 'study';
+                        c.taskLabel = '🎓 Köy Okulunda ders dinliyor';
+                        c.nextTaskLabel = '15 yaşında vasıflı işçi olarak mezun olmak';
+                        c.workTimer = 4.0;
+                        return;
+                    }
+                }
+                const home = c.houseTile || stockTile;
+                const rx = Math.max(2, Math.min(GRID_SIZE - 3, home.x + Math.floor(Math.random() * 5) - 2));
+                const ry = Math.max(2, Math.min(GRID_SIZE - 3, home.y + Math.floor(Math.random() * 5) - 2));
+                setCitizenDestinationGrid(c, rx, ry);
+                c.aiState = 'idle';
+                c.taskLabel = '🎈 Köy meydanında oyun oynuyor';
+                c.nextTaskLabel = 'Büyüyüp ailesine yardım etmek';
+                c.workTimer = 3.5;
+                return;
+            }
+
+            // Enerjisi çok düştüyse evinde dinlenir
+            if (c.energy < 22) {
+                const home = c.houseTile || stockTile;
+                setCitizenDestinationGrid(c, home.x, home.y);
+                c.aiState = 'rest';
+                c.usingCart = false;
+                c.taskLabel = '🛏️ Evinde dinleniyor';
+                c.nextTaskLabel = 'Enerji toplayıp işine dönmek';
+                c.workTimer = 3.5;
+                return;
+            }
+
+            // Yük taşıyorsa en yakın Ambar (gıda), Depo (hammadde) veya Pazara götür
+            if (c.carrying) {
+                if (c.carryingCategory === 'market_supply') {
+                    const marketB = findNearestBuilding(c.wx, c.wz, ['market'], true);
+                    const destTile = marketB ? { x: marketB.x, y: marketB.y } : stockTile;
+                    setCitizenDestinationGrid(c, destTile.x, destTile.y);
+                    c.aiState = 'deliver_market';
+                    c.usingCart = true;
+                    c.taskLabel = '🛒 El arabasıyla Köy Pazarına erzak boşaltıyor';
+                    c.nextTaskLabel = 'Tezgahta halka ürün dağıtmak';
+                    return;
+                }
+
+                if (c.carryingCategory === 'construction' && c.targetCell) {
+                    setCitizenDestinationGrid(c, c.targetCell.x, c.targetCell.y);
+                    c.aiState = 'deliver_construction';
+                    c.usingCart = true;
+                    c.taskLabel = '🛒 İnşaat alanına yapı malzemesi taşıyor';
+                    c.nextTaskLabel = 'İnşaatı yükseltmek';
+                    return;
+                }
+
+                const targetStorageType = c.carryingCategory === 'food' ? ['granary'] : ['warehouse'];
+                const storageBuilding = findNearestBuilding(c.wx, c.wz, targetStorageType, true);
+                const destTile = storageBuilding ? { x: storageBuilding.x, y: storageBuilding.y } : stockTile;
+                setCitizenDestinationGrid(c, destTile.x, destTile.y);
+                c.aiState = 'deliver';
+                c.taskLabel = storageBuilding
+                    ? `${BUILDINGS[storageBuilding.building].name}'na ${c.carrying} taşıyor`
+                    : `Meydana ${c.carrying} taşıyor`;
+                c.nextTaskLabel = role ? 'Meslek görevine geri dönmek' : 'Yeni inşaat/hasat görevi almak';
+                return;
+            }
+
+            // Vatandaş acıktıysa (hunger >= 60) ve Köy Pazarında ürün varsa önce pazara alışverişe gider!
+            if (c.hunger >= 60 && countCompletedBuildings('market') > 0 && ((state.marketStock.food || 0) > 0 || (state.marketStock.firewood || 0) > 0)) {
+                const marketB = findNearestBuilding(c.wx, c.wz, ['market'], true);
+                if (marketB) {
+                    setCitizenDestinationGrid(c, marketB.x, marketB.y);
+                    c.aiState = 'shop_market';
+                    c.usingCart = false;
+                    c.taskLabel = '🛍️ Köy Pazarından evi için erzak alıyor';
+                    c.nextTaskLabel = 'Alışverişten sonra işine dönmek';
+                    c.workTimer = 1.6;
+                    return;
+                }
+            }
+
+            // Meslek sahibi ise ilgili binaya gider
+            if (role) {
+                const roleBuildingTypes = Object.values(BUILDINGS).filter(b => b.workerRole === role).map(b => b.id);
+                const bCell = findNearestBuilding(c.wx, c.wz, roleBuildingTypes, true);
+
+                if (bCell) {
+                    c.targetCell = bCell;
+
+                    // PAZARCI: Stok azsa ambardan mal çekip pazara getirir
+                    if (role === 'vendor') {
+                        const mTotal = (state.marketStock.food || 0) + (state.marketStock.firewood || 0) + (state.marketStock.clothes || 0);
+                        const hasSupplyInStorage = state.resources.food >= 15 || state.resources.firewood >= 10 || state.resources.clothes >= 2;
+                        if (mTotal < 180 && hasSupplyInStorage) {
+                            const pickupBuilding = state.resources.food >= 15
+                                ? findNearestBuilding(c.wx, c.wz, ['granary'], true)
+                                : findNearestBuilding(c.wx, c.wz, ['warehouse'], true);
+                            const pickupTile = pickupBuilding ? { x: pickupBuilding.x, y: pickupBuilding.y } : stockTile;
+                            setCitizenDestinationGrid(c, pickupTile.x, pickupTile.y);
+                            c.aiState = 'fetch_market_supply';
+                            c.usingCart = true;
+                            c.taskLabel = '🛒 Ambar/Depodan pazar tezgahı için erzak yüklüyor';
+                            c.nextTaskLabel = 'El arabasıyla Köy Pazarına taşımak';
+                            c.workTimer = 1.8;
+                            return;
+                        }
+
+                        c.usingCart = false;
+                        setCitizenDestinationGrid(c, bCell.x, bCell.y);
+                        c.aiState = 'work_building';
+                        c.taskLabel = '🏪 Köy Pazarında tezgah başında müşterileri karşılıyor';
+                        c.nextTaskLabel = 'Stok azalınca ambardan ikmal yapmak';
+                        c.workTimer = 2.8;
+                        return;
+                    }
+
+                    // ÇİFTÇİ MEVSİMSEL İŞ AKIŞI: İlkbaharda 1 ay Ekim, Yazın bakım, Sonbaharda 1 ay Hasat
+                    if (role === 'farmer' && bCell.building === 'farm') {
+                        c.usingCart = false;
+                        const curSeasonId = SEASONS[state.seasonIndex]?.id || 'spring';
+
+                        if (curSeasonId === 'spring' && (bCell.farmStage === 'empty' || bCell.farmStage === 'sowing')) {
+                            setCitizenDestinationGrid(c, bCell.x, bCell.y);
+                            c.aiState = 'farm_sow';
+                            c.taskLabel = `🌱 Tarlaya ${CROPS[bCell.cropType || 'wheat'].name} ekiyor (%${Math.round(bCell.sowProgress || 0)})`;
+                            c.nextTaskLabel = '1 ay içinde ekimi tamamlayıp yeşertmek';
+                            c.workTimer = 2.0;
+                            return;
+                        }
+
+                        if (curSeasonId === 'autumn' && bCell.farmStage === 'ripe') {
+                            setCitizenDestinationGrid(c, bCell.x, bCell.y);
+                            c.aiState = 'farm_harvest';
+                            c.taskLabel = `🌾 Olgun ${CROPS[bCell.cropType || 'wheat'].name} hasat ediyor (%${Math.round(bCell.harvestProgress || 0)})`;
+                            c.nextTaskLabel = 'Biçilen mahsulü Gıda Ambarına taşımak';
+                            c.workTimer = 2.0;
+                            return;
+                        }
+
+                        if (curSeasonId === 'summer' && bCell.farmStage === 'growing') {
+                            setCitizenDestinationGrid(c, bCell.x, bCell.y);
+                            c.aiState = 'farm_tend';
+                            c.taskLabel = `🌿 Yeşil ${CROPS[bCell.cropType || 'wheat'].name} tarlasını suluyor`;
+                            c.nextTaskLabel = 'Sonbahar hasadına hazırlamak';
+                            c.workTimer = 3.0;
+                            return;
+                        }
+
+                        const home = c.houseTile || stockTile;
+                        setCitizenDestinationGrid(c, home.x, home.y);
+                        c.aiState = 'idle';
+                        c.taskLabel = bCell.farmStage === 'rotted'
+                            ? '🥀 Hasadı kaçırılan tarlayı temizlemeyi bekliyor'
+                            : '🌾 Tarla işi bitti, mevsim dönüşünü bekliyor';
+                        c.nextTaskLabel = 'Yeni mevsim görevini beklemek';
+                        c.workTimer = 3.5;
+                        return;
+                    }
+
+                    c.usingCart = false;
+                    setCitizenDestinationGrid(c, bCell.x, bCell.y);
+                    c.aiState = 'work_building';
+                    if (bCell.building === 'pasture') {
+                        const animName = LIVESTOCK[bCell.livestockType || 'cow'].name;
+                        c.taskLabel = `Ağılda ${animName} ile ilgileniyor`;
+                        c.nextTaskLabel = 'Süt/Et/Yumurta ürünlerini toplamak';
+                    } else if (bCell.building === 'school') {
+                        c.taskLabel = '🎓 Köy Okulunda çocuklara ders veriyor';
+                        c.nextTaskLabel = 'Yeni nesil vasıflı işçiler yetiştirmek';
+                    } else {
+                        c.taskLabel = `${BUILDINGS[bCell.building].name}'nde çalışıyor`;
+                        c.nextTaskLabel = 'Üretimi depoya aktarmak';
+                    }
+                    c.workTimer = 3.2;
+                    return;
+                }
+            }
+
+            // Boştaki Genel İşçi: Önce inşaat şantiyelerine gider
+            const site = findUnderConstructionBuilding();
+            if (site) {
+                c.targetCell = site;
+                if (!site.materialsDelivered) {
+                    const wh = findNearestBuilding(c.wx, c.wz, ['warehouse'], true);
+                    const pickup = wh ? { x: wh.x, y: wh.y } : stockTile;
+                    setCitizenDestinationGrid(c, pickup.x, pickup.y);
+                    c.aiState = 'fetch_construction';
+                    c.usingCart = true;
+                    c.taskLabel = '🛒 Depodan şantiye malzemesi yüklüyor';
+                    c.nextTaskLabel = `${BUILDINGS[site.building].name} inşaatına taşımak`;
+                    c.workTimer = 1.6;
+                } else {
+                    setCitizenDestinationGrid(c, site.x, site.y);
+                    c.aiState = 'construct';
+                    c.usingCart = false;
+                    c.taskLabel = `🔨 ${BUILDINGS[site.building].name} inşa ediyor`;
+                    c.nextTaskLabel = 'Yapıyı tamamlamak';
+                    c.workTimer = 2.2;
+                }
+                return;
+            }
+
+            // Meydanda dolaşma
+            const rx = Math.max(3, Math.min(GRID_SIZE - 4, 12 + Math.floor(Math.random() * 5) - 2));
+            const ry = Math.max(3, Math.min(GRID_SIZE - 4, 11 + Math.floor(Math.random() * 5) - 2));
+            setCitizenDestinationGrid(c, rx, ry);
+            c.aiState = 'idle';
+            c.usingCart = false;
+            c.taskLabel = 'Köy meydanında yeni görev bekliyor';
+            c.nextTaskLabel = 'İnşaat veya hasat emri beklemek';
+            c.workTimer = 3.0;
+        }
+
+        function completeCitizenTaskStep(c, role) {
+            const techBonus = state.unlockedTechs.includes('steel_forging') ? 1.25 : 1.0;
+            const eduBonus = c.educated ? 1.35 : 1.0;
+            const workerMult = techBonus * eduBonus;
+
+            if (c.aiState === 'fetch_market_supply') {
+                const foodTake = Math.min(state.resources.food, 25);
+                if (foodTake > 0) {
+                    state.resources.food -= foodTake;
+                    consumeFoodFromBreakdown(foodTake);
+                }
+                const fwTake = Math.min(state.resources.firewood, 12);
+                state.resources.firewood -= fwTake;
+
+                const clTake = Math.min(state.resources.clothes, 2);
+                state.resources.clothes -= clTake;
+
+                if (foodTake + fwTake + clTake > 0) {
+                    c.carrying = 'Pazar Erzağı';
+                    c.carryingCategory = 'market_supply';
+                    c.carryingPayload = { food: foodTake, firewood: fwTake, clothes: clTake };
+                    c.usingCart = true;
+                }
+                updateHUD();
+                return;
+            }
+
+            if (c.aiState === 'shop_market') {
+                const foodBought = Math.min(state.marketStock.food || 0, 4);
+                if (foodBought > 0) {
+                    state.marketStock.food -= foodBought;
+                    c.hunger = Math.max(0, c.hunger - 65);
+                    c.happiness = Math.min(100, c.happiness + 4);
+                }
+                const fwBought = Math.min(state.marketStock.firewood || 0, 2);
+                if (fwBought > 0) {
+                    state.marketStock.firewood -= fwBought;
+                }
+                if ((state.marketStock.clothes || 0) > 0 && Math.random() < 0.25) {
+                    state.marketStock.clothes -= 1;
+                    c.happiness = Math.min(100, c.happiness + 5);
+                }
+                updateHUD();
+                return;
+            }
+
+            if (c.aiState === 'farm_sow' && c.targetCell && c.targetCell.building === 'farm') {
+                const farm = c.targetCell;
+                if (farm.farmStage === 'empty' || farm.farmStage === 'sowing') {
+                    farm.farmStage = 'sowing';
+                    farm.sowProgress = Math.min(100, (farm.sowProgress || 0) + 18 * workerMult);
+                    if (farm.sowProgress >= 100) {
+                        farm.farmStage = 'growing';
+                        addLog(`🌱 ${CROPS[farm.cropType || 'wheat'].name} tarlasının ekimi tamamlandı, ekinler yeşeriyor!`, 'good');
+                    }
+                    spawnBuildingMesh3D(farm);
+                }
+                return;
+            }
+
+            if (c.aiState === 'farm_harvest' && c.targetCell && c.targetCell.building === 'farm') {
+                const farm = c.targetCell;
+                if (farm.farmStage === 'ripe') {
+                    farm.harvestProgress = Math.min(100, (farm.harvestProgress || 0) + 18 * workerMult);
+                    const crop = CROPS[farm.cropType || 'wheat'];
+                    const subType = farm.cropType === 'potato' ? 'vegetable' : 'grain';
+                    const yieldGain = Math.round(crop.foodYield * 1.4 * workerMult);
+                    addResourceCapped('food', yieldGain, subType);
+                    c.carrying = `${crop.name} Hasadı`;
+                    c.carryingCategory = 'food';
+
+                    if (farm.harvestProgress >= 100) {
+                        farm.farmStage = 'empty';
+                        farm.sowProgress = 0;
+                        farm.harvestProgress = 0;
+                        spawnBuildingMesh3D(farm);
+                        addLog(`🌾 ${crop.name} tarlasının hasadı tamamlandı ve ambara taşındı!`, 'good');
+                    }
+                    updateHUD();
+                }
+                return;
+            }
+
+            if (c.aiState === 'fetch_construction' && c.targetCell && c.targetCell.isUnderConstruction) {
+                c.carrying = 'Yapı Malzemesi';
+                c.carryingCategory = 'construction';
+                c.usingCart = true;
+                return;
+            }
+
+            if (c.aiState === 'construct' && c.targetCell && c.targetCell.isUnderConstruction) {
+                const site = c.targetCell;
+                site.buildProgress += 15 * workerMult;
+                if (site.buildProgress >= site.buildRequired) {
+                    site.isUnderConstruction = false;
+                    if (site.building === 'house' || site.building === 'stone_house') {
+                        site.houseId = `home_${site.x}_${site.y}`;
+                    }
+                    addLog(`🏛️ ${BUILDINGS[site.building].name} inşaatı tamamlandı!`, 'good');
+                    rebuildObstacleGrid();
+                }
+                spawnBuildingMesh3D(site);
+                updateHUD();
+                return;
+            }
+
+            if (c.aiState === 'work_building' && c.targetCell) {
+                const b = c.targetCell.building;
+                if (b === 'gatherer_hut') {
+                    addResourceCapped('food', Math.round(6 * workerMult), 'fruit');
+                    c.carrying = 'Orman Meyvesi';
+                    c.carryingCategory = 'food';
+                } else if (b === 'hunter_cabin') {
+                    addResourceCapped('food', Math.round(8 * workerMult), 'meat');
+                    addResourceCapped('leather', 2);
+                    c.carrying = 'Av Eti';
+                    c.carryingCategory = 'food';
+                } else if (b === 'fisher_dock') {
+                    addResourceCapped('food', Math.round(7 * workerMult), 'meat');
+                    c.carrying = 'Taze Balık';
+                    c.carryingCategory = 'food';
+                } else if (b === 'pasture') {
+                    const lt = c.targetCell.livestockType || 'cow';
+                    const sub = lt === 'pig' ? 'meat' : 'dairy';
+                    addResourceCapped('food', Math.round(8 * workerMult), sub);
+                    if (lt === 'cow') addResourceCapped('leather', 1);
+                    c.carrying = 'Çiftlik Ürünü';
+                    c.carryingCategory = 'food';
+                } else if (b === 'forester_lodge') {
+                    addResourceCapped('wood', Math.round(6 * workerMult));
+                    c.carrying = 'Kütük';
+                    c.carryingCategory = 'material';
+                } else if (b === 'stone_quarry') {
+                    addResourceCapped('stone', Math.round(5 * workerMult));
+                    c.carrying = 'Taş Bloğu';
+                    c.carryingCategory = 'material';
+                } else if (b === 'iron_mine') {
+                    addResourceCapped('iron', Math.round(4 * workerMult));
+                    c.carrying = 'Demir Cevheri';
+                    c.carryingCategory = 'material';
+                }
+                updateHUD();
+            }
+        }
+
+        function updateCitizens3D(dt, elapsed) {
+            const rolesMap = getCitizenRolesMap();
+            state.citizens.forEach((c, idx) => {
+                const mesh = citizenMeshes.get(c.id);
+                if (!mesh) return;
+
+                const role = rolesMap.get(c.id) || null;
+                if ((!c.waypoints || c.waypoints.length === 0) && c.workTimer <= 0 && c.aiState === 'idle') {
+                    assignVillagerTask(c, role);
+                }
+
+                const cart = mesh.getObjectByName('handCart');
+                if (cart) cart.visible = !!c.usingCart;
+
+                const leftLeg = mesh.getObjectByName('leftLeg');
+                const rightLeg = mesh.getObjectByName('rightLeg');
+                const leftArm = mesh.getObjectByName('leftArm');
+                const rightArm = mesh.getObjectByName('rightArm');
+
+                if (c.waypoints && c.waypoints.length > 0 && state.speed > 0) {
+                    const target = c.waypoints[0];
+                    const dx = target.x - c.wx;
+                    const dz = target.z - c.wz;
+                    const dist = Math.hypot(dx, dz);
+
+                    if (dist > 0.14) {
+                        const moveSpeed = 1.65 * state.speed;
+                        const step = Math.min(dist, moveSpeed * dt);
+                        c.wx += (dx / dist) * step;
+                        c.wz += (dz / dist) * step;
+                        mesh.rotation.y = Math.atan2(dx, dz);
+
+                        const swing = Math.sin(elapsed * 7.5 + idx) * 0.55;
+                        if (leftLeg) leftLeg.rotation.x = swing;
+                        if (rightLeg) rightLeg.rotation.x = -swing;
+                        const holding = !!c.carrying || !!c.usingCart;
+                        if (leftArm) leftArm.rotation.x = holding ? -0.9 : -swing * 0.8;
+                        if (rightArm) rightArm.rotation.x = holding ? -0.9 : swing * 0.8;
+
+                        c.energy = Math.max(5, c.energy - dt * 0.45);
+                        c.hunger = Math.min(100, (c.hunger || 0) + dt * 0.55);
+                    } else {
+                        c.waypoints.shift();
+                    }
+                } else {
+                    if (leftLeg) leftLeg.rotation.x = 0;
+                    if (rightLeg) rightLeg.rotation.x = 0;
+
+                    if (c.aiState === 'deliver') {
+                        c.carrying = null;
+                        c.carryingCategory = null;
+                        c.usingCart = false;
+                        assignVillagerTask(c, role);
+                        return;
+                    }
+
+                    if (c.aiState === 'deliver_market') {
+                        if (c.carryingPayload) {
+                            state.marketStock.food = (state.marketStock.food || 0) + (c.carryingPayload.food || 0);
+                            state.marketStock.firewood = (state.marketStock.firewood || 0) + (c.carryingPayload.firewood || 0);
+                            state.marketStock.clothes = (state.marketStock.clothes || 0) + (c.carryingPayload.clothes || 0);
+                        }
+                        c.carrying = null;
+                        c.carryingCategory = null;
+                        c.carryingPayload = null;
+                        c.usingCart = false;
+                        updateHUD();
+                        assignVillagerTask(c, role);
+                        return;
+                    }
+
+                    if (c.aiState === 'deliver_construction') {
+                        if (c.targetCell) c.targetCell.materialsDelivered = true;
+                        c.carrying = null;
+                        c.carryingCategory = null;
+                        c.usingCart = false;
+                        assignVillagerTask(c, role);
+                        return;
+                    }
+
+                    const workSwing = Math.sin(elapsed * 8.5 + idx) * 0.8;
+                    if (rightArm) rightArm.rotation.x = (c.aiState === 'rest' || c.aiState === 'idle' || c.aiState === 'study' || c.aiState === 'shop_market') ? 0 : -0.8 + workSwing;
+                    if (leftArm) leftArm.rotation.x = 0;
+
+                    c.workTimer -= dt * state.speed;
+                    if (c.aiState === 'rest') {
+                        c.energy = Math.min(100, c.energy + dt * 8 * state.speed);
+                    }
+
+                    if (c.workTimer <= 0) {
+                        completeCitizenTaskStep(c, role);
+                        assignVillagerTask(c, role);
+                    }
+                }
+
+                const wy = Math.max(0, getTerrainHeight(c.wx, c.wz));
+                mesh.position.set(c.wx, wy, c.wz);
+            });
+        }
+
+        function updateWildlifeAndFish3D(dt, elapsed) {
+            wildlifeEntities.forEach((w, idx) => {
+                if (state.speed <= 0) return;
+                w.timer -= dt * state.speed;
+                if (w.timer <= 0) {
+                    w.dir += (Math.random() - 0.5) * 2.2;
+                    w.timer = 2.5 + Math.random() * 3.5;
+                }
+                const nx = w.wx + Math.sin(w.dir) * 0.75 * dt * state.speed;
+                const nz = w.wz + Math.cos(w.dir) * 0.75 * dt * state.speed;
+                if (Math.hypot(nx, nz) < 17.5 && Math.hypot(nx, nz) > 5.0) {
+                    w.wx = nx;
+                    w.wz = nz;
+                } else {
+                    w.dir += Math.PI * 0.7;
+                }
+                w.mesh.rotation.y = w.dir;
+                w.mesh.position.set(w.wx, Math.max(0, getTerrainHeight(w.wx, w.wz)), w.wz);
+                w.legs.forEach((leg, lIdx) => {
+                    leg.rotation.x = Math.sin(elapsed * 6 + idx + (lIdx % 2 === 0 ? 0 : Math.PI)) * 0.4;
+                });
+            });
+        }
+
+        // ==================== EKONOMİ & YAŞAM DÖNGÜSÜ ====================
+        function processEconomicTick() {
+            const season = SEASONS[state.seasonIndex];
+            const techBonus = state.unlockedTechs.includes('steel_forging') ? 1.25 : 1.0;
+            const eduAdults = state.citizens.filter(c => c.age >= 15 && c.educated).length;
+            const totalAdults = Math.max(1, state.citizens.filter(c => c.age >= 15).length);
+            const eduBonus = 1 + (eduAdults / totalAdults) * 0.35;
+            const toolRatio = state.resources.tools > 0 ? 1.15 : 0.75;
+            const prodMult = techBonus * eduBonus * toolRatio;
+
+            // Yel Değirmeni: Tahıl -> Un
+            const millerWorkers = Math.min(state.workers.miller || 0, countCompletedBuildings('windmill'));
+            if (millerWorkers > 0 && (state.foodBreakdown.grain || 0) >= 4) {
+                const grainUsed = Math.min(state.foodBreakdown.grain, Math.round(4 * millerWorkers * prodMult));
+                state.foodBreakdown.grain -= grainUsed;
+                state.foodBreakdown.flour = (state.foodBreakdown.flour || 0) + grainUsed;
+            }
+
+            // Taş Fırın: Un + Yakacak -> Ekmek
+            const bakerWorkers = Math.min(state.workers.baker || 0, countCompletedBuildings('bakery'));
+            if (bakerWorkers > 0 && (state.foodBreakdown.flour || 0) >= 3 && state.resources.firewood >= 1) {
+                const flourUsed = Math.min(state.foodBreakdown.flour, Math.round(3 * bakerWorkers * prodMult));
+                state.foodBreakdown.flour -= flourUsed;
+                state.resources.firewood = Math.max(0, state.resources.firewood - 1);
+                const breadGain = Math.round(flourUsed * 2.2);
+                state.resources.food += breadGain - flourUsed;
+                state.foodBreakdown.bread = (state.foodBreakdown.bread || 0) + breadGain;
+            }
+
+            // Odun Kesici: Odun -> Yakacak Odun
+            const wcWorkers = Math.min(state.workers.woodcutter || 0, countCompletedBuildings('woodcutter'));
+            if (wcWorkers > 0 && state.resources.wood >= 2) {
+                const used = Math.min(state.resources.wood, 2 * wcWorkers);
+                state.resources.wood -= used;
+                addResourceCapped('firewood', Math.round(used * 2.5 * prodMult));
+            }
+
+            // Bıçkıhane: Odun -> Kereste
+            const carpWorkers = Math.min(state.workers.carpenter || 0, countCompletedBuildings('sawmill'));
+            if (carpWorkers > 0 && state.resources.wood >= 2) {
+                const used = Math.min(state.resources.wood, 2 * carpWorkers);
+                state.resources.wood -= used;
+                addResourceCapped('timber', Math.round(used * 1.5 * prodMult));
+            }
+
+            // İzabe Ocağı: Ham Demir -> Demir Külçe
+            const smeltWorkers = Math.min(state.workers.smelter || 0, countCompletedBuildings('smeltery'));
+            if (smeltWorkers > 0 && state.resources.iron >= 2 && state.resources.firewood >= 1) {
+                const used = Math.min(state.resources.iron, 2 * smeltWorkers);
+                state.resources.iron -= used;
+                state.resources.firewood = Math.max(0, state.resources.firewood - 1);
+                addResourceCapped('ingot', Math.round(used * 1.4 * prodMult));
+            }
+
+            // Demirci: Demir/Külçe + Odun -> Alet
+            const bsWorkers = Math.min(state.workers.blacksmith || 0, countCompletedBuildings('blacksmith'));
+            if (bsWorkers > 0 && (state.resources.ingot >= 1 || state.resources.iron >= 2) && state.resources.wood >= 1) {
+                if (state.resources.ingot >= 1) state.resources.ingot -= 1;
+                else state.resources.iron -= 2;
+                state.resources.wood -= 1;
+                addResourceCapped('tools', Math.round(3 * bsWorkers * prodMult));
+            }
+
+            // Terzi: Deri -> Giysi
+            const tailorWorkers = Math.min(state.workers.tailor || 0, countCompletedBuildings('tailor'));
+            if (tailorWorkers > 0 && state.resources.leather >= 2) {
+                state.resources.leather -= 2;
+                addResourceCapped('clothes', Math.round(2 * tailorWorkers * prodMult));
+            }
+
+            // Bilgelik Ocağı: Bilgi Puanı
+            const scholarWorkers = Math.min(state.workers.scholar || 0, countCompletedBuildings('wisdom_hearth'));
+            if (scholarWorkers > 0) {
+                state.resources.knowledge += Math.round(3 * scholarWorkers * eduBonus);
+            }
+
+            // Tüketim ve Köy Pazarı / Gıda Çeşitliliği
+            const hbWorkers = Math.min(state.workers.herbalist || 0, countCompletedBuildings('herbalist'));
+            const diversityCount = getFoodDiversityCount();
+            const marketActive = countCompletedBuildings('market') > 0 && (state.workers.vendor || 0) > 0;
+            const diversityBonus = (diversityCount >= 4 ? 2 : 0) + (marketActive ? 2 : 0);
+
+            const foodNeeded = Math.max(2, Math.ceil(state.citizens.length * 0.75));
+            const totalAvailableFood = state.resources.food + (state.marketStock.food || 0);
+            if (totalAvailableFood >= foodNeeded) {
+                let rem = foodNeeded;
+                const fromMarket = Math.min(state.marketStock.food || 0, rem);
+                state.marketStock.food = Math.max(0, (state.marketStock.food || 0) - fromMarket);
+                rem -= fromMarket;
+
+                if (rem > 0) {
+                    state.resources.food = Math.max(0, state.resources.food - rem);
+                    consumeFoodFromBreakdown(rem);
+                }
+                state.health = Math.min(100, state.health + (hbWorkers > 0 ? 3 : 1) + (diversityCount >= 4 ? 1 : 0));
+                state.happiness = Math.min(100, state.happiness + diversityBonus);
+            } else {
+                state.marketStock.food = 0;
+                state.resources.food = 0;
+                consumeFoodFromBreakdown(9999);
+                state.health = Math.max(0, state.health - 7);
+                state.happiness = Math.max(0, state.happiness - 6);
+                if (state.health <= 15 && Math.random() < 0.25) {
+                    const victim = state.citizens[Math.floor(Math.random() * state.citizens.length)];
+                    if (victim) killCitizen(victim, 'açlıktan');
+                }
+            }
+
+            if (season.cold > 0) {
+                const stoneHouseCount = countCompletedBuildings('stone_house');
+                const fwNeeded = Math.max(1, Math.ceil((state.families.length * 1.8 - stoneHouseCount * 0.8) * season.cold));
+                const totalFw = state.resources.firewood + (state.marketStock.firewood || 0);
+                if (totalFw >= fwNeeded) {
+                    const fromM = Math.min(state.marketStock.firewood || 0, fwNeeded);
+                    state.marketStock.firewood -= fromM;
+                    state.resources.firewood = Math.max(0, state.resources.firewood - (fwNeeded - fromM));
+                } else {
+                    state.marketStock.firewood = 0;
+                    state.resources.firewood = 0;
+                    const clothedRatio = Math.min(1, (state.resources.clothes + (state.marketStock.clothes || 0)) / Math.max(1, state.citizens.length));
+                    const coldDamage = Math.round(7 * (1 - clothedRatio * 0.65));
+                    state.health = Math.max(0, state.health - coldDamage);
+                    state.happiness = Math.max(0, state.happiness - 5);
+                }
+            }
+
+            if (state.citizens.length === 0 && !state.gameOver) {
+                state.gameOver = true;
+                openModal('modal-gameover');
+            }
+        }
+
+        function ageAllCitizens() {
+            const toDie = [];
+            state.citizens.forEach(c => {
+                const prevAge = c.age;
+                c.age += 0.25;
+                if (prevAge < 15 && c.age >= 15) {
+                    if (countCompletedBuildings('school') > 0 && (state.workers.teacher || 0) > 0) {
+                        c.educated = true;
+                        addLog(`🎓 ${c.name} ${c.surname} Köy Okulundan vasıflı işçi olarak mezun oldu!`, 'good');
+                    } else {
+                        addLog(`🧑 ${c.name} ${c.surname} yetişkin oldu ve iş gücüne katıldı.`, 'info');
+                    }
+                }
+                if (c.age >= 68 && Math.random() < (c.age - 66) * 0.035) {
+                    toDie.push(c);
+                }
+            });
+            toDie.forEach(victim => killCitizen(victim, 'yaşlılıktan'));
+        }
+
+        function killCitizen(victim, cause) {
+            const idx = state.citizens.findIndex(c => c.id === victim.id);
+            if (idx === -1) return;
+            state.citizens.splice(idx, 1);
+            const mesh = citizenMeshes.get(victim.id);
+            if (mesh) {
+                citizensGroup.remove(mesh);
+                citizenMeshes.delete(victim.id);
+            }
+            state.graves.push({ name: `${victim.name} ${victim.surname}`, age: Math.floor(victim.age), cause });
+            if (countCompletedBuildings('cemetery') === 0) {
+                state.happiness = Math.max(0, state.happiness - 6);
+            }
+            addLog(`🕯️ ${victim.name} ${victim.surname} (${Math.floor(victim.age)}) ${cause} hayatını kaybetti.`, 'bad');
+        }
+
+        function processMarriageAndBirths() {
+            // Boş ev varsa 18+ bekar gençler evlenir
+            const occupiedHouses = new Set(state.families.map(f => `${f.houseTile.x},${f.houseTile.y}`));
+            let emptyHouse = null;
+            for (let y = 0; y < GRID_SIZE; y++) {
+                for (let x = 0; x < GRID_SIZE; x++) {
+                    const cell = state.grid[y][x];
+                    if ((cell.building === 'house' || cell.building === 'stone_house') && !cell.isUnderConstruction) {
+                        if (!occupiedHouses.has(`${x},${y}`)) {
+                            emptyHouse = { x, y };
+                            break;
+                        }
+                    }
+                }
+                if (emptyHouse) break;
+            }
+
+            if (emptyHouse) {
+                const bachelors = state.citizens.filter(c => c.age >= 18 && !state.families.some(f => f.memberIds[0] === c.id || f.memberIds[1] === c.id));
+                const groom = bachelors.find(b => b.gender === 'M');
+                const bride = bachelors.find(b => b.gender === 'F' && b.surname !== groom?.surname);
+                if (groom && bride) {
+                    const newFamId = 'fam_' + Date.now();
+                    bride.surname = groom.surname;
+                    groom.houseTile = emptyHouse;
+                    bride.houseTile = emptyHouse;
+                    state.families.push({
+                        id: newFamId,
+                        surname: groom.surname,
+                        houseTile: emptyHouse,
+                        memberIds: [groom.id, bride.id]
+                    });
+                    addLog(`💍 ${groom.name} ve ${bride.name} ${groom.surname} evlenerek yeni evlerine taşındı!`, 'good');
+                }
+            }
+
+            // Çocuk doğumu
+            state.families.forEach(fam => {
+                const parents = fam.memberIds.map(id => state.citizens.find(c => c.id === id)).filter(Boolean);
+                if (parents.length >= 2 && parents[1].age >= 18 && parents[1].age <= 44 && parents.length < 5) {
+                    if (state.resources.food > 80 && Math.random() < 0.18) {
+                        const gender = Math.random() < 0.5 ? 'M' : 'F';
+                        const namePool = gender === 'M' ? MALE_NAMES : FEMALE_NAMES;
+                        const babyName = namePool[Math.floor(Math.random() * namePool.length)];
+                        const baby = spawnCitizen(babyName, fam.surname, gender, 0, fam.id, fam.houseTile, false);
+                        createCitizenMesh3D(baby);
+                        fam.memberIds.push(baby.id);
+                        addLog(`👶 ${fam.surname} ailesinin ${babyName} adlı bir bebeği dünyaya geldi!`, 'good');
+                    }
+                }
+            });
+        }
+
+        // ==================== ANA OYUN DÖNGÜSÜ ====================
+        function animate(now) {
+            requestAnimationFrame(animate);
+            const dt = Math.min(0.1, (now - lastFrameTime) / 1000);
+            lastFrameTime = now;
+            const elapsed = now / 1000;
+
+            try {
+                if (state.speed > 0 && !state.gameOver) {
+                    const prevMonthIndex = Math.min(2, Math.floor(state.seasonTimer / state.monthDuration));
+                    state.seasonTimer += dt * state.speed;
+                    const newMonthIndex = Math.min(2, Math.floor(state.seasonTimer / state.monthDuration));
+
+                    if (state.seasonTimer >= state.seasonDuration) {
+                        state.seasonTimer = 0;
+                        advanceSeason();
+                        updateHUD();
+                    } else if (newMonthIndex !== prevMonthIndex) {
+                        const curSeasonId = SEASONS[state.seasonIndex]?.id;
+                        let farmUpdated = false;
+                        for (let y = 0; y < GRID_SIZE; y++) {
+                            for (let x = 0; x < GRID_SIZE; x++) {
+                                const cell = state.grid[y][x];
+                                if (cell.building === 'farm' && !cell.isUnderConstruction) {
+                                    if (curSeasonId === 'spring' && newMonthIndex >= 1 && (cell.farmStage === 'empty' || cell.farmStage === 'sowing')) {
+                                        cell.farmStage = 'empty';
+                                        cell.sowProgress = 0;
+                                        spawnBuildingMesh3D(cell);
+                                        farmUpdated = true;
+                                        addLog(`⚠️ ${CROPS[cell.cropType || 'wheat'].name} tarlasının ekimi 1 ayda bitmediği için tarla bu yıl boş kaldı!`, 'warn');
+                                    }
+                                    if (curSeasonId === 'autumn' && newMonthIndex >= 1 && cell.farmStage === 'ripe') {
+                                        cell.farmStage = 'rotted';
+                                        cell.harvestProgress = 0;
+                                        spawnBuildingMesh3D(cell);
+                                        farmUpdated = true;
+                                        addLog(`🥀 ${CROPS[cell.cropType || 'wheat'].name} tarlasının hasadı 1 ayda bitmediği için ürünler tarlada çürüdü!`, 'bad');
+                                    }
+                                }
+                            }
+                        }
+                        if (farmUpdated) showToast('🌾 Tarla mevsim süresi doldu!');
+                        updateHUD();
+                    }
+
+                    econAccumulator += dt * state.speed;
+                    if (econAccumulator >= 12) {
+                        econAccumulator = 0;
+                        processEconomicTick();
+                        updateHUD();
+                    }
+
+                    ageAccumulator += dt * state.speed;
+                    if (ageAccumulator >= 24) {
+                        ageAccumulator = 0;
+                        ageAllCitizens();
+                        processMarriageAndBirths();
+                        updateHUD();
+                    }
+                }
+
+                updateCitizens3D(dt, elapsed);
+                updateWildlifeAndFish3D(dt, elapsed);
+                updateSnow3D(dt);
+
+                if (followedCitizenId) {
+                    const targetC = state.citizens.find(c => c.id === followedCitizenId);
+                    if (targetC) {
+                        camState.targetX += (targetC.wx - camState.targetX) * 0.08;
+                        camState.targetZ += (targetC.wz - camState.targetZ) * 0.08;
+                        updateCameraPosition3D();
+                    } else {
+                        stopFollowCitizen();
+                    }
+                }
+
+                if (sunLight) {
+                    sunLight.position.set(camState.targetX + 22, 34, camState.targetZ + 18);
+                }
+
+                renderer.render(scene, camera);
+            } catch (err) {
+                console.error('Render loop error:', err);
+            }
+        }
+
+        function advanceSeason() {
+            state.seasonIndex = (state.seasonIndex + 1) % SEASONS.length;
+            if (state.seasonIndex === 0) {
+                state.year += 1;
+                addLog(`📅 Yeni bir yıl başladı: Yıl ${state.year}!`, 'info');
+            }
+            const currentSeason = SEASONS[state.seasonIndex];
+            addLog(`🍂 Mevsim değişti: ${currentSeason.name} (${currentSeason.months[0]}).`, 'info');
+
+            if (currentSeason.id === 'spring' || currentSeason.id === 'summer') {
+                for (let y = 0; y < GRID_SIZE; y++) {
+                    for (let x = 0; x < GRID_SIZE; x++) {
+                        const cell = state.grid[y][x];
+                        if (cell.feature === 'berry_bush' || cell.feature === 'mushroom_patch' || cell.feature === 'apple_tree') {
+                            cell.featureAmount = 16;
+                            spawnFeatureMesh3D(cell);
+                        }
+                    }
+                }
+            }
+
+            for (let y = 0; y < GRID_SIZE; y++) {
+                for (let x = 0; x < GRID_SIZE; x++) {
+                    const cell = state.grid[y][x];
+                    if (cell.building === 'farm' && !cell.isUnderConstruction) {
+                        if (currentSeason.id === 'spring') {
+                            cell.farmStage = 'empty';
+                            cell.sowProgress = 0;
+                            cell.harvestProgress = 0;
+                        } else if (currentSeason.id === 'summer') {
+                            if (cell.farmStage !== 'growing') {
+                                cell.farmStage = 'empty';
+                                cell.sowProgress = 0;
+                            }
+                        } else if (currentSeason.id === 'autumn') {
+                            if (cell.farmStage === 'growing') {
+                                cell.farmStage = 'ripe';
+                                cell.harvestProgress = 0;
+                            }
+                        } else if (currentSeason.id === 'winter') {
+                            if (cell.farmStage === 'ripe') {
+                                cell.farmStage = 'rotted';
+                            }
+                        }
+                        spawnBuildingMesh3D(cell);
+                    }
+                }
+            }
+
+            updateSeasonAtmosphere3D();
+        }
+
+        // ==================== KAMERA & DOKUNMATİK KONTROLLER ====================
+        function updateCameraPosition3D() {
+            if (!camera) return;
+            const cx = camState.targetX + Math.sin(camState.yaw) * Math.cos(camState.pitch) * camState.distance;
+            const cy = Math.sin(camState.pitch) * camState.distance;
+            const cz = camState.targetZ + Math.cos(camState.yaw) * Math.cos(camState.pitch) * camState.distance;
+            camera.position.set(cx, Math.max(4, cy), cz);
+            camera.lookAt(camState.targetX, 0.5, camState.targetZ);
+        }
+
+        function rotateCameraBy(dyaw, dpitch) {
+            camState.yaw += dyaw;
+            camState.pitch = Math.max(0.32, Math.min(1.38, camState.pitch + dpitch));
+            updateCameraPosition3D();
+        }
+
+        function zoomCameraBy(delta) {
+            camState.distance = Math.max(9, Math.min(44, camState.distance + delta));
+            updateCameraPosition3D();
+        }
+
+        function resetCameraView() {
+            stopFollowCitizen();
+            camState.targetX = 0;
+            camState.targetZ = 0;
+            camState.yaw = 0.78;
+            camState.pitch = 0.85;
+            camState.distance = 24;
+            updateCameraPosition3D();
+        }
+
+        function toggleCameraOrbitMode() {
+            cameraOrbitMode = !cameraOrbitMode;
+            const btn = document.getElementById('btn-cam-mode');
+            if (btn) {
+                btn.textContent = cameraOrbitMode ? '🔄 Döndür' : '🧭 Gezin';
+                btn.classList.toggle('border-amber-400', cameraOrbitMode);
+            }
+        }
+
+        function setupControls() {
+            const dom = renderer.domElement;
+
+            dom.addEventListener('pointerdown', e => {
+                camState.isDragging = true;
+                camState.dragMoved = false;
+                camState.startX = e.clientX;
+                camState.startY = e.clientY;
+            });
+
+            dom.addEventListener('pointermove', e => {
+                if (!camState.isDragging) return;
+                const dx = e.clientX - camState.startX;
+                const dy = e.clientY - camState.startY;
+                if (Math.hypot(dx, dy) > 6) camState.dragMoved = true;
+
+                if (cameraOrbitMode || e.buttons === 2) {
+                    rotateCameraBy(-dx * 0.008, dy * 0.006);
+                } else {
+                    stopFollowCitizen();
+                    const panScale = camState.distance * 0.0014;
+                    const forwardX = -Math.sin(camState.yaw);
+                    const forwardZ = -Math.cos(camState.yaw);
+                    const rightX = Math.cos(camState.yaw);
+                    const rightZ = -Math.sin(camState.yaw);
+
+                    camState.targetX = Math.max(-20, Math.min(20, camState.targetX - (rightX * dx - forwardX * dy) * panScale));
+                    camState.targetZ = Math.max(-20, Math.min(20, camState.targetZ - (rightZ * dx - forwardZ * dy) * panScale));
+                    updateCameraPosition3D();
+                }
+
+                camState.startX = e.clientX;
+                camState.startY = e.clientY;
+            });
+
+            dom.addEventListener('pointerup', e => {
+                camState.isDragging = false;
+                if (!camState.dragMoved) {
+                    handleWorldTap(e.clientX, e.clientY);
+                }
+            });
+
+            dom.addEventListener('wheel', e => {
+                e.preventDefault();
+                zoomCameraBy(e.deltaY * 0.015);
+            }, { passive: false });
+        }
+
+        function handleWorldTap(clientX, clientY) {
+            pointerNDC.x = (clientX / window.innerWidth) * 2 - 1;
+            pointerNDC.y = -(clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(pointerNDC, camera);
+
+            // Köylü seçimi kontrolü
+            const citHits = raycaster.intersectObjects(citizensGroup.children, true);
+            if (citHits.length > 0 && !activeBuildType) {
+                let obj = citHits[0].object;
+                while (obj && !obj.userData?.citizenId) obj = obj.parent;
+                if (obj && obj.userData.citizenId) {
+                    followCitizenById(obj.userData.citizenId);
+                    return;
+                }
+            }
+
+            // Zemin karesi kontrolü
+            const ground = terrainGroup.getObjectByName('groundMesh');
+            if (!ground) return;
+            const hits = raycaster.intersectObject(ground);
+            if (hits.length === 0) return;
+
+            const pt = hits[0].point;
+            const g = worldToGrid(pt.x, pt.z);
+            const cell = state.grid[g.y][g.x];
+
+            if (activeBuildType) {
+                tryPlaceBuilding(g.x, g.y, activeBuildType);
+                return;
+            }
+
+            if (cell.building) {
+                openBuildingInfoModal(g.x, g.y);
+            } else if (cell.feature) {
+                showToast(`🌿 Doğal Kaynak: ${cell.feature} (Kalan: ${cell.featureAmount})`);
+            }
+        }
+
+        // ==================== İNŞAAT & BİNA YÖNETİMİ ====================
+        function selectBuildingToPlace(bType) {
+            const b = BUILDINGS[bType];
+            if (!b) return;
+            for (const [res, amt] of Object.entries(b.cost)) {
+                if ((state.resources[res] || 0) < amt) {
+                    showToast(`❌ Yetersiz kaynak! (${res}: ${amt} gerekli)`);
+                    return;
+                }
+            }
+            activeBuildType = bType;
+            closeAllModals();
+            document.getElementById('build-banner').classList.remove('hidden');
+            document.getElementById('build-banner-text').textContent = `🏗️ ${b.name} yerleştirmek için uygun bir kareye dokunun`;
+        }
+
+        function cancelBuildMode() {
+            activeBuildType = null;
+            document.getElementById('build-banner').classList.add('hidden');
+        }
+
+        function tryPlaceBuilding(gx, gy, bType) {
+            const cell = state.grid[gy][gx];
+            const b = BUILDINGS[bType];
+            if (!cell || !b) return;
+
+            if (cell.building) {
+                showToast('❌ Bu alanda zaten bir yapı var!');
+                return;
+            }
+            if (b.reqMountain && cell.terrain !== 'mountain') {
+                showToast('❌ Demir Madeni dağ yamacına kurulmalıdır!');
+                return;
+            }
+            if (!b.reqMountain && (cell.terrain === 'water' || cell.terrain === 'mountain')) {
+                showToast('❌ Bu yapı su veya dağ üzerine kurulamaz!');
+                return;
+            }
+            if (b.reqWater) {
+                const adjWater = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => state.grid[gy + dy]?.[gx + dx]?.terrain === 'water');
+                if (!adjWater) {
+                    showToast('❌ Balıkçı İskelesi nehir kıyısına kurulmalıdır!');
+                    return;
+                }
+            }
+
+            for (const [res, amt] of Object.entries(b.cost)) {
+                state.resources[res] -= amt;
+            }
+
+            cell.feature = null;
+            if (cell.featureMesh) {
+                featuresGroup.remove(cell.featureMesh);
+                cell.featureMesh = null;
+            }
+            cell.building = bType;
+            cell.isUnderConstruction = true;
+            cell.materialsDelivered = false;
+            cell.buildProgress = 0;
+            cell.buildRequired = b.buildWorkRequired;
+            spawnBuildingMesh3D(cell);
+            rebuildObstacleGrid();
+            cancelBuildMode();
+            updateHUD();
+            addLog(`🏗️ ${b.name} inşaat alanı işaretlendi. İşçiler malzeme taşıyor.`, 'info');
+        }
+
+        function openBuildingInfoModal(gx, gy) {
+            const cell = state.grid[gy][gx];
+            if (!cell || !cell.building) return;
+            const b = BUILDINGS[cell.building];
+            document.getElementById('binfo-title').textContent = `${b.icon} ${b.name}`;
+
+            let bodyHtml = `
+                <div class="bg-[#ede0c9] border border-[#9c7a54] rounded-xl p-2.5">
+                    <p class="text-stone-800">${b.desc}</p>
+                    ${cell.isUnderConstruction
+                        ? `<div class="mt-2 font-bold text-amber-900">🔨 İnşaat Durumu: %${Math.round((cell.buildProgress / cell.buildRequired) * 100)} (${cell.materialsDelivered ? 'İnşa ediliyor' : 'Malzeme bekleniyor'})</div>`
+                        : `<div class="mt-1.5 font-bold text-emerald-900">✅ Yapı Aktif ve Kullanımda</div>`}
+                </div>
+            `;
+
+            if (b.id === 'farm') {
+                const curCrop = cell.cropType || 'wheat';
+                const stageLabels = {
+                    empty: '🟫 Boş / Sürülmüş Toprak (İlkbahar ekimini bekliyor)',
+                    sowing: `🌱 Ekim Devam Ediyor (%${Math.round(cell.sowProgress || 0)})`,
+                    growing: '🌿 Yeşil Büyüme Evresi (Sonbaharda olgunlaşacak)',
+                    ripe: `🌾 Altın Hasat Zamanı! (%${Math.round(cell.harvestProgress || 0)} biçildi)`,
+                    rotted: '🥀 Çürümüş Ürün (Hasat zamanında tamamlanamadı)'
+                };
+                bodyHtml += `
+                    <div class="bg-amber-950/10 p-2.5 rounded-xl border border-amber-700/40">
+                        <div class="font-bold text-[#2c1e16]">📅 Tarla Mevsim Durumu:</div>
+                        <div class="text-[11px] font-semibold text-emerald-900 mt-0.5">${stageLabels[cell.farmStage || 'empty']}</div>
+                        <div class="text-[10px] text-stone-600 mt-0.5">Not: İlkbaharda 1 ay içinde ekim, Sonbaharda 1 ay içinde hasat tamamlanmalıdır.</div>
+                    </div>
+                    <div class="bg-white/70 p-2.5 rounded-xl border border-stone-300 space-y-2">
+                        <div class="font-bold text-[#2c1e16]">🌱 Ekilecek Tarım Ürünü Seçin:</div>
+                        <div class="grid grid-cols-3 gap-1.5">
+                            ${Object.values(CROPS).map(cr => `
+                                <button onclick="setFarmCrop(${gx}, ${gy}, '${cr.id}')" class="btn-medieval ${curCrop === cr.id ? 'active' : ''} py-2 px-1 rounded-xl flex flex-col items-center gap-0.5">
+                                    <span class="text-lg">${cr.icon}</span>
+                                    <span class="text-[11px] font-bold">${cr.name}</span>
+                                </button>
+                            `).join('')}
+                        </div>
+                        <div class="text-[11px] text-stone-700">${CROPS[curCrop].desc}</div>
+                    </div>
+                `;
+            }
+
+            if (b.id === 'market') {
+                const ms = state.marketStock || { food: 0, firewood: 0, clothes: 0 };
+                bodyHtml += `
+                    <div class="bg-white/75 p-2.5 rounded-xl border border-rose-300 space-y-1">
+                        <div class="font-bold text-rose-950">🏪 Pazar Tezgahı Mevcut Stoğu</div>
+                        <div>• Tezgahtaki Gıda: <strong>${ms.food || 0}</strong></div>
+                        <div>• Tezgahtaki Yakacak Odun: <strong>${ms.firewood || 0}</strong></div>
+                        <div>• Tezgahtaki Kışlık Giysi: <strong>${ms.clothes || 0}</strong></div>
+                        <div class="text-[10px] text-stone-600 pt-1">Pazarcılar el arabasıyla ambar/depodan mal getirir; vatandaşlar gelip alışveriş yapar.</div>
+                    </div>
+                `;
+            }
+
+            if (b.id === 'pasture') {
+                const curAnimal = cell.livestockType || 'cow';
+                bodyHtml += `
+                    <div class="bg-white/70 p-2.5 rounded-xl border border-stone-300 space-y-2">
+                        <div class="font-bold text-[#2c1e16]">🐄 Yetiştirilecek Hayvan Türü:</div>
+                        <div class="grid grid-cols-3 gap-1.5">
+                            ${Object.values(LIVESTOCK).map(lv => `
+                                <button onclick="setPastureLivestock(${gx}, ${gy}, '${lv.id}')" class="btn-medieval ${curAnimal === lv.id ? 'active' : ''} py-2 px-1 rounded-xl flex flex-col items-center gap-0.5">
+                                    <span class="text-lg">${lv.icon}</span>
+                                    <span class="text-[11px] font-bold">${lv.name}</span>
+                                </button>
+                            `).join('')}
+                        </div>
+                        <div class="text-[11px] text-stone-700">${LIVESTOCK[curAnimal].desc}</div>
+                    </div>
+                `;
+            }
+
+            if (b.id === 'warehouse' || b.id === 'granary') {
+                const st = getStorageStats();
+                bodyHtml += `
+                    <div class="bg-white/70 p-2.5 rounded-xl border border-stone-300">
+                        <div class="font-bold mb-1">📊 Köy Geneli Depolama Durumu</div>
+                        <div>• Hammadde Deposu: <strong>${st.currentMaterial} / ${st.maxMaterialCap}</strong></div>
+                        <div>• Gıda Ambarı: <strong>${st.currentFood} / ${st.maxFoodCap}</strong></div>
+                    </div>
+                `;
+            }
+
+            if (b.workerRole) {
+                const assignedCount = state.workers[b.workerRole] || 0;
+                const activeRoleWorkers = state.citizens.filter(c => getCitizenRole(c) === b.workerRole);
+                bodyHtml += `
+                    <div class="bg-white/70 p-2.5 rounded-xl border border-stone-300 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="font-bold text-[#2c1e16]">👷 Meslek Ataması (${ROLES[b.workerRole]?.name || ''}):</span>
+                            <div class="flex items-center gap-2">
+                                <button onclick="changeRoleCount('${b.workerRole}', -1); openBuildingInfoModal(${gx}, ${gy});" class="btn-medieval w-7 h-7 rounded-lg font-bold">−</button>
+                                <span class="font-extrabold text-sm">${assignedCount}</span>
+                                <button onclick="changeRoleCount('${b.workerRole}', 1); openBuildingInfoModal(${gx}, ${gy});" class="btn-medieval w-7 h-7 rounded-lg font-bold">+</button>
+                            </div>
+                        </div>
+                        <div class="text-[11px] text-stone-700">
+                            ${activeRoleWorkers.length > 0
+                                ? activeRoleWorkers.map(w => `• <strong>${w.name} ${w.surname}</strong> (${w.educated ? '🎓 ' : ''}${w.taskLabel})`).join('<br>')
+                                : '<span class="italic text-stone-500">Bu meslekte henüz aktif işçi yok.</span>'}
+                        </div>
+                    </div>
+                `;
+            }
+
+            if (b.id !== 'town_square') {
+                bodyHtml += `
+                    <div class="pt-1 flex justify-end">
+                        <button onclick="demolishBuilding(${gx}, ${gy})" class="bg-red-800 hover:bg-red-700 text-white px-3 py-1.5 rounded-xl text-xs font-bold shadow">🗑️ Yapıyı Yık</button>
+                    </div>
+                `;
+            }
+
+            document.getElementById('binfo-body').innerHTML = bodyHtml;
+            openModal('modal-building-info');
+        }
+
+        function setFarmCrop(gx, gy, cropId) {
+            const cell = state.grid[gy][gx];
+            if (!cell || cell.building !== 'farm') return;
+            cell.cropType = cropId;
+            spawnBuildingMesh3D(cell);
+            showToast(`🌱 Tarla ürünü ${CROPS[cropId].name} olarak değiştirildi.`);
+            openBuildingInfoModal(gx, gy);
+        }
+
+        function setPastureLivestock(gx, gy, animalId) {
+            const cell = state.grid[gy][gx];
+            if (!cell || cell.building !== 'pasture') return;
+            cell.livestockType = animalId;
+            spawnBuildingMesh3D(cell);
+            showToast(`🐄 Ağıl hayvanı ${LIVESTOCK[animalId].name} olarak değiştirildi.`);
+            openBuildingInfoModal(gx, gy);
+        }
+
+        function demolishBuilding(gx, gy) {
+            const cell = state.grid[gy][gx];
+            if (!cell || !cell.building || cell.building === 'town_square') return;
+            const bName = BUILDINGS[cell.building]?.name || 'Yapı';
+            cell.building = null;
+            cell.isUnderConstruction = false;
+            cell.houseId = null;
+            if (cell.buildingMesh) {
+                buildingsGroup.remove(cell.buildingMesh);
+                cell.buildingMesh = null;
+            }
+            rebuildObstacleGrid();
+            closeAllModals();
+            addLog(`🗑️ ${bName} yıkıldı.`, 'warn');
+            updateHUD();
+        }
+
+        // ==================== ARAYÜZ & MODAL FONKSİYONLARI ====================
+        function setGameSpeed(spd) {
+            state.speed = spd;
+            [0, 1, 2, 3].forEach(s => {
+                const btn = document.getElementById(`speed-${s}`);
+                if (btn) btn.classList.toggle('active', s === spd);
+            });
+        }
+
+        function showToast(msg) {
+            const el = document.getElementById('toast-box');
+            if (!el) return;
+            el.textContent = msg;
+            el.classList.remove('hidden');
+            clearTimeout(el._timer);
+            el._timer = setTimeout(() => el.classList.add('hidden'), 2800);
+        }
+
+        function addLog(text, type = 'info') {
+            state.logs.unshift({ text, type, time: `Yıl ${state.year} - ${SEASONS[state.seasonIndex]?.name || ''}` });
+            if (state.logs.length > 40) state.logs.pop();
+            const dot = document.getElementById('log-dot');
+            if (dot) dot.classList.remove('hidden');
+        }
+
+        function openStorageModal(tab) {
+            activeStorageTab = tab || 'granary';
+            openModal('modal-storage');
+        }
+
+        function switchStorageTab(tab) {
+            activeStorageTab = tab;
+            renderStorageDetailModal();
+        }
+
+        function openModal(id) {
+            closeAllModals();
+            if (id === 'modal-build') renderBuildList();
+            if (id === 'modal-tech') renderTechTree();
+            if (id === 'modal-todos') renderTodoList();
+            if (id === 'modal-storage') renderStorageDetailModal();
+            if (id === 'modal-task-tracker') renderTaskTrackerModal();
+            if (id === 'modal-workers') renderWorkerRolesList();
+            if (id === 'modal-families') renderFamiliesModal();
+            if (id === 'modal-log') {
+                document.getElementById('log-dot').classList.add('hidden');
+                renderEventLog();
+            }
+            const el = document.getElementById(id);
+            if (el) el.classList.remove('hidden');
+        }
+
+        function closeAllModals() {
+            ['modal-build', 'modal-tech', 'modal-building-info', 'modal-todos', 'modal-storage', 'modal-task-tracker', 'modal-workers', 'modal-families', 'modal-log', 'modal-help', 'modal-gameover'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.classList.add('hidden');
+            });
+        }
+
+        function filterBuildCategory(cat) {
+            activeBuildCategory = cat;
+            ['all', 'living', 'food', 'industry'].forEach(c => {
+                const btn = document.getElementById(`bcat-${c}`);
+                if (btn) btn.classList.toggle('active', c === cat);
+            });
+            renderBuildList();
+        }
+
+        function renderBuildList() {
+            const list = document.getElementById('build-list');
+            if (!list) return;
+            const items = Object.values(BUILDINGS).filter(b => b.id !== 'town_square' && (activeBuildCategory === 'all' || b.category === activeBuildCategory));
+            list.innerHTML = items.map(b => {
+                const locked = b.reqTech && !state.unlockedTechs.includes(b.reqTech);
+                const costText = Object.entries(b.cost).map(([k, v]) => `${k}: ${v}`).join(' • ');
+                return `
+                    <div class="bg-white/75 border border-stone-400 rounded-xl p-2.5 flex flex-col justify-between gap-2 ${locked ? 'opacity-65' : ''}">
+                        <div>
+                            <div class="flex items-center justify-between">
+                                <span class="font-bold text-sm text-[#2c1e16]">${b.icon} ${b.name}</span>
+                                ${locked ? '<span class="text-[10px] bg-amber-900 text-amber-100 px-1.5 py-0.5 rounded">🔒 Teknoloji</span>' : ''}
+                            </div>
+                            <p class="text-[11px] text-stone-700 mt-1">${b.desc}</p>
+                        </div>
+                        <div class="flex items-center justify-between pt-1 border-t border-stone-300">
+                            <span class="text-[10px] font-semibold text-stone-700">${costText}</span>
+                            <button ${locked ? 'disabled' : `onclick="selectBuildingToPlace('${b.id}')"`} class="btn-medieval ${locked ? '' : 'active'} px-2.5 py-1 rounded-lg text-[11px] font-bold">
+                                ${locked ? 'Kilitli' : 'Seç'}
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function changeRoleCount(roleKey, delta) {
+            const adults = state.citizens.filter(c => c.age >= 15).length;
+            const totalAssigned = Object.values(state.workers).reduce((a, b) => a + b, 0);
+            const cur = state.workers[roleKey] || 0;
+            if (delta > 0 && totalAssigned >= adults) {
+                showToast('⚠️ Atanabilecek boşta yetişkin işçi kalmadı!');
+                return;
+            }
+            if (delta < 0 && cur <= 0) return;
+            state.workers[roleKey] = cur + delta;
+            renderWorkerRolesList();
+            updateHUD();
+        }
+
+        function renderWorkerRolesList() {
+            const list = document.getElementById('worker-roles-list');
+            if (!list) return;
+            const adults = state.citizens.filter(c => c.age >= 15).length;
+            const totalAssigned = Object.values(state.workers).reduce((a, b) => a + b, 0);
+            document.getElementById('workers-summary').textContent = `Toplam Yetişkin: ${adults} • Atanan: ${totalAssigned} • Boşta (İnşaat/Taşıma): ${Math.max(0, adults - totalAssigned)}`;
+
+            list.innerHTML = Object.entries(ROLES).map(([key, info]) => {
+                const count = state.workers[key] || 0;
+                return `
+                    <div class="bg-white/75 border border-stone-300 rounded-xl px-3 py-2 flex items-center justify-between">
+                        <span class="font-bold text-[#2c1e16]">${info.icon} ${info.name}</span>
+                        <div class="flex items-center gap-2">
+                            <button onclick="changeRoleCount('${key}', -1)" class="btn-medieval w-7 h-7 rounded-lg font-bold">−</button>
+                            <span class="font-extrabold w-5 text-center">${count}</span>
+                            <button onclick="changeRoleCount('${key}', 1)" class="btn-medieval w-7 h-7 rounded-lg font-bold">+</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderStorageDetailModal() {
+            const container = document.getElementById('storage-detail-body');
+            if (!container) return;
+
+            ['granary', 'warehouse', 'market'].forEach(t => {
+                const btn = document.getElementById(`stab-${t}`);
+                if (btn) btn.classList.toggle('active', t === activeStorageTab);
+            });
+
+            const st = getStorageStats();
+            const fb = state.foodBreakdown || { grain: 0, flour: 0, bread: 0, vegetable: 0, fruit: 0, meat: 0, dairy: 0 };
+            const ms = state.marketStock || { food: 0, firewood: 0, clothes: 0 };
+
+            const titleEl = document.getElementById('storage-modal-title');
+            const subEl = document.getElementById('storage-modal-subtitle');
+
+            if (activeStorageTab === 'granary') {
+                if (titleEl) titleEl.textContent = '🏛️ Gıda Ambarı Envanteri';
+                if (subEl) subEl.textContent = `${st.granaryCount} Adet Gıda Ambarı • Toplam Kapasite: ${st.maxFoodCap}`;
+                const foodPct = Math.min(100, Math.round((st.currentFood / Math.max(1, st.maxFoodCap)) * 100));
+                container.innerHTML = `
+                    <div class="bg-[#ede0c9] border border-[#9c7a54] rounded-xl p-3 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="font-bold text-sm text-[#2c1e16]">🏛️ Ambar Doluluk Oranı</span>
+                            <span class="font-extrabold text-amber-900">${st.currentFood} / ${st.maxFoodCap} (%${foodPct})</span>
+                        </div>
+                        <div class="w-full h-2.5 bg-stone-300 rounded-full overflow-hidden">
+                            <div class="h-full bg-amber-600" style="width:${foodPct}%"></div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-1.5 pt-1 text-[11px]">
+                            <div class="bg-white/75 p-2 rounded-lg flex justify-between"><span>🌾 Tahıl (Buğday/Mısır):</span><strong>${fb.grain || 0}</strong></div>
+                            <div class="bg-white/75 p-2 rounded-lg flex justify-between"><span>🌬️ Öğütülmüş Un:</span><strong>${fb.flour || 0}</strong></div>
+                            <div class="bg-white/75 p-2 rounded-lg flex justify-between"><span>🍞 Taş Fırın Ekmeği:</span><strong>${fb.bread || 0}</strong></div>
+                            <div class="bg-white/75 p-2 rounded-lg flex justify-between"><span>🥔 Sebze (Patates):</span><strong>${fb.vegetable || 0}</strong></div>
+                            <div class="bg-white/75 p-2 rounded-lg flex justify-between"><span>🍎 Meyve & Mantar:</span><strong>${fb.fruit || 0}</strong></div>
+                            <div class="bg-white/75 p-2 rounded-lg flex justify-between"><span>🥩 Et & Balık:</span><strong>${fb.meat || 0}</strong></div>
+                            <div class="bg-white/75 p-2 rounded-lg flex justify-between col-span-2"><span>🥛 Süt & Yumurta:</span><strong>${fb.dairy || 0}</strong></div>
+                        </div>
+                    </div>
+                `;
+            } else if (activeStorageTab === 'warehouse') {
+                if (titleEl) titleEl.textContent = '📦 Hammadde Deposu Envanteri';
+                if (subEl) subEl.textContent = `${st.warehouseCount} Adet Hammadde Deposu • Toplam Kapasite: ${st.maxMaterialCap}`;
+                const matPct = Math.min(100, Math.round((st.currentMaterial / Math.max(1, st.maxMaterialCap)) * 100));
+                container.innerHTML = `
+                    <div class="bg-[#ede0c9] border border-[#9c7a54] rounded-xl p-3 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="font-bold text-sm text-[#2c1e16]">📦 Depo Doluluk Oranı</span>
+                            <span class="font-extrabold text-stone-800">${st.currentMaterial} / ${st.maxMaterialCap} (%${matPct})</span>
+                        </div>
+                        <div class="w-full h-2.5 bg-stone-300 rounded-full overflow-hidden">
+                            <div class="h-full bg-stone-700" style="width:${matPct}%"></div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-1.5 pt-1 text-[11px]">
+                            <div class="bg-white/75 p-2 rounded-lg flex justify-between"><span>🪵 Orman Kütüğü:</span><strong>${state.resources.wood}</strong></div>
+                            <div class="bg-white/75 p-2 rounded-lg flex justify-between"><span>🪚 İşlenmiş Kereste:</span><strong>${state.resources.timber}</strong></div>
+                            <div class="bg-white/75 p-2 rounded-lg flex justify-between"><span>🔥 Yakacak Odun:</span><strong>${state.resources.firewood}</strong></div>
+                            <div class="bg-white/75 p-2 rounded-lg flex justify-between"><span>🪨 Taş Bloğu:</span><strong>${state.resources.stone}</strong></div>
+                            <div class="bg-white/75 p-2 rounded-lg flex justify-between"><span>⛓️ Ham Demir Cevheri:</span><strong>${state.resources.iron}</strong></div>
+                            <div class="bg-white/75 p-2 rounded-lg flex justify-between"><span>🔩 Saf Demir Külçe:</span><strong>${state.resources.ingot}</strong></div>
+                            <div class="bg-white/75 p-2 rounded-lg flex justify-between"><span>🧶 Deri & Post:</span><strong>${state.resources.leather}</strong></div>
+                            <div class="bg-white/75 p-2 rounded-lg flex justify-between"><span>🧥 Kışlık Giysi:</span><strong>${state.resources.clothes}</strong></div>
+                            <div class="bg-white/75 p-2 rounded-lg flex justify-between col-span-2"><span>⚒️ Demir Aletler:</span><strong>${state.resources.tools}</strong></div>
+                        </div>
+                    </div>
+                `;
+            } else {
+                if (titleEl) titleEl.textContent = '🏪 Köy Pazarı Tezgah Stoğu';
+                if (subEl) subEl.textContent = `${st.marketCount} Adet Köy Pazarı • Tezgah Kapasitesi: ${st.maxMarketCap}`;
+                const mPct = Math.min(100, Math.round((st.currentMarket / Math.max(1, st.maxMarketCap)) * 100));
+                container.innerHTML = `
+                    <div class="bg-[#ede0c9] border border-[#9c7a54] rounded-xl p-3 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="font-bold text-sm text-[#2c1e16]">🏪 Pazar Tezgahı Doluluğu</span>
+                            <span class="font-extrabold text-rose-900">${st.currentMarket} / ${st.maxMarketCap} (%${mPct})</span>
+                        </div>
+                        <div class="w-full h-2.5 bg-stone-300 rounded-full overflow-hidden">
+                            <div class="h-full bg-rose-700" style="width:${mPct}%"></div>
+                        </div>
+                        <div class="space-y-1.5 pt-1 text-[11px]">
+                            <div class="bg-white/75 p-2 rounded-lg flex justify-between"><span>🍞 Tezgahtaki Gıda Erzağı:</span><strong>${ms.food || 0}</strong></div>
+                            <div class="bg-white/75 p-2 rounded-lg flex justify-between"><span>🔥 Tezgahtaki Yakacak Odun:</span><strong>${ms.firewood || 0}</strong></div>
+                            <div class="bg-white/75 p-2 rounded-lg flex justify-between"><span>🧥 Tezgahtaki Kışlık Giysi:</span><strong>${ms.clothes || 0}</strong></div>
+                        </div>
+                        <p class="text-[11px] text-stone-700 pt-1">Pazarcılar el arabasıyla ambar ve depolardan ürün getirir; köylüler acıktıkça pazara gelip ihtiyaçlarını buradan alır.</p>
+                    </div>
+                `;
+            }
+        }
+
+        function renderTaskTrackerModal() {
+            const body = document.getElementById('task-tracker-body');
+            if (!body) return;
+            const adults = state.citizens.filter(c => c.age >= 15);
+            const busyCount = adults.filter(c => c.aiState !== 'idle' && c.aiState !== 'rest').length;
+            const workloadPct = adults.length > 0 ? Math.round((busyCount / adults.length) * 100) : 0;
+            document.getElementById('task-workload-summary').textContent = `Aktif İş Yoğunluğu: %${workloadPct} (${busyCount}/${adults.length} yetişkin aktif görevde)`;
+
+            body.innerHTML = state.citizens.map(c => {
+                const role = getCitizenRole(c);
+                const roleLabel = c.age < 15 ? 'Çocuk' : (role ? ROLES[role].name : 'Genel İşçi');
+                return `
+                    <div class="bg-white/75 border border-stone-300 rounded-xl p-2.5 flex items-center justify-between gap-2">
+                        <div>
+                            <div class="font-bold text-[#2c1e16]">${c.gender === 'F' ? '👩' : '👨'} ${c.name} ${c.surname} (${Math.floor(c.age)}) <span class="text-[10px] bg-amber-900/15 px-1.5 py-0.5 rounded">${roleLabel}</span></div>
+                            <div class="text-[11px] text-emerald-900 font-medium mt-0.5">Şu an: ${c.taskLabel}</div>
+                            <div class="text-[10px] text-stone-600">Sıradaki: ${c.nextTaskLabel} • Enerji: %${Math.round(c.energy)}</div>
+                        </div>
+                        <button onclick="followCitizenById('${c.id}'); closeAllModals();" class="btn-medieval px-2.5 py-1.5 rounded-lg text-[11px] font-bold shrink-0">👁️ İzle</button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function followCitizenById(id) {
+            const c = state.citizens.find(x => x.id === id);
+            if (!c) return;
+            followedCitizenId = id;
+            selectedCitizenId = id;
+            document.getElementById('follow-banner').classList.remove('hidden');
+            document.getElementById('follow-banner-text').textContent = `👁️ ${c.name} ${c.surname}: ${c.taskLabel}`;
+        }
+
+        function stopFollowCitizen() {
+            followedCitizenId = null;
+            document.getElementById('follow-banner').classList.add('hidden');
+        }
+
+        function unlockTech(techId) {
+            const t = TECHS.find(x => x.id === techId);
+            if (!t || state.unlockedTechs.includes(techId)) return;
+            if (state.resources.knowledge < t.cost) {
+                showToast('❌ Yetersiz Bilgi Puanı! Bilgelik Ocağı kurun.');
+                return;
+            }
+            state.resources.knowledge -= t.cost;
+            state.unlockedTechs.push(techId);
+            addLog(`🔬 Yeni Teknoloji Keşfedildi: ${t.name}!`, 'good');
+            renderTechTree();
+            updateHUD();
+        }
+
+        function renderTechTree() {
+            const list = document.getElementById('tech-list');
+            if (!list) return;
+            list.innerHTML = TECHS.map(t => {
+                const done = state.unlockedTechs.includes(t.id);
+                return `
+                    <div class="bg-white/75 border border-stone-400 rounded-xl p-2.5 flex items-center justify-between gap-2">
+                        <div>
+                            <div class="font-bold text-sm text-[#2c1e16]">${t.icon} ${t.name}</div>
+                            <p class="text-[11px] text-stone-700">${t.desc}</p>
+                        </div>
+                        <button ${done ? 'disabled' : `onclick="unlockTech('${t.id}')"`} class="btn-medieval ${done ? '' : 'active'} px-3 py-1.5 rounded-xl text-xs font-bold shrink-0">
+                            ${done ? '✅ Açıldı' : `📜 ${t.cost}`}
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderFamiliesModal() {
+            const list = document.getElementById('families-list');
+            if (!list) return;
+            document.getElementById('families-summary').textContent = `Toplam ${state.families.length} Aile • ${state.citizens.length} Köylü • ${state.graves.length} Kayıp`;
+
+            list.innerHTML = state.families.map(fam => {
+                const members = fam.memberIds.map(id => state.citizens.find(c => c.id === id)).filter(Boolean);
+                return `
+                    <div class="bg-white/75 border border-stone-300 rounded-xl p-2.5 space-y-1">
+                        <div class="font-bold text-sm text-[#2c1e16]">🏡 ${fam.surname} Ailesi (${members.length} Kişi)</div>
+                        <div class="text-[11px] text-stone-700 space-y-0.5">
+                            ${members.map(m => `<div>• <strong>${m.name}</strong> (${Math.floor(m.age)} yaş, ${m.gender === 'F' ? 'Kadın' : 'Erkek'}${m.educated ? ', 🎓 Eğitimli' : ''}) — <em>${m.taskLabel}</em></div>`).join('')}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderTodoList() {
+            const list = document.getElementById('todo-list');
+            if (!list) return;
+            const todos = [
+                { done: countCompletedBuildings('market') > 0, text: 'Köy Pazarı kur ve pazarcı ata' },
+                { done: countCompletedBuildings('farm') >= 2, text: 'En az 2 Tarla kurarak mevsimsel ekim yap' },
+                { done: countCompletedBuildings('school') > 0, text: 'Çocukların eğitimi için Köy Okulu inşa et' },
+                { done: countCompletedBuildings('woodcutter') > 0, text: 'Kış öncesi Odun Kesme Alanı kur' },
+                { done: countCompletedBuildings('wisdom_hearth') > 0, text: 'Teknoloji araştırmaları için Bilgelik Ocağı kur' }
+            ];
+            list.innerHTML = todos.map(td => `
+                <div class="bg-white/75 border border-stone-300 rounded-xl p-2.5 flex items-center gap-2">
+                    <span class="text-base">${td.done ? '✅' : '⬜'}</span>
+                    <span class="${td.done ? 'line-through text-stone-500' : 'font-semibold text-[#2c1e16]'}">${td.text}</span>
+                </div>
+            `).join('');
+        }
+
+        function renderEventLog() {
+            const list = document.getElementById('event-log-list');
+            if (!list) return;
+            list.innerHTML = state.logs.map(l => `
+                <div class="bg-white/75 border border-stone-300 rounded-xl p-2">
+                    <div class="text-[10px] font-bold text-stone-500">${l.time}</div>
+                    <div class="text-[11px] text-[#2c1e16]">${l.text}</div>
+                </div>
+            `).join('');
+        }
+
+        function updateHUD() {
+            const s = SEASONS[state.seasonIndex] || SEASONS[0];
+            const monthIdx = Math.min(2, Math.floor((state.seasonTimer || 0) / (state.monthDuration || 60)));
+            const monthName = s.months[monthIdx];
+            const pct = Math.min(100, Math.round(((state.seasonTimer || 0) / (state.seasonDuration || 180)) * 100));
+
+            document.getElementById('season-icon').textContent = s.icon;
+            document.getElementById('hud-year').textContent = `Yıl ${state.year}`;
+            document.getElementById('hud-season').textContent = `${s.name} (${monthName})`;
+            document.getElementById('season-progress').style.width = `${pct}%`;
+
+            const adults = state.citizens.filter(c => c.age >= 15);
+            const assigned = Object.values(state.workers).reduce((a, b) => a + b, 0);
+            const idle = Math.max(0, adults.length - assigned);
+            const eduAdults = adults.filter(c => c.educated).length;
+            const eduPct = adults.length > 0 ? Math.round((eduAdults / adults.length) * 100) : 0;
+            const divCount = getFoodDiversityCount();
+
+            const st = getStorageStats();
+            document.getElementById('res-pop').textContent = state.citizens.length;
+            document.getElementById('idle-badge').textContent = `(${idle})`;
+            document.getElementById('res-health').textContent = `%${Math.round(state.health)}`;
+            document.getElementById('res-happy').textContent = `%${Math.round(state.happiness)}`;
+            document.getElementById('res-food').textContent = `${st.currentFood}/${st.maxFoodCap}`;
+            document.getElementById('res-storage').textContent = `${st.currentMaterial}/${st.maxMaterialCap}`;
+            const marketEl = document.getElementById('res-market');
+            if (marketEl) marketEl.textContent = `${st.currentMarket}/${st.maxMarketCap}`;
+            document.getElementById('res-wood').textContent = state.resources.wood;
+            document.getElementById('res-firewood').textContent = state.resources.firewood;
+            document.getElementById('res-stone').textContent = state.resources.stone;
+            document.getElementById('res-iron').textContent = state.resources.iron;
+            document.getElementById('res-tools').textContent = state.resources.tools;
+            document.getElementById('res-clothes').textContent = state.resources.clothes;
+            document.getElementById('res-knowledge').textContent = state.resources.knowledge;
+            document.getElementById('res-edu-div').textContent = `%${eduPct} • ${divCount}/6`;
+        }
+
+        function startGameFromHelp() {
+            closeAllModals();
+            setGameSpeed(1);
+            updateHUD();
+        }
+
+        function restartGame() {
+            closeAllModals();
+            citizenMeshes.clear();
+            initGameState();
+            initThreeJS();
+            updateHUD();
+        }
+
+        // ==================== BAŞLATMA ====================
+        window.onload = function () {
+            try {
+                initGameState();
+                initThreeJS();
+                updateHUD();
+                if (!animStarted) {
+                    animStarted = true;
+                    lastFrameTime = performance.now();
+                    requestAnimationFrame(animate);
+                }
+            } catch (err) {
+                console.error('Initialization error:', err);
+            }
+        };
+    </script>
+</body>
+</html>

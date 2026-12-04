@@ -1,0 +1,570 @@
+# SÜRGÜN — Oyun Tasarım Belgesi (GDD)
+
+> **Sürüm:** 0.2 (taslak) · **Tarih:** 2026-12-04 · *0.2: Açık sorular karara bağlandı (Bölüm 23).*
+> Bu canlı bir belgedir. Kararlar değiştikçe güncellenir. Kod ile belge çelişirse belge esas alınır ya da önce belge güncellenir.
+>
+> **Etiketler:**
+> - ✅ **Karar**: Netleşti.
+> - 💡 **Öneri**: Varsayılan; itiraz edilmezse uygulanır.
+> - ❓ **Açık**: Kullanıcı kararı bekliyor.
+>
+> **Sayılar hakkında:** Belgedeki tüm sayılar **başlangıç değerleridir**. Kesin değerler denge testleriyle (Bölüm 17) belirlenir.
+
+---
+
+## 1. Vizyon
+
+**Tek cümle:** Sürgün edilmiş bir avuç aile, ıssız bir vadide sıfırdan bir köy kurar. Oyuncu onları nesiller boyunca açlığa, soğuğa ve hastalığa karşı hayatta tutar ve bir kasabaya dönüştürür.
+
+- ✅ **Tür:** Askersiz, ekonomi yönetimi tabanlı şehir kurma ve hayatta kalma.
+- ✅ **İlham kaynakları:**
+  - *Banished*: Hayatta kalma ve nüfus dinamiği.
+  - *Foundation*: Organik büyüme, köylülerin canlılığı.
+  - *Manor Lords*: Ortaçağ atmosferi, tarla verimi.
+- ✅ **Tema:** Klasik Avrupa ortaçağı. Hikâye kancası "sürgün": Geri dönüş yok, düşman savaş değil, doğa ve kıtlık.
+- ✅ **Platform:** Web tarayıcısı (masaüstü ve mobil). Telefona uygulama gibi yüklenebilir (PWA).
+- ✅ **Oturum yapısı:** Saatlerce süren tek bir şehir, kayıt dosyasıyla devam edilir.
+
+### 1.1 Tasarım sütunları
+Her yeni özellik bu dört sütundan en az birine hizmet etmeli.
+
+1. **Her kriz önceden görülebilir.** Kıtlık sürpriz bir ceza değil, planlama sınavıdır. Oyuncu tehlikeyi en az bir mevsim önce görebilmeli.
+2. **Bolluk kalıcı değildir.** Yiyecek bozulur, alet aşınır, orman tükenir. Fazlalık daima bir yere akar.
+3. **İnsanlar sayı değil, kişidir.** Her köylünün adı, yaşı, ailesi, sağlığı ve hikâyesi var. Ölümler hissedilir.
+4. **Mobilde rahat oynanır.** Her işlem parmakla, tek elle ve birkaç dokunuşla yapılabilir.
+
+---
+
+## 2. Oyun döngüsü
+
+**Saniyeler / dakikalar:**
+1. Ekonomiyi gözlemle (uyarılar, tahminler).
+2. Bina yerleştir, iş gücünü yeniden dağıt.
+3. Köylülerin işlerini izle.
+
+**Mevsim:**
+- **İlkbahar:** Ekim yarışı.
+- **Yaz:** İnşaat ve hazırlık.
+- **Sonbahar:** Hasat yarışı, kış stoğu.
+- **Kış:** Hayatta kalma, planlama.
+
+**Yıllar / nesiller:**
+- Evler, evlilikler, doğumlar.
+- Yeni teknolojiler.
+- Köyün kademe atlaması (Bölüm 14).
+- Kurucuların ölümü ve torunların devralması.
+
+**Oturum hedefi:** 3 saatlik oyun yaklaşık 15 oyun yılı eder, yani kabaca bir nesil. 20–40 saatlik bir kayıtta köy kasabaya dönüşür.
+
+---
+
+## 3. Zaman ve takvim
+
+- 💡 **1 yıl = 12 ay, 1 ay = 30 gün.**
+- 💡 **1x hızda 1 ay = 60 sn**, yani **1 yıl ≈ 12 dakika**. 1 gün = 2 saniye.
+- 💡 **Hız seçenekleri:** ⏸ / 1x / 2x / 4x. Masaüstünde 8x de olabilir (performans izin verirse).
+- ✅ **Tutarlılık kuralı:** Yaşlanma, gebelik, bozulma ve aşınma **aynı oyun takvimine** bağlıdır. (Prototipte insanlar takvimden 7,5 kat hızlı yaşlanıyordu.)
+- 💡 **Mevsimler:**
+
+| Mevsim | Aylar | Soğuk katsayısı | Özellik |
+|---|---|---|---|
+| İlkbahar | Mart–Mayıs | 0,2 (Mart) → 0 | Ekim penceresi: Mart–Nisan |
+| Yaz | Haziran–Ağustos | 0 | Büyüme, toplayıcılık zirvesi |
+| Sonbahar | Eylül–Kasım | 0 → 0,5 | Hasat penceresi: Eylül–Ekim |
+| Kış | Aralık–Şubat | 1,0 | Yakacak tüketimi, hastalık riski artar |
+
+- 💡 **Hava durumu:** Her yıl rastgele bir "yıl karakteri" seçilir: normal, kurak, yağışlı, sert kış. Yaz sonunda bir **tahmin** yayınlanır ("Yaşlılar bu kışın sert geçeceğini söylüyor"). Bu, Sütun 1'e hizmet eder.
+
+---
+
+## 4. Harita ve arazi
+
+- 💡 **Boyut:** 128×128 karo, 1 karo ≈ 2 m. Mobil performans testine göre 96 veya 160 olabilir.
+- 💡 **Prosedürel üretim, tohumlu:** Aynı tohum aynı haritayı verir. Kayıt ve test için gerekli.
+- 💡 **Arazi katmanları:**
+  - Yükseklik
+  - Su (nehir, göl)
+  - Toprak verimi (0–100)
+  - Orman yoğunluğu
+  - Taş ve demir yatakları
+  - Yabani yiyecek (meyve, mantar)
+  - Av hayvanı yoğunluğu
+- 💡 **Binalar çok karolu ve döndürülebilir.** Örneğin ev 2×2, pazar 4×4.
+- 💡 **Tarlalar ve otlaklar oyuncunun çizdiği alanlardır** (örneğin 4×4 ile 12×12 arası). Verim, alan ve toprak veriminden hesaplanır.
+- 💡 **Yollar:** Toprak yol yürüme hızını +%30, taş yol +%60 artırır. Lojistiğin temel aracı yollardır.
+- 💡 **Yenilenebilir kaynaklar:**
+  - **Orman:** Kesilen ağaç ormancı dikmezse çok yavaş geri gelir. Fidanın olgunlaşması 4–6 yıl sürer.
+  - **Av hayvanı:** Nüfus fazla avlanırsa azalır.
+  - **Balık:** Stok aşırı avda düşer ve yavaşça toparlanır.
+  - **Toprak verimi:** Aynı ürün her yıl ekilirse düşer. Nadas veya ürün değişimi (münavebe) toparlar.
+  - **Maden:** Yatak sonludur ama büyüktür.
+
+---
+
+## 5. Nüfus ve yaşam döngüsü
+
+Her köylü ayrı bir varlık olarak simüle edilir. Mobil hedef 500 köylü, masaüstünde daha fazlası.
+
+### 5.1 Köylü özellikleri
+- Ad, soyad, cinsiyet, doğum tarihi
+- Aile ve ev
+- Meslek ve beceri: Eğitimli mi? Deneyim kazanır mı?
+- Sağlık (0–100), tokluk (0–100), sıcaklık durumu, mutluluk (0–100)
+- Aleti var mı (dayanıklılığı), giysisi var mı (dayanıklılığı)
+- Hastalık durumu
+- Kısa yaşam günlüğü: Doğdu, evlendi, çocuğu oldu, hastalandı…
+
+### 5.2 Yaş evreleri
+
+| Evre | Yaş | Tüketim (yetişkin = 1,0) | İş |
+|---|---|---|---|
+| Bebek | 0–4 | 0,4 | Yok |
+| Çocuk | 5–11 | 0,6 | Okul varsa öğrenci, yoksa küçük ev işleri |
+| Çırak | 12–15 | 0,8 | Yarım verimle çalışır veya okula devam eder |
+| Yetişkin | 16–54 | 1,0 | Tam verim |
+| Yaşlı | 55+ | 0,8 | Verim yıl başına %3 düşer. İsterse emekli olur ve aile içinde çocuk bakımına katkı sağlar. |
+
+### 5.3 Evlilik
+- 💡 **Koşullar:**
+  - İki taraf da en az 18 yaşında ve bekâr.
+  - Yaş farkı en fazla 12.
+  - Kardeş veya birinci derece kuzen değiller (soy ağacından kontrol edilir).
+  - **Boş bir ev var.** Banished'ın nüfus freni: Doğum oranını oyuncu dolaylı olarak ev inşa ederek yönetir.
+- Evlenen çift baba evinden ayrılıp yeni eve taşınır ve yeni bir hane kurar.
+- 💡 **Dul kalanlar** bir yıllık yas süresinden sonra yeniden evlenebilir.
+- 💡 **Köyde uygun eş yoksa evlilik durur.** Bu, göçmen kabulüne (Bölüm 5.6) bir sebep verir.
+
+### 5.4 Doğum
+- 💡 Kadın 18–44 yaş arasında ve evli olmalı.
+- 💡 **Yıllık gebe kalma ihtimali** temel olarak %35. Çarpanlar:
+  - Yaş: 35'ten sonra azalır, 42'den sonra çok düşer.
+  - Hane doluluğu: Ev kapasitesine yaklaştıkça hızla düşer.
+  - Hanenin tokluğu: Aç hane çocuk yapmaz.
+  - Sağlık ve mutluluk.
+- **Gebelik 9 ay sürer.** Gebeliğin son 2 ayında anne yarım verimle çalışır.
+- **İki doğum arası en az 18 ay** (emzirme dönemi).
+- 💡 **Doğumda ölüm riski:** Anne için %1–3, bebek için %3–8. Şifacı ve ebe (ileri teknoloji) riski düşürür.
+- 💡 **Ev kapasitesi:** Ahşap ev 6 kişi, taş ev 8 kişi. Kapasite aşılırsa mutluluk ve sağlık cezası uygulanır.
+
+### 5.5 Ölüm
+💡 Her ay, her köylü için bir **ölüm riski** hesaplanır:
+
+`aylık risk = taban risk (yaşa göre, Gompertz eğrisi) × sağlık çarpanı + hastalık riski + açlık riski + soğuk riski + kaza riski`
+
+- **Taban risk (yıllık):**
+
+| Yaş | Yıllık ölüm ihtimali |
+|---|---|
+| 0–4 | ~%3 (bebek ve çocuk ölümü yüksek) |
+| 5–14 | ~%0,5 |
+| 30 | ~%0,6 |
+| 40 | ~%1,5 |
+| 50 | ~%3,5 |
+| 60 | ~%8 |
+| 70 | ~%19 |
+| 80 | ~%40 |
+
+- 💡 **Hedef yaşam süresi:** 16 yaşını gören bir köylü iyi koşullarda ortalama 60–65 yaşına kadar yaşar. Doğumdaki ortalama ömür, çocuk ölümleri yüzünden 40–50 olur. Bu tarihe uygundur ama oyunu fazla acımasız yapmaz.
+- **Ölüm sebepleri:** Yaşlılık, hastalık, açlık, soğuk, doğum, iş kazası (madenci, oduncu ve inşaatçı için daha yüksek).
+- **Açlık bireyseldir.** Köylü yiyecek bulamadığı her gün tokluk kaybeder. Tokluk sıfıra yakınken sağlık düşer, birkaç hafta sonra ölüm gelir. Ölmeden önce mutlaka uyarı çıkar.
+- **Mezarlık:** Ölüleri gömmek gerekir. Mezarlık yoksa ya da doluysa yakınların mutluluğu uzun süre düşük kalır.
+
+### 5.6 Göç (sürgün teması)
+- 💡 **Yeni sürgünler gelir:** Köy itibarı (mutluluk, nüfus, boş ev sayısı) yeterliyse arada bir yeni bir sürgün kafilesi gelir (3–10 kişi). Oyuncu kabul eder veya reddeder.
+  - Kabulün getirisi: Yeni iş gücü, evlilik havuzunun genişlemesi.
+  - Kabulün riski: Hastalık getirebilirler. Yiyecek ve ev yükü artar.
+- 💡 **Köyden ayrılma:** Mutluluk uzun süre çok düşükse genç bekârlar köyü terk edebilir.
+
+---
+
+## 6. İş gücü ve meslekler
+
+- 💡 **Atama modeli Banished tarzıdır:** Oyuncu her bina için işçi sayısı belirler. Kimin gideceğini oyun seçer: en yakın evde oturan, eğitimli olan önce. Mobil için en kolay model bu.
+- 💡 **Genel işler:** Atanmamış yetişkinler taşıma, inşaat ve hasat yardımı yapar. Bu yüzden "boşta" köylü israf değildir.
+- 💡 **Deneyim:** Aynı meslekte yıllarca çalışan köylü %20'ye kadar verim kazanır. Meslek değiştirmek bu birikimi kaybettirir. Sık işçi kaydırmanın gizli bir maliyeti olur.
+- 💡 **Eğitim:** Okuldan mezun olanlar +%25 verimlidir. Bazı meslekler eğitim ister: öğretmen, şifacı, rahip/bilge.
+- **Çalışma döngüsü:** İş, yemek (eve veya pazara gider), dinlenme ve kışın ısınma. Yürüme mesafesi doğrudan verimi etkiler; şehir planlamasının anlamı burada.
+
+**Meslek listesi (ilk sürüm):**
+- Çiftçi, çoban, toplayıcı, avcı, balıkçı
+- Ormancı, oduncu (yakacak kesen), taşçı, madenci
+- Değirmenci, fırıncı, kasap/tütsücü, bira ustası
+- Marangoz, demirci, dökümcü, dabbağ (deri işleyici), dokumacı, terzi
+- Pazarcı, taşıyıcı
+- İnşaatçı, öğretmen, şifacı, rahip, bilge
+
+---
+
+## 7. Kaynaklar ve ekonomi
+
+### 7.1 Kaynak listesi
+
+| Grup | Kaynaklar |
+|---|---|
+| Ham gıda | Buğday, arpa, sebze (lahana, şalgam), meyve, mantar, yabani et, balık, süt, yumurta, bal |
+| İşlenmiş gıda | Un, ekmek, tütsülenmiş et/balık, peynir, bira |
+| Yapı malzemesi | Kütük, kereste, taş, kil, tuğla |
+| Yakacak | Yakacak odun, kömür (ileride) |
+| Metal | Demir cevheri, demir külçe |
+| Tekstil | Post, deri, yün, keten, kumaş |
+| Eşya | Alet, giysi, şifalı bitki, mum (ileride) |
+
+### 7.2 Örnek üretim zincirleri
+- Buğday → (değirmen) un → (fırın + yakacak) ekmek
+- Arpa → (bira evi) bira (mutluluk)
+- Kütük → (oduncu) yakacak odun
+- Kütük → (bıçkıhane) kereste
+- Av / çiftlik hayvanı → et + post → (dabbağ) deri → (terzi) giysi
+- Koyun → yün → (dokumacı) kumaş → (terzi) giysi
+- Demir cevheri → (izabe ocağı + yakacak) külçe → (demirci + kütük) alet
+- Kil → (fırın + yakacak) tuğla
+
+### 7.3 Kaynak korunumu kuralı
+✅ **Hiçbir tarif yoktan kaynak üretemez.** Her dönüşümde girdi ve çıktı açıkça tanımlıdır. Tarifler tek bir veri dosyasında tutulur ve otomatik testle doğrulanır.
+- Örnek: 10 un + 2 yakacak → 12 ekmek. İşlem değer katar (ekmek daha doyurucu ve daha geç bozulur) ama miktar kontrolsüz büyümez.
+- Prototipteki "un ekmeğe 2,2 kat dönüşür" kaçağı bu kuralla engellenir.
+
+### 7.4 Depolama
+- 💡 **Envanter modeli: Banished tarzı "küresel ama yerleşik".**
+  - Kaynaklar fiziksel depolarda (stok alanı, ambar, depo) durur ve kapasite sınırlıdır.
+  - Herkes her depodaki malı kullanabilir, ama **yürüme mesafesi** gerçektir. Uzak depo, zaman kaybı demektir.
+  - ✅ Bu model seçildi: Hem gerçekçi hem yönetilebilir. Her malın tek tek taşındığı tam lojistik yapılmayacak.
+- **Depo türleri:**
+  - **Açık stok alanı:** Ucuz. Yiyecek burada hızlı bozulur.
+  - **Ambar:** Yiyecek için; bozulmayı yarıya indirir.
+  - **Depo:** Eşya ve malzeme için.
+  - **Kiler:** İleride; tütsülenmiş ve tuzlanmış gıdayı uzun korur.
+
+### 7.5 Bozulma
+💡 Aylık bozulma oranları (bolluğun ana dengeleyicisi):
+
+| Gıda | Açıkta | Ambarda |
+|---|---|---|
+| Meyve, mantar | %12 | %6 |
+| Taze et, balık, süt | %10 | %5 |
+| Ekmek | %8 | %4 |
+| Sebze | %5 | %2,5 |
+| Peynir, tütsülenmiş et | %2 | %1 |
+| Tahıl, un | %1 | %0,5 |
+
+Doğal sonuç:
+- Kışa taze meyveyle girilmez. Tahıl ve işlenmiş gıda stratejik değer kazanır.
+- Aşırı stok kendiliğinden erir; sınırsız birikim olmaz.
+
+### 7.6 Aşınma
+- 💡 **Alet:** Her işçinin kendi aleti olur. Dayanıklılığı yaklaşık 2–3 yıl. Aletsiz işçi **%50 verimle** çalışır.
+- 💡 **Giysi:** Dayanıklılığı yaklaşık 2 yıl. Giysisiz köylü kışın ciddi soğuk hasarı alır.
+- ✅ **Binalar bakım istemez** (şimdilik). Denge testlerinde malzeme bolluğu görülürse ayarlardan açılabilen bir seçenek olarak eklenebilir.
+
+---
+
+## 8. Gıda ve beslenme
+
+- 💡 **Tüketim:** Yetişkin ayda **10 gıda birimi** (yılda 120). Çocuk ve yaşlılar Bölüm 5.2'deki çarpanla.
+- Köylü acıkınca evine gider. Evde yoksa en yakın pazara ya da ambara gidip hanesine erzak alır. Her hanenin kendi küçük kileri vardır.
+- 💡 **Çeşitlilik:** Gıda 4 gruba ayrılır: tahıl/ekmek, sebze/meyve, et/balık, süt/yumurta. Bir hanenin son 3 ayda yediği grup sayısı:
+  - 1 grup: Sağlık yavaşça düşer.
+  - 2 grup: Nötr.
+  - 3 grup: Sağlık ve mutluluk artar.
+  - 4 grup: Daha fazla artar.
+- 💡 **Verimlilik hedefi:** Normal bir yılda bir çiftçi kendisi dahil yaklaşık **4 kişiyi** besler. Sağlıklı bir köyde gıda üretimi iş gücünün **%35–45'ini** gerektirir. Bu, temel denge hedefidir.
+- 💡 **Tarla verimi:**
+  - Formül: alan × toprak verimi × hava katsayısı × ürün katsayısı × iş gücü yeterliliği.
+  - Ekim veya hasat penceresi kaçarsa kayıp olur. Prototipteki mekanik korunur ama kısmi verimle: hasat yarıda kalırsa yarısı alınır, kalan çürür.
+- 💡 **Ürünler:**
+  - **Buğday:** Yüksek değer, bozulmaz, ekmeğe dönüşür.
+  - **Arpa:** Bira ve hayvan yemi.
+  - **Sebze:** Hızlı yetişir ama bozulur.
+  - **Keten:** Gıda değil; kumaşa dönüşür.
+
+---
+
+## 9. Isınma ve giyim
+
+- 💡 **Yakacak tüketimi:** Her ev, kış aylarında ayda soğuk katsayısı × 8 yakacak harcar (ahşap ev). Taş ev %50 daha az harcar. Sonbahar sonu ve ilkbahar başında da az miktarda tüketim olur.
+- Yakacağı olmayan evde oturanlar üşür. Üşüyen köylünün sağlığı her gün düşer; giysi düşüşü yavaşlatır, giysisizlik hızlandırır.
+- Çalışan köylü dışarıda üşür ve kısa aralarla eve ısınmaya gider. Böylece kışın verim doğal olarak düşer.
+- 💡 **Sert kış** yakacak ihtiyacını ×1,5 yapar ve yaz sonunda önceden duyurulur.
+
+---
+
+## 10. Sağlık ve hastalık
+
+- **Sağlık kişiseldir** (0–100). Düşük sağlık ölüm riskini, verimi ve doğurganlığı etkiler.
+- 💡 **Hastalık türleri:**
+  - **Kış öksürüğü:** Sık görülür, hafiftir. Yaşlı ve bebek için tehlikeli.
+  - **İshal (dizanteri):** Kuyu yoksa ve nüfus yoğunsa çıkar.
+  - **Salgın / veba:** Nadir ve ağırdır. Tüccarlar veya göçmenlerle gelir, bulaşıcıdır.
+- **Önlemler:**
+  - **Kuyu:** İshal riskini azaltır.
+  - **Şifacı + şifalı bitki:** İyileşmeyi hızlandırır, ölüm riskini düşürür.
+  - **Temizlik / hamam:** İleri teknoloji.
+  - **Karantina:** Göçmenleri reddetmek ya da tüccar karakolunu geçici kapatmak.
+- Bulaşıcı hastalık aynı ev içinde ve kalabalık iş yerlerinde yayılır.
+
+---
+
+## 11. Mutluluk
+
+💡 Kişisel mutluluk (0–100) şunlardan oluşur:
+
+| Etken | Etki |
+|---|---|
+| Gıda çeşitliliği | − / + |
+| Ev kalitesi ve kalabalığı | − / + |
+| Sıcaklık (kış) | − |
+| Sağlık | − / + |
+| Yakının ölümü | Büyük − (1 yıl boyunca azalarak) |
+| Mezarlık varlığı | Yas cezasını azaltır |
+| Şapel / kilise | + (dini ihtiyaç, Bölüm 11.1) |
+| Meyhane + bira | + |
+| Pazar erişimi | + |
+| Bayram / festival (yıllık olay) | Geçici + |
+| Aşırı çalışma, uzun yürüme | − |
+
+### 11.1 Din
+✅ Orta derinlikte:
+- **Şapel → kilise:** Mutluluk verir. Çalışması için bir **rahip** gerekir.
+- **Rahip** evlilik törenlerini ve cenazeleri yönetir. Rahip yoksa evlilikler yine olur ama mutluluk bonusu olmaz; cenazesiz ölümde yas uzar.
+- **Bayramlar:** Yılda 1–2 kez (örneğin hasat bayramı, kış ortası bayramı). Oyuncu kutlamaya karar verirse belirli miktarda yiyecek (ve bira) harcanır, bütün köyün morali bir süre yükselir. Kutlanmazsa küçük bir moral cezası olur. Bu aynı zamanda bolluk için bir harcama kanalıdır (Sütun 2).
+- Derin din sistemi (bağış, ondalık vergi, manastır ekonomisi) yapılmayacak.
+
+**Mutluluğun etkileri:**
+- Verim: ±%15
+- Doğurganlık
+- Köyden ayrılma riski
+- Göçmen çekme (itibar)
+
+---
+
+## 12. Binalar
+
+### 12.0 Başlangıç ve zorluk seviyeleri
+✅ Oyuncu yeni oyunda zorluk seçer:
+
+| Zorluk | Başlangıç |
+|---|---|
+| **Kolay** | 4 hazır ahşap ev, stok alanı, bol erzak (yaklaşık 1,5 yıllık), alet ve giysi |
+| **Normal** | Çadırlar, stok alanı, yaklaşık 1 yıllık erzak, temel aletler |
+| **Zor** | Yalnızca bir el arabası dolusu erzak ve alet; çadırlar bile kurulmalı |
+
+💡 Zorluk ayrıca lord isteklerinin sertliğini ve kriz sıklığını da etkiler.
+
+### 12.1 Kademe 0 — Sürgün kampı (başlangıç)
+- Kamp ateşi / köy meydanı
+- Çadır (geçici ev: soğuk, kalabalık)
+- Açık stok alanı
+- Toplayıcı kulübesi, avcı kulübesi, oduncu kulübesi
+- Ahşap ev, tarla, inşaatçı barakası (inşaat hızını artırır)
+
+### 12.2 Kademe 1 — Köy
+- Ambar, depo, pazar
+- Ormancı kulübesi, taş ocağı
+- Balıkçı iskelesi, otlak (inek, koyun, tavuk)
+- Kuyu, şifacı kulübesi, mezarlık
+- Değirmen, fırın
+- Dabbağ, terzi, demirci
+- Şapel, okul
+
+### 12.3 Kademe 2 — Kasaba
+- Taş ev, bıçkıhane, tuğla fırını
+- Maden, izabe ocağı, dokumacı
+- Bira evi, meyhane, tütsühane, peynirhane
+- Tüccar karakolu
+- Kilise, manastır (bilgi üretimi)
+- Taş yol, hamam
+
+### 12.4 Bina özellikleri
+Her binanın veri tanımı şunları içerir:
+- Maliyet, inşaat işi, boyut
+- İşçi sınırı ve tarifler
+- Gereken teknoloji
+- Konum şartları: su kenarı, dağ yamacı, orman içi gibi.
+
+---
+
+## 13. Lojistik ve köylü yapay zekâsı
+
+- **Görev sistemi:** Bina ve işler görev üretir (taşı, inşa et, hasat et, üret). Köylüler bunları mesafeye ve önceliğe göre alır.
+- **Öncelik sırası:**
+  1. Hayatta kalma: yemek, ısınma, hastalıkta dinlenme.
+  2. Atanmış iş.
+  3. Genel işler: inşaat, taşıma.
+  4. Boş zaman: pazar, meyhane, şapel.
+- **Yol bulma:** Karo ızgarasında A*, yolları tercih eder. Sık kullanılan rotalar önbelleğe alınır.
+- **Optimizasyon:** Ekranda görünmeyen köylülerin animasyonu durur ama simülasyonu sürer.
+
+---
+
+## 14. İlerleme
+
+- 💡 **Köy kademeleri:** Sürgün kampı → Köy → Kasaba. Kademe atlama şartları nüfus, belirli binalar ve ortalama mutluluktur. Her kademe yeni binalar, yeni ev seviyeleri ve yeni olaylar açar.
+- 💡 **Bilgi ve teknoloji:**
+  - Bilgi puanı şapel/manastır, okul ve bilge tarafından üretilir. Teknolojiler bu puanla açılır.
+  - Prototipteki "Bilgelik Ocağı" fikri burada yaşar.
+  - Örnek teknolojiler: Değirmencilik, taş ustalığı, münavebe (toprak verimi), demir işçiliği, ebelik (doğum riski), tütsüleme (bozulma), dokumacılık.
+- 💡 **Ev yükseltme (Foundation/Anno tarzı):** Ev, hanenin ihtiyaçları karşılanınca bir üst seviyeye geçebilir. Daha iyi ev daha az yakacak ister, daha mutlu eder ama yükseltme maliyeti vardır.
+- ✅ **Uzun vadeli hedef:** Serbest oyun + başarımlar temeldir. Üstüne lord istekleri gelir (Bölüm 14.1). Senaryolar ilk sürümde yok.
+
+### 14.1 Lord istekleri
+Sürgün edilen aileler, vadinin bağlı olduğu bir lordun topraklarına yerleşmiştir. Lord askeri değil, ekonomik bir güçtür.
+- 💡 **İlk yıllar (sürgün kampı):** Lord hiçbir şey istemez. "Önce ayakta kalın."
+- 💡 **Köy kademesinden itibaren:** Lord her ilkbaharda bir **istek** bildirir; teslim tarihi sonbahar sonudur.
+  - Örnekler: "120 buğday", "30 alet", "Köyde bir şapel inşa edin", "Kasabama 2 eğitimli işçi gönderin".
+  - İstekler köyün mevcut üretim kapasitesine göre ölçeklenir. Hiçbir zaman köyü açlığa itecek kadar büyük olmaz (denge testinde doğrulanır).
+  - Oyuncu her yıl iki seçenekten birini seçer; böylece köyün güçlü yanlarına göre oynayabilir.
+- 💡 **Ödül:** İyilik puanı. Puanla şunlar alınabilir: yeni tohum veya hayvan türü, tüccar indirimi, yeni bir göçmen kafilesi, kasaba hakları (kademe atlama şartlarından biri), özel binalar.
+- 💡 **İhmal:** İyilik puanı düşer. Tüccarlar daha az gelir, bir sonraki istek ağırlaşır veya ek vergi gelir. Hiçbir zaman oyun sonu getirmez.
+- 💡 **Kasaba kademesinde** yıllık gümüş vergisi eklenir (Bölüm 15).
+
+---
+
+## 15. Ticaret
+
+- 💡 **Tüccar karakolu** nehir veya yol kenarına kurulur. Tüccarlar mevsimlik gelir (yılda 2–4 kez). Her tüccar farklı mallar getirir: tohum, hayvan, alet, tuz, şifalı bitki.
+- ✅ **Önce takas, sonra gümüş:** Köy kademesine kadar ticaret takasla yapılır; her malın bir değeri vardır. **Kasaba kademesinde gümüş para** gelir ve tüccarlarla alışverişte ve lordun yıllık vergisinde kullanılır.
+- 💡 **Doygunluk:** Aynı malı çok satarsan fiyatı düşer ve yavaşça toparlanır. Fazlanın akabileceği bir yer olur ama sınırsız kâr kapısı olmaz.
+- Tüccarlar hastalık getirebilir (Bölüm 10).
+- Yeni ürün ve hayvan türleri ilk kez tüccar aracılığıyla edinilebilir (Banished tarzı).
+
+---
+
+## 16. Olaylar ve krizler
+
+**Kural:** Olumsuz olaylar ya önceden duyurulur ya da oyuncunun önlem alabileceği bir yapısı olur (kuyu, şifacı, yangın kovası…).
+
+| Olay | Sıklık | Önlem |
+|---|---|---|
+| Sert kış | Yaz sonunda duyurulur | Yakacak, taş ev, giysi |
+| Kuraklık | İlkbaharda belirtisi görülür | Ürün çeşitliliği, sulama (ileride), stok |
+| Salgın | Nadir | Kuyu, şifacı, karantina |
+| Yangın | Kalabalık ahşap yapılarda | Kuyu, aralıklı yerleşim |
+| Kurtlar | Otlak hayvanlarına saldırır | Çit, çoban |
+| Bereketli yıl | Olumlu | — |
+| Göçmen kafilesi | Olumlu / riskli | Kabul veya ret |
+| Gezgin keşiş | Olumlu: bilgi veya şifa | — |
+
+---
+
+## 17. Denge felsefesi ve test düzeneği
+
+### 17.1 Hedef eğriler
+Makul oynayan bir köy için:
+- **Gıda stoğu:** 3. yıldan sonra 0,5–1,5 yıllık tüketim düzeyinde dalgalanır. Bozulma sayesinde sınırsız büyümez.
+- **Nüfus artışı:** Koşullar iyiyken yılda %2–4. Ev yetersizse yatay seyreder.
+- **Doğum ve ölüm dengesi:** Kurucu neslin yaşlanmasıyla 25–40. yıllarda bir "nüfus dalgası" oluşur. Oyuncu bunu önceden görebilmeli (yaş piramidi grafiği).
+- **Kıtlık:** Ancak oyuncu kararlarının sonucu olarak çıkar ve **en az bir mevsim önce** uyarı verir.
+
+### 17.2 Otomatik denge testi
+- Simülasyon grafiksiz (Node.js) koşar. Aynı tohumla aynı sonucu verir.
+- **Bot stratejileriyle** 50–100 yıllık oyunlar oynatılır:
+  - **Pasif oyuncu** (hiçbir şey yapmaz): Yavaş çöküş beklenir.
+  - **Makul oyuncu** (basit kurallarla genişler): Sağlıklı büyüme beklenir.
+  - **Açgözlü genişleyici:** Kriz ve toparlanma beklenir.
+  - **Gıda ihmalcisi:** Kıtlık uyarısı ve ardından açlık beklenir.
+- Her koşu nüfus, gıda, yakacak, ölüm sebepleri ve yaş piramidi grafikleri üretir. Hedef eğrilerden sapma otomatik olarak işaretlenir.
+
+### 17.3 Oyuncuya görünen tahminler
+Mobilde ekonomiyi okumayı kolaylaştırmak için:
+- "Mevcut stokla kışa **X ay** yiyecek ve **Y ay** yakacak var."
+- "Aletlerin %Z'si bu yıl eskiyecek."
+- "Önümüzdeki 5 yılda N kişi emeklilik yaşına girecek."
+
+---
+
+## 18. Kamera, kontroller ve arayüz
+
+- ✅ **Görünüm:** 3D, **izometrik ortografik kamera**.
+- 💡 **Kamera:** 90° adımlarla döner, yakınlaştırma 3 kademe + serbest. Mobilde düşük bir eğim ayarı da olabilir.
+- 💡 **Dokunmatik:**
+  - Tek parmak sürükle: kaydır.
+  - İki parmak: yakınlaştır ve döndür.
+  - Dokun: seç.
+  - Uzun bas: bilgi.
+- 💡 **Masaüstü:** WASD/oklar, fare tekerleği, Q/E ile döndürme, kısayollar.
+- 💡 **Arayüz** prototipin parşömen stilini korur:
+  - **Üst çubuk:** Tarih/mevsim, hız, kritik kaynaklar, uyarı zili.
+  - **Alt menü:** İnşa et, meslekler, köy (nüfus, aileler, yaş piramidi), ekonomi (stoklar, grafikler, tahminler), teknoloji.
+  - **Bina yerleştirme:** Hayalet önizleme, geçersiz konum kırmızı, onayla/iptal düğmeleri (mobilde parmağın altı görünmediği için).
+  - **Köylü kartı:** Kişisel bilgi, aile ağacı, yaşam günlüğü, takip et.
+- 💡 **Bildirim önceliği:**
+  - Kritik: açlık, salgın, yangın. Oyunu otomatik duraklatma seçeneği olur.
+  - Önemli: doğum, ölüm, evlilik.
+  - Bilgi.
+
+---
+
+## 19. Görsel ve ses yönü
+
+- ✅ Grafikler mekanikler oturduktan sonra ciddi biçimde geliştirilir. Şimdilik basit yer tutucu modeller kullanılır.
+- 💡 **Stil:** Sıcak renkli, okunaklı low-poly ortaçağ. Foundation'ın altın saat ışığı ilham olabilir.
+- 💡 **Kaynaklar:** Ücretsiz (CC0) low-poly ortaçağ paketleri (Kenney, Quaternius, KayKit), gerekirse ücretli paketler. Hepsi GLTF formatında, ortak bir ölçek ve palete uyarlanır.
+- 💡 **Mevsim görselleri:** Toprak ve ağaç renkleri değişir, kışın kar örtüsü, bacalardan duman.
+- ✅ **Gece/gündüz yok.** Hep gündüz ışığı; okunaklılık öncelikli. Köylüler uyku döngüsü olmadan çalışır; dinlenme ihtiyacı kısa molalarla karşılanır.
+- 💡 **Ses:** Ortam sesi (kuş, rüzgâr, nehir), iş sesleri (balta, örs), sade ortaçağ müziği. Telif sorunu olmayan kaynaklardan.
+
+---
+
+## 20. Kayıt sistemi
+
+- ✅ Kayıt şart. Oyun saatlerce sürer.
+- 💡 **Otomatik kayıt:** Her mevsim başında, 3 dönen yuva.
+- 💡 **Elle kayıt:** 5 yuva, isim ve küçük önizleme görseliyle.
+- 💡 **Dışa ve içe aktarma:** Kayıt dosyası olarak (sıkıştırılmış JSON). Cihaz değiştirmek veya yedeklemek için.
+- 💡 **Depolama:** Tarayıcıda IndexedDB.
+- ✅ **Mimari kural:** Oyun durumu yalnızca düz veriden oluşur, nesne referansı tutmaz (kimlik numaralarıyla bağlanır). Böylece kayıt basit ve güvenilir olur.
+- 💡 **Kayıt sürümü:** Kayıtta sürüm numarası tutulur. Oyun güncellenince eski kayıtlar dönüştürme adımlarıyla yeni sürüme taşınır.
+
+---
+
+## 21. Teknik mimari
+
+- 💡 **Dil ve araçlar:** TypeScript + Vite. Çıktı statik bir site olur (GitHub Pages veya Cloudflare Pages).
+- ✅ **3D:** Three.js (güncel sürüm).
+- 💡 **Katmanlar:**
+  1. **Simülasyon:** Saf TypeScript, tarayıcıya bağımlı değil. Sabit adımlı ve deterministiktir (tohumlu rastgele sayı). İleride Web Worker'a taşınabilir.
+  2. **Veri tanımları:** Bina, kaynak, tarif, meslek ve teknoloji tanımları ayrı veri dosyalarında durur. Denge ayarı kod değiştirmeden yapılır.
+  3. **Görselleştirme:** Three.js simülasyon durumunu okur ve çizer. Simülasyonu değiştirmez.
+  4. **Arayüz:** HTML/CSS katmanı. Tailwind CDN yerine derleme zamanında üretilen CSS.
+     - ✅ **Dil:** Oyun şimdilik yalnızca Türkçe. Ama tüm metinler en baştan ayrı bir dil dosyasında tutulur, kodun içine yazılmaz. Böylece İngilizce sonradan kolayca eklenir.
+  5. **Kayıt:** Serileştirme, sürüm dönüştürme, IndexedDB.
+  6. **Test:** Birim testleri (Vitest), grafiksiz denge koşucusu, grafik raporları.
+- 💡 **Performans hedefleri:**
+  - Orta segment telefonda 500 köylü ve 30+ FPS.
+  - Masaüstünde 60 FPS.
+  - Teknikler: InstancedMesh, kalite ayarları (gölge, çizim mesafesi, piksel oranı), görünmeyen nesnelerin güncellenmemesi.
+- 💡 **PWA:** Telefona yüklenebilir, çevrimdışı çalışır.
+
+---
+
+## 22. Yol haritası
+
+| Aşama | İçerik | Bitti sayılması için |
+|---|---|---|
+| **M0 — Kurulum** | Git, Vite + TS, klasör yapısı, GDD, CLAUDE.md | Boş proje tarayıcıda açılıyor |
+| **M1 — Simülasyon çekirdeği** | Takvim, köylüler, yaşam döngüsü, gıda, yakacak, temel binalar (soyut), denge koşucusu | 100 yıllık grafiksiz koşu, grafiklerde hedef eğriler |
+| **M2 — Dünya ve 3D** | Harita üretimi, ortografik kamera, dokunmatik kontroller, bina yerleştirme, köylü hareketi (yer tutucu modeller), kayıt altyapısı | Haritada köy kurup kaydedip geri yüklenebiliyor |
+| **M3 — Ekonomi derinliği** | Üretim zincirleri, depolama, bozulma, aşınma, lojistik, tarla alanları, toprak verimi | Denge testleri tüm zincirlerle geçiyor |
+| **M4 — Mobil arayüz** | Tüm paneller, tahminler, grafikler, bildirimler | Telefonda baştan sona oynanabilir |
+| **M5 — Hayatın dokusu** | Hastalık, mutluluk, şapel/meyhane, göç, olaylar, ticaret | 3 saatlik oyun testi ilginç geçiyor |
+| **M6 — İlerleme** | Kademeler, teknoloji ağacı, ev yükseltme, uzun vadeli hedef | 20 saatlik kayıtta hedef kalıyor |
+| **M7 — Grafik ve ses** | Asset paketleri, mevsim görselleri, ışık, ses ve müzik | — |
+| **M8 — Cila ve yayın** | PWA, performans, eğitim (öğretici), yayın | İlk halka açık sürüm |
+
+---
+
+## 23. Karar günlüğü
+
+**2026-12-04 (v0.2):**
+1. **Uzun vadeli hedef:** Serbest oyun + başarımlar, üstüne lord istekleri (Bölüm 14.1). Senaryolar yok.
+2. **Başlangıç:** 3 zorluk seviyesi: Kolay, Normal, Zor (Bölüm 12.0).
+3. **Lojistik:** Banished tarzı "küresel ama yerleşik" envanter (Bölüm 7.4).
+4. **Bina bakımı:** Şimdilik yok (Bölüm 7.6).
+5. **Gece/gündüz:** Yok; hep gündüz (Bölüm 19).
+6. **Din:** Orta derinlik: şapel/kilise, rahip, bayramlar (Bölüm 11.1).
+7. **Para:** Önce takas, kasaba kademesinde gümüş (Bölüm 15).
+8. **Dil:** Türkçe, çeviriye hazır altyapıyla (Bölüm 21).
+
+## 24. Açık sorular
+
+Şu an açık soru yok. Yeni sorular çıktıkça buraya eklenecek.
