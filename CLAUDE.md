@@ -54,9 +54,11 @@ tests/      Vitest testleri
 
 ## Yol haritası durumu
 
-GDD Bölüm 22'deki aşamalar. **Şu an: M0–M3 tamamlandı → sırada M4 (mobil arayüz: tüm paneller, tahminler, grafikler, bildirimler).**
+GDD Bölüm 22'deki aşamalar. **Şu an: M0–M3 tamamlandı; M4 (arayüz: paneller, tahminler, grafikler, bildirimler) ilk sürümüyle kuruldu, gerçek telefonda oyun testi bekliyor.**
 
 Harita GameState'te saklanmaz; `sim/map.ts` tohumdan üretir ve önbelleğe alır. Yerleşimden türeyen ızgaralar (doluluk, engel, yol) `sim/placement.ts` içinde `layoutVersion`'a göre önbelleğe alınır: bina kurulunca, bitince, yıkılınca ya da yol değişince `state.layoutVersion` artırılmalı. Yürüme mesafeleri (`sim/systems/logistics.ts`) de aynı sürümle önbelleğe alınır.
+
+M4 arayüzü: telefon ve masaüstü aynı koddan, 900 px kırılımıyla (`styles.css`). Paneller `ui/panel.ts` tabanından türer (aynı anda tek panel; içerik yalnızca `key()` değişince çizilir). Alt çubuk `ui/nav-bar.ts`; tahmin ve uyarılar `sim/forecast.ts` (durumdan türetilir); grafik geçmişi `GameState.history` (`sim/systems/history.ts`, ay başı örnek, son 10 yıl aylık + tüm oyun yıllık).
 
 M3'te eklenen önemli parçalar: `sim/storage.ts` (depo kapasitesi, `store()`), `sim/trees.ts` + `sim/systems/nature.ts` (orman, av, balık), `sim/systems/wear.ts` (alet/giysi), `sim/systems/logistics.ts` (yürüme verimi), `sim/roads.ts` (yol/köprü planı), `sim/siting.ts` (botlar ve başlangıç için akıllı yer seçimi). Önbellekler durumun parçası değildir; sonucu etkileyen her şey durumdan türetilmeli (ör. `Building.nearTrees` durumda tutulur ki kayıttan sonra da aynı sonuç çıksın).
 

@@ -43,6 +43,8 @@ export function deserialize(json: string): GameState {
     state = migrate(state);
   }
   const result = state as unknown as GameState;
+  // M4 öncesi geliştirme kayıtlarında grafik geçmişi yok (M8'e kadar sürüm 1'de kalınır).
+  result.history ??= { monthly: [], yearly: [] };
   result.saveVersion = SAVE_VERSION;
   return result;
 }

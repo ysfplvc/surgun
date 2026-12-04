@@ -13,6 +13,7 @@ import { suggestSite } from './siting';
 import { addLog } from './log';
 import { createRng, nextFloat } from './rng';
 import type { GameState } from './state';
+import { recordHistory } from './systems/history';
 import { rollYearWeather } from './systems/weather';
 
 /** Diziden tekrar etmeden isim seçer. */
@@ -54,6 +55,7 @@ export function createInitialState(seed: number, difficulty: Difficulty = 'norma
       toolsUsed: 0,
       clothesUsed: 0,
     },
+    history: { monthly: [], yearly: [] },
     layoutVersion: 0,
     roads: [],
     trees: { felled: {}, planted: {} },
@@ -134,5 +136,6 @@ export function createInitialState(seed: number, difficulty: Difficulty = 'norma
 
   rollYearWeather(state);
   addLog(state, 'log.arrival', 'info', { families: START_FAMILIES.length, people: state.citizens.length });
+  recordHistory(state);
   return state;
 }

@@ -42,6 +42,8 @@ export interface GameState {
   /** Son ~90 günde yenen gıdanın gruplara göre payı (çeşitlilik için). */
   diet: Record<FoodGroup, number>;
   stats: Stats;
+  /** Grafikler için aylık ve yıllık örnekler (GDD 17.3, 18). */
+  history: History;
   log: LogEntry[];
 }
 
@@ -163,6 +165,30 @@ export interface Stats {
   /** Kullanılan alet ve giysi sayısı. */
   toolsUsed: number;
   clothesUsed: number;
+}
+
+/** Bir anın özeti (grafikler). Doğum ve ölüm oyun başından beri toplamdır. */
+export interface HistorySample {
+  tick: number;
+  population: number;
+  children: number;
+  elders: number;
+  food: number;
+  firewood: number;
+  logs: number;
+  stone: number;
+  tools: number;
+  clothes: number;
+  health: number;
+  births: number;
+  deaths: number;
+}
+
+export interface History {
+  /** Ay başı örnekleri (son HISTORY_MONTHS ay). */
+  monthly: HistorySample[];
+  /** Yıl başı örnekleri (oyunun tamamı). */
+  yearly: HistorySample[];
 }
 
 export interface LogEntry {

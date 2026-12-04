@@ -75,6 +75,37 @@ export function setWorkers(state: GameState, buildingId: number, count: number):
   return { ok: true };
 }
 
+/**
+ * Bir bina türündeki toplam işçi isteğini ayarlar (İşler paneli).
+ * Artış en boş binaya (istenen / en çok oranı en düşük), azalış en kalabalık
+ * binadan yapılır; eşitlikte kimlik sırası (deterministik).
+ */
+export function setJobWorkers(state: GameState, type: BuildingType, total: number): CommandResult {
+  const list = state.buildings.filter((b) => b.type === type && b.complete && BUILDINGS[b.type].job);
+  if (list.length === 0) return { ok: false, reason: 'cmd.noSuchBuilding' };
+  const capacity = list.reduce((s, b) => s + maxWorkersOf(b), 0);
+  const target = Math.max(0, Math.min(capacity, Math.floor(total)));
+  let current = list.reduce((s, b) => s + b.desiredWorkers, 0);
+  while (current < target) {
+    let best: (typeof list)[number] | null = null;
+    for (const b of list) {
+      if (b.desiredWorkers >= maxWorkersOf(b)) continue;
+      if (!best || b.desiredWorkers / maxWorkersOf(b) < best.desiredWorkers / maxWorkersOf(best)) best = b;
+    }
+    if (!best) break;
+    best.desiredWorkers++;
+    current++;
+  }
+  while (current > target) {
+    let best: (typeof list)[number] | null = null;
+    for (const b of list) if (b.desiredWorkers > 0 && (!best || b.desiredWorkers >= best.desiredWorkers)) best = b;
+    if (!best) break;
+    best.desiredWorkers--;
+    current--;
+  }
+  return { ok: true };
+}
+
 /** Tarlanın gelecek ekim döneminde ekeceği ürünü seçer. */
 export function setFieldCrop(state: GameState, buildingId: number, crop: CropId): CommandResult {
   const b = findBuilding(state, buildingId);

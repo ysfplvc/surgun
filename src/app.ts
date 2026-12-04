@@ -17,12 +17,20 @@ import {
   type SlotId,
 } from './save/storage';
 import { dateFromTick, monthDef } from './sim/calendar';
-import { buildRoad, canAfford, demolishBuilding, placeBuilding, removeRoad, setFieldCrop, setWorkers } from './sim/commands';
+import { buildRoad, canAfford, demolishBuilding, placeBuilding, removeRoad, setFieldCrop, setJobWorkers, setWorkers } from './sim/commands';
+import { activeAlerts, type Alert } from './sim/forecast';
 import type { Site } from './sim/entities';
 import { buildingAt, footprintOf, maxWorkersOf, placementProblem } from './sim/placement';
 import { planRoad, roadLine } from './sim/roads';
 import { createInitialState, FixedStepClock, runTicks } from './sim/simulation';
 import type { GameState, Speed } from './sim/state';
+import { TICKS_PER_DAY } from './data/calendar';
+import { AlertsPanel } from './ui/alerts-panel';
+import { EconomyPanel } from './ui/economy-panel';
+import { JobsPanel } from './ui/jobs-panel';
+import { NavBar, PANEL_SHORTCUTS } from './ui/nav-bar';
+import type { Panel, PanelId } from './ui/panel';
+import { VillagePanel } from './ui/village-panel';
 import { BuildingCard } from './ui/building-card';
 import { BUILDING_ICONS, BuildMenu, costText, materialsText, PlacementBar } from './ui/build-menu';
 import { toast } from './ui/dom';
@@ -30,6 +38,9 @@ import { Hud } from './ui/hud';
 import { GameMenu, MainMenu, SavePanel } from './ui/menus';
 
 const STEWARD_KEY = 'surgun.steward';
+const AUTO_PAUSE_KEY = 'surgun.autoPause';
+/** Bu genişliğin altında telefon düzeni: paneller alttan açılır, aynı anda tek şey görünür. */
+const MOBILE_QUERY = window.matchMedia('(max-width: 899px)');
 
 type Tile = { x: number; y: number };
 
@@ -59,10 +70,18 @@ export class App {
   private lastSeasonKey = -1;
   private placing: Placing | null = null;
   private savePanelFrom: 'main' | 'game' = 'game';
+  private autoPause = localStorage.getItem(AUTO_PAUSE_KEY) !== '0';
+  private openPanelId: PanelId | null = null;
+  private alerts: Alert[] = [];
+  private alertDay = -1;
 
   private readonly renderer: GameRenderer;
   private readonly hud: Hud;
   private readonly buildMenu: BuildMenu;
+  private readonly nav: NavBar;
+  private readonly panels: Record<PanelId, Panel>;
+  private readonly villagePanel: VillagePanel;
+  private readonly alertsPanel: AlertsPanel;
   private readonly placementBar: PlacementBar;
   private readonly card: BuildingCard;
   private readonly mainMenu: MainMenu;
@@ -80,10 +99,38 @@ export class App {
       rotateCamera: (dir) => this.renderer.isoCamera.rotate(dir),
       zoomCamera: (factor) => this.renderer.isoCamera.zoomBy(factor),
       resetCamera: () => this.renderer.isoCamera.reset(),
+      openPanel: (id) => this.openPanel(id),
     });
     this.buildMenu = new BuildMenu(uiRoot, {
       startPlacing: (type) => this.startPlacing(type),
       startRoad: (remove) => this.startRoad(remove),
+      close: () => this.openPanel(null),
+    });
+    const close = () => this.openPanel(null);
+    this.villagePanel = new VillagePanel(uiRoot, {
+      focusTile: (x, y) => {
+        this.renderer.focusTile(x, y);
+        if (MOBILE_QUERY.matches) this.openPanel(null);
+      },
+      close,
+    });
+    this.alertsPanel = new AlertsPanel(uiRoot, {
+      toggleAutoPause: () => {
+        this.autoPause = !this.autoPause;
+        localStorage.setItem(AUTO_PAUSE_KEY, this.autoPause ? '1' : '0');
+      },
+      autoPause: () => this.autoPause,
+      close,
+    });
+    this.panels = {
+      build: this.buildMenu,
+      jobs: new JobsPanel(uiRoot, { setJobWorkers: (type, n) => setJobWorkers(this.state, type, n), close }),
+      village: this.villagePanel,
+      economy: new EconomyPanel(uiRoot, { close }),
+      alerts: this.alertsPanel,
+    };
+    this.nav = new NavBar(uiRoot, {
+      toggle: (id) => this.openPanel(this.openPanelId === id ? null : id),
       openMenu: () => this.openGameMenu(),
     });
     this.placementBar = new PlacementBar(uiRoot, {
@@ -163,7 +210,8 @@ export class App {
     if (this.playing) {
       this.hud.update(this.state, this.speed);
       this.card.update(this.state);
-      this.buildMenu.update(this.state);
+      this.updateAlerts();
+      if (this.openPanelId) this.panels[this.openPanelId].update(this.state);
     }
   }
 
@@ -178,7 +226,12 @@ export class App {
     this.selectBuilding(null);
     this.renderer.setWorld(state);
     this.hud.reset();
-    this.buildMenu.setVisible(true);
+    this.openPanel(null);
+    this.nav.setVisible(true);
+    // Yüklenen köyde zaten olan uyarılar oyunu durdurmasın.
+    this.alertDay = -1;
+    this.alerts = [];
+    this.updateAlerts(true);
     this.mainMenu.close();
     this.gameMenu.close();
     this.savePanel.close();
@@ -199,7 +252,8 @@ export class App {
     this.playing = false;
     this.stopPlacing();
     this.selectBuilding(null);
-    this.buildMenu.setVisible(false);
+    this.openPanel(null);
+    this.nav.setVisible(false);
     this.gameMenu.close();
     this.savePanel.close();
     this.state = createInitialState(randomSeed());
@@ -300,7 +354,42 @@ export class App {
 
   private openGameMenu(): void {
     this.stopPlacing();
+    this.openPanel(null);
     this.gameMenu.open(this.steward);
+  }
+
+  // ---------- Paneller ve uyarılar ----------
+
+  /** Tek panel açık kalır. Telefonda panel açılınca bina kartı kapanır. */
+  private openPanel(id: PanelId | null): void {
+    if (!this.playing) id = null;
+    if (id && this.placing) this.stopPlacing();
+    this.openPanelId = id;
+    for (const [pid, panel] of Object.entries(this.panels) as [PanelId, Panel][]) panel.setOpen(pid === id);
+    this.nav.setActive(id);
+    document.body.classList.toggle('panel-open', id !== null);
+    if (id && MOBILE_QUERY.matches) this.selectBuilding(null);
+  }
+
+  /**
+   * Uyarılar günde bir hesaplanır. Yeni bir kritik uyarı çıkarsa ve ayar
+   * açıksa oyun duraklar (GDD 18).
+   */
+  private updateAlerts(initial = false): void {
+    const day = Math.floor(this.state.tick / TICKS_PER_DAY);
+    if (day === this.alertDay) return;
+    this.alertDay = day;
+    const before = new Set(this.alerts.filter((a) => a.level === 'critical').map((a) => a.key));
+    this.alerts = activeAlerts(this.state);
+    const fresh = this.alerts.find((a) => a.level === 'critical' && !before.has(a.key));
+    if (fresh && !initial && this.autoPause && this.speed !== 0) {
+      this.speed = 0;
+      toast(t('alerts.paused', { text: t(fresh.key, fresh.params) }), 'error');
+    }
+    const critical = this.alerts.some((a) => a.level === 'critical');
+    this.nav.setBadge(this.alerts.length, critical);
+    this.hud.setAlerts(this.alerts);
+    this.alertsPanel.setAlerts(this.alerts);
   }
 
   // ---------- Seçim ve yerleştirme ----------
@@ -329,11 +418,13 @@ export class App {
   }
 
   private selectBuilding(id: number | null): void {
+    if (id !== null && MOBILE_QUERY.matches && this.openPanelId) this.openPanel(null);
     this.card.show(id);
     this.renderer.select(id);
   }
 
   private startPlacing(type: BuildingType): void {
+    this.openPanel(null);
     this.selectBuilding(null);
     if (type === 'field') {
       const c = this.renderer.centerTile();
@@ -346,6 +437,7 @@ export class App {
   }
 
   private startRoad(remove: boolean): void {
+    this.openPanel(null);
     this.selectBuilding(null);
     this.placing = { kind: 'road', remove, a: null, b: null };
   }
@@ -438,10 +530,14 @@ export class App {
     else if (e.code === 'Enter' && this.placing) this.confirmPlacement();
     else if (e.code === 'Escape') {
       if (this.placing) this.stopPlacing();
+      else if (this.openPanelId) this.openPanel(null);
       else if (this.card.selected !== null) this.selectBuilding(null);
       else if (this.gameMenu.isOpen) this.gameMenu.close();
       else this.openGameMenu();
-    } else if (e.code === 'KeyB') this.buildMenu.toggle();
+    } else {
+      const panel = (Object.keys(PANEL_SHORTCUTS) as PanelId[]).find((id) => PANEL_SHORTCUTS[id].code === e.code);
+      if (panel) this.openPanel(this.openPanelId === panel ? null : panel);
+    }
   }
 
   // ---------- Geliştirici ----------

@@ -15,6 +15,7 @@ import {
 } from './systems/lifecycle';
 import { runProduction, type WorkDay } from './systems/production';
 import { homeOf, travelFactor } from './systems/logistics';
+import { recordHistory } from './systems/history';
 import { monthlyNature } from './systems/nature';
 import { monthlySpoilage } from './systems/spoilage';
 import { equipCitizens, wearOut } from './systems/wear';
@@ -45,6 +46,7 @@ export function step(state: GameState): void {
 }
 
 function runMonth(state: GameState, month: number): void {
+  recordHistory(state);
   monthlyWeather(state, month);
   monthlyFarming(state, month);
   monthlyNature(state);

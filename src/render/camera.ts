@@ -63,6 +63,11 @@ export class IsoCamera {
     this.target.copy(this.home);
   }
 
+  /** Kamerayı bir noktaya kaydırır (ev noktası değişmez). */
+  panTo(x: number, z: number): void {
+    this.target.set(x, 0, z);
+  }
+
   reset(): void {
     this.target.copy(this.home);
     this.viewHeight = DEFAULT_VIEW_HEIGHT;

@@ -473,7 +473,7 @@ Makul oynayan bir köy için:
 - Her koşu nüfus, gıda, yakacak, ölüm sebepleri ve yaş piramidi grafikleri üretir. Hedef eğrilerden sapma otomatik olarak işaretlenir.
 
 ### 17.3 Oyuncuya görünen tahminler
-Mobilde ekonomiyi okumayı kolaylaştırmak için:
+Mobilde ekonomiyi okumayı kolaylaştırmak için (✅ Ekonomi → Tahminler, M4):
 - "Mevcut stokla kışa **X ay** yiyecek ve **Y ay** yakacak var."
 - "Aletlerin %Z'si bu yıl eskiyecek."
 - "Önümüzdeki 5 yılda N kişi emeklilik yaşına girecek."
@@ -489,14 +489,17 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için:
   - İki parmak: yakınlaştır ve döndür.
   - Dokun: seç.
   - Uzun bas: bilgi.
-- 💡 **Masaüstü:** WASD/oklar, fare tekerleği, Q/E ile döndürme, kısayollar.
+- ✅ **Masaüstü:** WASD/oklar, fare tekerleği, Q/E ile döndürme. Kısayollar: B inşa, J işler, K köy, G ekonomi, N bildirimler, Y yol, Esc menü/kapat.
+- ✅ **İki düzen, tek kod:** Ekran 900 px'ten darsa telefon düzeni (alt sekme çubuğu ekrana yayılır, paneller alttan çekmece olarak açılır, aynı anda tek şey görünür). Genişse masaüstü düzeni (paneller sağa yaslanır, bina kartı solda, köy günlüğü sol altta; harita ile yan yana kullanılır).
 - 💡 **Arayüz** prototipin parşömen stilini korur:
   - **Üst çubuk:** Tarih/mevsim, hız, kritik kaynaklar, uyarı zili.
-  - **Alt menü:** İnşa et, meslekler, köy (nüfus, aileler, yaş piramidi), ekonomi (stoklar, grafikler, tahminler), teknoloji.
+  - ✅ **Alt menü:** İnşa, İşler (meslek başına − / + ile işçi isteği), Köy (özet, yaş piramidi, köylü listesi), Ekonomi (stoklar ve 12 aylık değişim, tahminler, grafikler), Bildirimler, Menü. Teknoloji M6'da eklenecek.
+  - ✅ **Kaynak çipleri** dokunulabilir: ilgili paneli açar.
   - **Bina yerleştirme:** Hayalet önizleme, geçersiz konum kırmızı, onayla/iptal düğmeleri (mobilde parmağın altı görünmediği için).
-  - **Köylü kartı:** Kişisel bilgi, aile ağacı, yaşam günlüğü, takip et.
-- 💡 **Bildirim önceliği:**
-  - Kritik: açlık, salgın, yangın. Oyunu otomatik duraklatma seçeneği olur.
+  - **Köylü kartı:** ✅ Kişisel bilgi, iş, ev, sağlık, tokluk, alet/giysi, eş, anne-baba ve çocuklar (dokunarak gezilir), haritada göster. 💡 Yaşam günlüğü ve takip et sonraya.
+- ✅ **Bildirim önceliği:**
+  - Kritik: açlık, gıdanın 2 aydan az kalması, soğukta yakacağın bitmesi, kışın evsiz aile (salgın ve yangın M5'te). Yeni bir kritik uyarıda oyun kendiliğinden duraklar (varsayılan açık, Bildirimler panelinden kapatılır); haritanın üstünde kırmızı şerit görünür.
+  - Uyarı: gıda 6 aydan az, yakacak önümüzdeki kışa yetmiyor, depo dolu, aletsiz çalışan, giysisiz köylü, inşaat için boşta işçi yok.
   - Önemli: doğum, ölüm, evlilik.
   - Bilgi.
 
@@ -604,6 +607,14 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için:
 - Haritada demir yatakları: başlangıç yakasında 20–32 karo uzakta bir yatak garanti. Maden yatağa en fazla 2 karo olmalı.
 - Botlar kaynak binalarını ulaşılabilir orman kenarına kurar, depo doldukça stok alanı/ambar/depo yapar, ormancı çalıştırır, zincirleri ihtiyaç kadar işletir ve tarlalarda ürün nöbeti uygular.
 - Yeni denge denetimleri: "alet ve giysi" (aletsiz/giysisiz oranı %5 altında) ve "üretim zincirleri çalışır" (30 yılı gören her köyde alet, giysi ve ekmek üretilir).
+
+**2026-12-04 (M4 sırasında):**
+- Arayüz hem telefon hem masaüstü tarayıcıya uygun olacak (kullanıcı kararı). Tek kod, 900 px kırılım (Bölüm 18).
+- Grafikler için geçmiş kayda yazılır: her ay başı bir örnek (son 10 yıl) ve her yıl başı bir örnek (tüm oyun). Nüfus, gıda, yakacak, kütük, taş, alet, giysi, sağlık, doğum ve ölüm toplamları.
+- Tahminler (Bölüm 17.3) ve uyarılar durumdan türetilir, kayda yazılmaz. Yakacak tahmini "önümüzdeki 12 ayın (bir kışın) ihtiyacı"na göre verilir; yakacak uyarısı sonbahar ve kışta ihtiyacın tamamı, yazın yarısı karşılanmıyorsa çıkar.
+- Uyarı eşikleri src/data/economy.ts'te (gıda kritik 2 ay, düşük 6 ay, depo %95).
+- İşler panelinde işçi isteği meslek başına verilir; artış en boş binaya, azalış en kalabalık binaya dağıtılır (komut: setJobWorkers).
+- Grafik renkleri parşömen zeminde renk körlüğü ve kontrast denetiminden geçti (mavi #2f6fb0, kiremit #c0532a).
 
 ## 24. Açık sorular
 

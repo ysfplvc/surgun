@@ -144,6 +144,11 @@ export class GameRenderer {
     return worldToTile(f.x, f.z);
   }
 
+  /** Kamerayı bir karoya kaydırır (ör. köylü kartından "haritada göster"). */
+  focusTile(x: number, y: number): void {
+    this.isoCamera.panTo(tileToWorldX(x), tileToWorldZ(y));
+  }
+
   showGhost(type: BuildingType, site: Site, valid: boolean): void {
     const r = footprintOf(type, site);
     this.tileGhost.count = 0;

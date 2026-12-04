@@ -1,0 +1,97 @@
+import { t } from '../i18n';
+import { dateFromTick, monthDef } from '../sim/calendar';
+import type { Alert } from '../sim/forecast';
+import type { GameState, LogEntry } from '../sim/state';
+import { button, el } from './dom';
+import { Panel, section, segmented } from './panel';
+
+export interface AlertsPanelActions {
+  toggleAutoPause(): void;
+  autoPause(): boolean;
+  close(): void;
+}
+
+type Filter = 'all' | 'people' | 'problems';
+
+const PEOPLE_KEYS = ['log.birth', 'log.death.', 'log.marriage', 'log.stillbirth', 'log.orphansAdopted', 'log.movedIn', 'log.movedUp'];
+
+function matches(entry: LogEntry, filter: Filter): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'problems') return entry.severity === 'warn' || entry.severity === 'bad';
+  return PEOPLE_KEYS.some((k) => entry.key.startsWith(k));
+}
+
+export function logDate(tick: number): string {
+  const d = dateFromTick(tick);
+  return `${d.day + 1} ${t(monthDef(d.month).nameKey)} ${d.year}`;
+}
+
+/**
+ * Bildirimler paneli (GDD 18): şu anki uyarılar (önce kritikler), süzülebilir
+ * köy günlüğü ve "kritik uyarıda duraklat" ayarı.
+ */
+export class AlertsPanel extends Panel {
+  private filter: Filter = 'all';
+  private alerts: readonly Alert[] = [];
+  private readonly autoPauseBtn: HTMLButtonElement;
+  private readonly content = el('div');
+
+  constructor(root: HTMLElement, private readonly actions: AlertsPanelActions) {
+    super(root, t('alerts.title'), () => actions.close());
+    this.autoPauseBtn = button('', () => {
+      actions.toggleAutoPause();
+      this.invalidate();
+    }, 'btn btn-lg btn-wide');
+    this.body.append(this.content, this.autoPauseBtn);
+  }
+
+  /** App her karede güncel uyarıları verir. */
+  setAlerts(alerts: readonly Alert[]): void {
+    this.alerts = alerts;
+  }
+
+  protected override key(state: GameState): string {
+    const last = state.log[state.log.length - 1];
+    const alerts = this.alerts.map((a) => `${a.key}${JSON.stringify(a.params ?? {})}`).join(';');
+    return `${this.filter}|${last?.tick}|${state.log.length}|${alerts}|${this.actions.autoPause()}`;
+  }
+
+  protected render(state: GameState): void {
+    const active = el('div', 'alert-list');
+    if (this.alerts.length === 0) active.append(el('div', 'alert-row ok', `✔ ${t('alerts.none')}`));
+    for (const a of this.alerts) {
+      active.append(el('div', `alert-row ${a.level}`, `${a.level === 'critical' ? '⛔' : '⚠'} ${t(a.key, a.params)}`));
+    }
+
+    const log = el('div', 'log-list');
+    const entries = state.log.filter((e) => matches(e, this.filter)).reverse();
+    if (entries.length === 0) log.append(el('p', 'panel-empty', t('alerts.empty')));
+    for (const e of entries) {
+      const row = el('div', `log-row ${e.severity}`);
+      row.append(el('span', 'log-date', logDate(e.tick)), el('span', '', t(e.key, e.params)));
+      log.append(row);
+    }
+
+    this.content.replaceChildren(
+      section(t('alerts.active')),
+      active,
+      section(t('alerts.log')),
+      segmented<Filter>(
+        [
+          { id: 'all', label: t('alerts.filter.all') },
+          { id: 'people', label: t('alerts.filter.people') },
+          { id: 'problems', label: t('alerts.filter.problems') },
+        ],
+        this.filter,
+        (filter) => {
+          this.filter = filter;
+          this.invalidate();
+        },
+      ),
+      log,
+    );
+    const on = this.actions.autoPause();
+    this.autoPauseBtn.textContent = t(on ? 'alerts.autoPauseOn' : 'alerts.autoPauseOff');
+    this.autoPauseBtn.classList.toggle('active', on);
+  }
+}

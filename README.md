@@ -23,12 +23,19 @@ Tarayıcıda http://localhost:5173 adresini aç. Telefondan denemek için bilgis
 | Yakınlaştırma | Fare tekerleği | İki parmak |
 | Döndürme | Q / E | Sağdaki ↺ ↻ düğmeleri |
 | Hız | Boşluk (duraklat), 1 / 2 / 3 | Üstteki hız düğmeleri |
-| İnşa et | B veya sağ alttaki 🔨 | 🔨 İnşa et |
+| İnşa et | B veya alttaki 🔨 | 🔨 İnşa |
+| İşler (işçi dağıtımı) | J veya 👷 | 👷 İşler |
+| Köy (nüfus, piramit, köylüler) | K veya 👪 | 👪 Köy |
+| Ekonomi (stok, tahmin, grafik) | G veya 📊 | 📊 Ekonomi |
+| Bildirimler ve günlük | N veya 🔔 | 🔔 Bildirim |
 | Yerleştirme | Tıkla: yeri seç, R: döndür, Enter: onayla, Esc: iptal | Dokun: yeri seç, ↻ ✓ ✕ düğmeleri |
 | Tarla çizme | İki köşeye tıkla, Enter | İki köşeye dokun, ✓ |
 | Yol / köprü | Y veya İnşa et → Yollar; başa ve sona tıkla, Enter | İnşa et → Yollar; başa ve sona dokun, ✓ |
 | Bina bilgisi | Binaya tıkla | Binaya dokun |
+| Kaynak ayrıntısı | Üstteki çiplere tıkla | Çiplere dokun |
 | Menü (kaydet / yükle) | Esc veya ☰ | ☰ |
+
+Ekran 900 px'ten genişse paneller sağa yaslanır ve haritayla yan yana kullanılır; daha darsa alttan açılır. Kritik bir uyarı (açlık, yakacak bitmesi, kışın evsizlik) çıkınca oyun kendiliğinden duraklar; Bildirimler panelinden kapatılabilir.
 
 Oyun her mevsim başında otomatik kaydeder (3 dönen yuva). Elle kayıt için 5 yuva vardır; kayıtlar dosyaya aktarılıp başka cihazda açılabilir.
 

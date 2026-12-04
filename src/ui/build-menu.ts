@@ -7,6 +7,7 @@ import type { Site } from '../sim/entities';
 import { costOf } from '../sim/placement';
 import type { GameState } from '../sim/state';
 import { button, el } from './dom';
+import { Panel, section } from './panel';
 
 /** Bina simgeleri (yer tutucu; M7'de çizimlerle değişecek). */
 export const BUILDING_ICONS: Record<BuildingType, string> = {
@@ -58,36 +59,23 @@ export function costText(type: BuildingType, site?: Pick<Site, 'w' | 'h'>): stri
 export interface BuildMenuActions {
   startPlacing(type: BuildingType): void;
   startRoad(remove: boolean): void;
-  openMenu(): void;
+  close(): void;
 }
 
-/**
- * Alt araç çubuğu (İnşa et, Menü) ve inşa paneli (GDD 18).
- */
-export class BuildMenu {
-  private readonly panel = el('div', 'parchment-card build-panel');
+/** İnşa paneli (GDD 18): kategorilere ayrılmış binalar ve yollar. */
+export class BuildMenu extends Panel {
   private readonly cards = new Map<BuildingType, HTMLButtonElement>();
-  private readonly toolbar = el('div', 'hud-glass toolbar');
-  private open = false;
 
   constructor(root: HTMLElement, actions: BuildMenuActions) {
-    const buildBtn = button(`🔨 ${t('ui.build')}`, () => this.toggle(), 'btn btn-lg');
-    const menuBtn = button('☰', () => actions.openMenu(), 'btn btn-lg', t('ui.menu'));
-    this.toolbar.append(buildBtn, menuBtn);
-
-    const head = el('div', 'panel-head');
-    head.append(el('span', 'font-medieval', t('ui.build')), button('✕', () => this.toggle(false), 'btn'));
-    this.panel.append(head);
+    super(root, t('ui.build'), () => actions.close());
+    this.box.classList.add('build-panel');
     for (const cat of CATEGORY_ORDER) {
       const types = BUILDING_TYPES.filter((ty) => BUILDINGS[ty].category === cat);
       if (types.length === 0) continue;
-      this.panel.append(el('div', 'panel-section', t(`buildcat.${cat}`)));
+      this.body.append(section(t(`buildcat.${cat}`)));
       const grid = el('div', 'build-grid');
       for (const type of types) {
-        const card = button('', () => {
-          this.toggle(false);
-          actions.startPlacing(type);
-        }, 'build-card');
+        const card = button('', () => actions.startPlacing(type), 'build-card');
         card.append(
           el('span', 'build-icon', BUILDING_ICONS[type]),
           el('span', 'build-name', t(BUILDINGS[type].nameKey)),
@@ -96,16 +84,13 @@ export class BuildMenu {
         this.cards.set(type, card);
         grid.append(card);
       }
-      this.panel.append(grid);
+      this.body.append(grid);
     }
     // Yollar: toprak yol (köprü dahil) ve yol kaldırma.
-    this.panel.append(el('div', 'panel-section', t('buildcat.roads')));
+    this.body.append(section(t('buildcat.roads')));
     const roads = el('div', 'build-grid');
     for (const remove of [false, true]) {
-      const card = button('', () => {
-        this.toggle(false);
-        actions.startRoad(remove);
-      }, 'build-card');
+      const card = button('', () => actions.startRoad(remove), 'build-card');
       card.append(
         el('span', 'build-icon', remove ? '🚫' : '🛤️'),
         el('span', 'build-name', t(remove ? 'ui.roadRemove' : 'ui.road')),
@@ -113,23 +98,10 @@ export class BuildMenu {
       );
       roads.append(card);
     }
-    this.panel.append(roads);
-    this.panel.hidden = true;
-    root.append(this.toolbar, this.panel);
+    this.body.append(roads);
   }
 
-  toggle(force?: boolean): void {
-    this.open = force ?? !this.open;
-    this.panel.hidden = !this.open;
-  }
-
-  setVisible(visible: boolean): void {
-    this.toolbar.hidden = !visible;
-    if (!visible) this.toggle(false);
-  }
-
-  update(state: GameState): void {
-    if (!this.open) return;
+  protected render(state: GameState): void {
     for (const [type, card] of this.cards) card.classList.toggle('disabled', !canAfford(state, type));
   }
 }

@@ -4,13 +4,16 @@ import { dateFromTick, monthDef } from '../sim/calendar';
 import { ageOf, averageHealth, foodMonthsLeft, totalFood } from '../sim/queries';
 import { SPEEDS, type GameState, type Speed } from '../sim/state';
 import { storageUse } from '../sim/storage';
-import { el } from './dom';
+import type { Alert } from '../sim/forecast';
+import { button, el } from './dom';
+import type { PanelId } from './panel';
 
 export interface HudActions {
   setSpeed(speed: Speed): void;
   rotateCamera(direction: 1 | -1): void;
   zoomCamera(factor: number): void;
   resetCamera(): void;
+  openPanel(panel: PanelId): void;
 }
 
 
@@ -27,6 +30,7 @@ export class Hud {
   private lastDateText = '';
 
   constructor(root: HTMLElement, actions: HudActions) {
+    this.actions = actions;
     const top = el('div', 'top-bar');
 
     const pill = el('div', 'hud-glass date-pill');
@@ -64,7 +68,20 @@ export class Hud {
       cam.append(btn);
     }
 
-    root.append(top, this.resourceBar, cam, this.logBox);
+    this.banner = button('', () => actions.openPanel('alerts'), 'alert-banner');
+    this.banner.hidden = true;
+    root.append(top, this.resourceBar, this.banner, cam, this.logBox);
+  }
+
+  private readonly banner: HTMLButtonElement;
+  private readonly actions: HudActions;
+
+  /** Kritik uyarı şeridi: ilk kritik uyarı ve toplam sayısı. */
+  setAlerts(alerts: readonly Alert[]): void {
+    const critical = alerts.filter((a) => a.level === 'critical');
+    const first = critical[0];
+    this.banner.hidden = !first;
+    if (first) this.banner.textContent = `⛔ ${t(first.key, first.params)}${critical.length > 1 ? ` (+${critical.length - 1})` : ''}`;
   }
 
   private readonly resourceBar = el('div', 'resource-bar');
@@ -78,10 +95,10 @@ export class Hud {
     this.lastDateText = '';
   }
 
-  private chip(id: string, icon: string, label: string): { value: HTMLElement; sub: HTMLElement } {
+  private chip(id: string, icon: string, label: string, panel: PanelId): { value: HTMLElement; sub: HTMLElement } {
     let c = this.chips.get(id);
     if (!c) {
-      const box = el('div', 'hud-glass chip');
+      const box = button('', () => this.actions.openPanel(panel), 'hud-glass chip');
       const value = el('span', 'chip-value');
       const sub = el('span', 'chip-sub');
       const text = el('div');
@@ -104,22 +121,22 @@ export class Hud {
       else if (a < 55) adults++;
       else elders++;
     }
-    const pop = this.chip('pop', '👪', t('hud.population'));
+    const pop = this.chip('pop', '👪', t('hud.population'), 'village');
     pop.value.textContent = String(state.citizens.length);
     pop.sub.textContent = t('hud.populationDetail', { children, adults, elders });
 
-    const food = this.chip('food', '🌾', t('hud.food'));
+    const food = this.chip('food', '🌾', t('hud.food'), 'economy');
     food.value.textContent = Math.round(totalFood(state)).toLocaleString('tr-TR');
     const months = foodMonthsLeft(state);
     food.sub.textContent = t('hud.foodMonths', { months: Number.isFinite(months) ? months.toFixed(1) : '∞' });
 
-    const wood = this.chip('wood', '🔥', t('hud.firewood'));
+    const wood = this.chip('wood', '🔥', t('hud.firewood'), 'economy');
     wood.value.textContent = Math.round(state.resources.firewood).toLocaleString('tr-TR');
     wood.sub.textContent = `${t('hud.logs')} ${Math.round(state.resources.logs)} · ${t('hud.stone')} ${Math.round(state.resources.stone)}`;
 
     const use = storageUse(state);
     const capacity = use.capacity.general + use.capacity.food + use.capacity.goods;
-    const store = this.chip('storage', '📦', t('hud.storage'));
+    const store = this.chip('storage', '📦', t('hud.storage'), 'economy');
     const full = capacity > 0 ? (use.food + use.goods) / capacity : 1;
     store.value.textContent = `%${Math.min(999, Math.round(full * 100))}`;
     store.sub.textContent = t('hud.storageDetail', {
@@ -131,12 +148,12 @@ export class Hud {
 
     const noTools = state.citizens.filter((c) => c.jobBuildingId !== null && c.tool <= 0).length;
     const noClothes = state.citizens.filter((c) => c.clothes <= 0).length;
-    const goods = this.chip('goods', '🔨', `${t('hud.tools')} / ${t('hud.clothes')}`);
+    const goods = this.chip('goods', '🔨', `${t('hud.tools')} / ${t('hud.clothes')}`, 'economy');
     goods.value.textContent = `${Math.floor(state.resources.tools)} / ${Math.floor(state.resources.clothes)}`;
     goods.sub.textContent = t('hud.goodsDetail', { tools: noTools, clothes: noClothes });
     goods.value.classList.toggle('warn', noTools + noClothes > 0);
 
-    const health = this.chip('health', '❤️', t('hud.health'));
+    const health = this.chip('health', '❤️', t('hud.health'), 'village');
     health.value.textContent = `%${Math.round(averageHealth(state))}`;
     health.sub.textContent = '';
   }
