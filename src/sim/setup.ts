@@ -12,7 +12,7 @@ import { maxWorkersOf } from './placement';
 import { suggestSite } from './siting';
 import { addLog } from './log';
 import { createRng, nextFloat } from './rng';
-import type { GameState } from './state';
+import type { GameState, ProgressState } from './state';
 import { recordHistory } from './systems/history';
 import { rollYearWeather } from './systems/weather';
 
@@ -26,6 +26,23 @@ function takeName(state: GameState, pool: readonly string[], used: Set<string>):
     }
   }
   return pool[0]!;
+}
+
+export function newProgress(): ProgressState {
+  return {
+    tier: 0,
+    knowledge: 0,
+    knowledgeTotal: 0,
+    techs: [],
+    favor: 0,
+    townRights: false,
+    request: null,
+    requestsDone: 0,
+    requestsFailed: 0,
+    neglect: 0,
+    discountUntil: 0,
+    achievements: {},
+  };
 }
 
 export function createInitialState(seed: number, difficulty: Difficulty = 'normal'): GameState {
@@ -42,7 +59,7 @@ export function createInitialState(seed: number, difficulty: Difficulty = 'norma
     buildings: [],
     resources,
     weather: { yearType: 'normal', cropMultiplier: 1, harshWinter: false, winterForecastDone: false },
-    diet: { grain: 0.6, produce: 0.25, protein: 0.15 },
+    diet: { grain: 0.6, produce: 0.25, protein: 0.15, dairy: 0 },
     stats: {
       births: 0,
       marriages: 0,
@@ -66,6 +83,7 @@ export function createInitialState(seed: number, difficulty: Difficulty = 'norma
     merchant: null,
     saturation: {},
     events: { festivalUntil: 0, festivalSkippedUntil: 0, lastMigrationTick: 0 },
+    progress: newProgress(),
     history: { monthly: [], yearly: [] },
     layoutVersion: 0,
     roads: [],

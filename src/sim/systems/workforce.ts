@@ -14,6 +14,7 @@ import {
   STARVING_THRESHOLD,
 } from '../../data/population';
 import { NO_TOOL_EFFICIENCY } from '../../data/economy';
+import { EDUCATED_EFFICIENCY } from '../../data/progress';
 import { DISEASES, HAPPINESS_EFFICIENCY_RANGE } from '../../data/society';
 import { ageOf } from '../queries';
 import type { Citizen, GameState } from '../state';
@@ -39,6 +40,7 @@ export function efficiency(state: GameState, c: Citizen): number {
     e *= LATE_PREGNANCY_EFFICIENCY;
   }
   if (c.tool <= 0) e *= NO_TOOL_EFFICIENCY;
+  if (c.educated && age >= AGE_ADULT) e *= EDUCATED_EFFICIENCY;
   if (c.illness) e *= DISEASES[c.illness.disease].efficiency;
   // Mutluluk: 0 → %85, 50 → %100, 100 → %115 (GDD 11)
   e *= 1 - HAPPINESS_EFFICIENCY_RANGE / 2 + (HAPPINESS_EFFICIENCY_RANGE * c.happiness) / 100;

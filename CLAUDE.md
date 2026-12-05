@@ -16,6 +16,8 @@ Askersiz, ekonomi yönetimi tabanlı, 3D izometrik ortaçağ şehir kurma ve hay
 | `npm run sim` | Denge koşucusu: 4 bot × 8 tohum × 100 yıl, denetimler + `reports/denge-raporu.html` |
 | `npm run sim -- --years 60 --seeds 4 --bot reasonable --difficulty hard` | Koşucunun seçenekleri |
 | `npx tsx tools/debug/trace.ts <tohum> <bot> <zorluk> <yıl> <ay-aralığı>` | Tek bir köyün yıllarını satır satır döker (teşhis) |
+| `npx tsx tools/debug/month-trace.ts <tohum> <başlangıç-yılı> <bitiş-yılı> [bot]` | Aylık nüfus, gıda, iş dağılımı ve günlüğü döker (çöküş teşhisi) |
+| `npx tsx tools/debug/progress-probe.ts <tohum> [yıl]` | Kademe, teknoloji ve lord isteklerinin seyri (M6) |
 | `npm run build` | Tip kontrolü + üretim derlemesi (`dist/`) |
 
 Bir işi bitirmeden önce en az `npm run typecheck` ve `npm test` geçmeli. Simülasyon veya `src/data/` sayıları değiştiyse `npm run sim` de çalıştırılır ve tüm denetimler geçmeli; geçmeyen bir denetim kullanıcıya söylenir.
@@ -54,7 +56,7 @@ tests/      Vitest testleri
 
 ## Yol haritası durumu
 
-GDD Bölüm 22'deki aşamalar. **Şu an: M0–M4 tamamlandı (M4 Galaxy S24 Ultra'da dikey ve yatay denendi). M5 (hayatın dokusu) kodlandı ve denge denetimlerinden geçti; bitiş ölçütü olan 3 saatlik oyun testi kullanıcıda bekliyor. Sonra M6.**
+GDD Bölüm 22'deki aşamalar. **Şu an: M0–M4 tamamlandı (M4 Galaxy S24 Ultra'da dikey ve yatay denendi). M5 (hayatın dokusu) ve M6 (ilerleme) kodlandı ve denge denetimlerinden geçti. Kullanıcı M5 oyun testini atladı; M6 sonunda grafik dışı tam oyunu deneyecek. Sonra M7.**
 
 Harita GameState'te saklanmaz; `sim/map.ts` tohumdan üretir ve önbelleğe alır. Yerleşimden türeyen ızgaralar (doluluk, engel, yol) `sim/placement.ts` içinde `layoutVersion`'a göre önbelleğe alınır: bina kurulunca, bitince, yıkılınca ya da yol değişince `state.layoutVersion` artırılmalı. Yürüme mesafeleri (`sim/systems/logistics.ts`) de aynı sürümle önbelleğe alınır.
 
@@ -64,7 +66,9 @@ M3'te eklenen önemli parçalar: `sim/storage.ts` (depo kapasitesi, `store()`), 
 
 M5'te eklenen önemli parçalar: `data/society.ts` (hastalık, mutluluk, bayram, göç, yangın, keşiş sayıları), `data/trade.ts` (değerler, tüccarlar), `sim/systems/services.ts` (kuyu/şapel/meyhane yarıçapı, şifacı kapasitesi; günlük hizmet kapsamı), `disease.ts`, `happiness.ts` (etken listesi köylü kartında da kullanılır), `events.ts` (bayram ve göç kararları, tüccar, ayrılanlar), `fire.ts`, `sim/trade.ts` (fiyat ve doygunluk). Oyuncu kararları `GameState.decisions`'ta durur; arayüz `ui/decision-dialog.ts` ile sorar ve oyun durur. Takas `ui/trade-panel.ts` (panel kimliği 'trade', kısayol T; tüccar gelince HUD'da ⚖️ çipi çıkar). Komutlar: `resolveDecision`, `tradeWithMerchant`.
 
+M6'da eklenen önemli parçalar: `data/progress.ts` (kademe şartları, bilgi, eğitim, hizmet çarpanları, lord istekleri, iyilik ödülleri, vergi, başarımlar), `data/tech.ts` (13 teknoloji ve özel etkileri), `data/livestock.ts`. `sim/progress.ts` sorgular (`hasTech`, `buildingLock`, `techProblem`, `tierRequirements`); `sim/systems/progress.ts` (bilgi, okul, kademe atlama, lord istekleri, iyilik harcama, başarımlar; aylık `monthlyProgress`); `sim/systems/livestock.ts` (sürü `Building.herd`, bahçe olgunluğu `b.stock`). İlerleme durumu `GameState.progress`'te. Bina kilidi `BuildingDef.tier`/`tech`; ev yükseltme `BuildingDef.upgrade` + `Building.upgrade` (inşaat sisteminde işlenir). Tariflerde `altInput` (ör. terzi kumaş, biracı buğday). Gümüş 'currency' türündedir, depoda yer tutmaz. Arayüz: `ui/progress-panel.ts` (panel kimliği 'progress', kısayol P); lord kararı `decision-dialog`'da iki seçenekle. Komutlar: `unlockTech`, `deliverToLord`, `spendFavor`, `upgradeBuilding`, `setPastureAnimal`.
+
 Bilinen konular:
-- Vadinin ormanı ve av kaynakları ~200 kişiyi zor taşıyor; makul bot bu yüzden 150 nüfusta ev kurmayı bırakıyor. Oyuncu daha büyük köy isterse ormancıyı artırmalı ve tüccardan alım yapmalı.
+- Vadinin ormanı ve av kaynakları ~200 kişiyi zor taşıyor; makul bot bu yüzden 150 nüfusta ev kurmayı ve kapasite 165'i geçince ev yükseltmeyi bırakıyor. Oyuncu daha büyük köy isterse ormancıyı artırmalı ve tüccardan alım yapmalı.
 - Bot, nehrin öte yakasına köprü kurmayı bilmiyor; yalnızca köyün yakasını kullanıyor.
 - Köylü yürüyüşü görseldir; üretime etkisi `logistics.ts`'deki formülle hesaplanır (tek tek taşıma yok).

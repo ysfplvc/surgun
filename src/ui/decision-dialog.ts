@@ -3,6 +3,7 @@ import { t } from '../i18n';
 import type { Decision, GameState } from '../sim/state';
 import type { DecisionChoice } from '../sim/systems/events';
 import { button, el } from './dom';
+import { requestText } from './progress-panel';
 
 export interface DecisionActions {
   resolve(id: number, choice: DecisionChoice): void;
@@ -56,6 +57,14 @@ export class DecisionDialog {
         button(t('decision.celebrate'), () => this.actions.resolve(d.id, 'celebrate'), 'btn btn-ok btn-lg btn-wide'),
         button(t('decision.skip'), () => this.actions.resolve(d.id, 'skip'), 'btn btn-lg btn-wide'),
       );
+    } else if (d.kind === 'lord') {
+      parts.push(el('h2', 'font-medieval decision-title', `🏰 ${t('decision.lord.title')}`), el('p', '', t('decision.lord.body')));
+      d.options.forEach((o, i) => {
+        const reward = t('decision.lord.reward', { favor: o.reward });
+        const label = `${requestText(o)} — ${reward}`;
+        buttons.append(button(label, () => this.actions.resolve(d.id, i === 0 ? 'first' : 'second'), `btn btn-lg btn-wide${i === 0 ? ' btn-ok' : ''}`));
+      });
+      parts.push(el('p', 'panel-hint', t('decision.lord.hint')));
     } else {
       const people = d.families.reduce((s, f) => s + f.members.length, 0);
       parts.push(

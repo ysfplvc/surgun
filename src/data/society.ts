@@ -75,7 +75,18 @@ export const HAPPINESS = {
   longWalk: -5,
   festival: 12,
   festivalSkipped: -6,
+  // M6
+  /** 4 gıda grubu (süt/yumurta dahil): dietRich yerine. */
+  dietFeast: 10,
+  stoneHouse: 6,
+  market: 5,
+  /** Kilise, şapelin üstüne. */
+  church: 4,
+  bath: 5,
 } as const;
+
+/** 4 gıda grubuyla beslenmenin sağlık kazancı çarpanı (3 gruba göre). */
+export const FOUR_GROUP_HEALTH_FACTOR = 1.5;
 
 /** Bu nüfustan sonra köylüler bir şapel bekler. */
 export const CHAPEL_EXPECTED_POPULATION = 40;

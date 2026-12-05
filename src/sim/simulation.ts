@@ -9,7 +9,10 @@ import { dailyEvents, monthlyEvents } from './systems/events';
 import { dailyFire } from './systems/fire';
 import { dailyHappiness, happinessContext } from './systems/happiness';
 import { dailyHealth } from './systems/health';
-import { dailyServices } from './systems/services';
+import { coveredHomes, dailyServices, staffedBuildings } from './systems/services';
+import { dailyLivestock, monthlyLivestock } from './systems/livestock';
+import { dailyKnowledge, dailySchool, monthlyProgress } from './systems/progress';
+import { BUILDER_EFFICIENCY, MARKET_EFFICIENCY } from '../data/progress';
 import {
   dailyBirths,
   monthlyConceptions,
@@ -54,6 +57,7 @@ function runMonth(state: GameState, month: number): void {
   recordHistory(state);
   monthlyWeather(state, month);
   monthlyFarming(state, month);
+  monthlyLivestock(state, month);
   monthlyNature(state);
   monthlySpoilage(state);
   monthlyMortality(state);
@@ -62,6 +66,7 @@ function runMonth(state: GameState, month: number): void {
   monthlyConceptions(state);
   monthlyDisease(state, monthDef(month).cold, dailyServices(state, null));
   monthlyEvents(state, month);
+  monthlyProgress(state, month);
 }
 
 function runDay(state: GameState, month: number): void {
@@ -76,22 +81,32 @@ function runDay(state: GameState, month: number): void {
   const byId = new Map(state.buildings.map((b) => [b.id, b]));
   const day: WorkDay = { month, effort: new Map(), laborEffort: 0 };
   const travel = new Map<number, number>();
+  // Pazarın yakınında oturanlar yiyecek almak için az yürür (M6).
+  const staffed = staffedBuildings(state);
+  const market = state.buildings.some((b) => b.type === 'market') ? coveredHomes(state, 'market', (id) => staffed.has(id)) : null;
+  let builders = 0;
   for (const c of workers) {
     const job = byId.get(c.jobBuildingId!)!;
-    const walk = travelFactor(state, homeOf(state, c, byId), job);
+    const home = homeOf(state, c, byId);
+    const walk = travelFactor(state, home, job);
     travel.set(c.id, walk);
-    const e = efficiency(state, c) * walk;
+    let e = efficiency(state, c) * walk;
+    if (market && home && market.has(home.id)) e *= MARKET_EFFICIENCY;
     day.effort.set(job.id, (day.effort.get(job.id) ?? 0) + e);
+    if (job.type === 'builder_hut') builders += e * BUILDER_EFFICIENCY;
   }
   for (const c of idle) day.laborEffort += efficiency(state, c);
 
   runProduction(state, day);
+  dailyLivestock(state, day);
   const spareFarmers = dailyFarming(state, day);
-  dailyConstruction(state, day.laborEffort + spareFarmers);
+  dailyConstruction(state, day.laborEffort + spareFarmers + builders);
+  dailyKnowledge(state, day);
 
   wearOut(state, working);
 
   const services = dailyServices(state, day);
+  dailySchool(state, day, services);
   dailyDisease(state, services);
 
   const consumption = dailyConsumption(state, month);

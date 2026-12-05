@@ -26,7 +26,9 @@ import {
 } from '../../data/society';
 import {
   MERCHANT_CHANCE,
+  MERCHANT_DISFAVOR_FACTOR,
   MERCHANT_GOODS,
+  MERCHANT_SILVER,
   MERCHANT_INFECT_CHANCE,
   MERCHANT_KINDS,
   MERCHANT_MONTHS,
@@ -44,6 +46,7 @@ import { store } from '../storage';
 import { bundleSellValue, tradeProblem, type Bundle } from '../trade';
 import { infect } from './disease';
 import { averageHappiness } from './happiness';
+import { acceptLordRequest } from './progress';
 
 /**
  * Olaylar (GDD 16): bayramlar, göçmen kafileleri, gezgin keşiş, köyden
@@ -127,7 +130,7 @@ function makeFamily(state: GameState): MigrantFamily {
   return { familyName, couple: true, members };
 }
 
-function offerMigrants(state: GameState): void {
+export function offerMigrants(state: GameState): void {
   const n = nextInt(state.rng, MIGRANT_FAMILIES_MIN, MIGRANT_FAMILIES_MAX);
   const families: MigrantFamily[] = [];
   for (let i = 0; i < n; i++) families.push(makeFamily(state));
@@ -182,7 +185,19 @@ function acceptMigrants(state: GameState, d: Extract<Decision, { kind: 'migrants
 
 // ------------------------------------------------------------------ Kararlar
 
-export type DecisionChoice = 'celebrate' | 'skip' | 'accept' | 'reject';
+export type DecisionChoice = 'celebrate' | 'skip' | 'accept' | 'reject' | 'first' | 'second';
+
+/** Süresi dolan kararın varsayılan cevabı. */
+export function defaultChoice(d: Decision): DecisionChoice {
+  return d.kind === 'festival' ? 'skip' : d.kind === 'migrants' ? 'reject' : 'first';
+}
+
+/** Bu karar türü için geçerli cevaplar. */
+export function validChoice(d: Decision, choice: DecisionChoice): boolean {
+  if (d.kind === 'festival') return choice === 'celebrate' || choice === 'skip';
+  if (d.kind === 'migrants') return choice === 'accept' || choice === 'reject';
+  return choice === 'first' || (choice === 'second' && d.options.length > 1);
+}
 
 /** Kararı uygular. Kutlamaya gıda yetmezse false döner (karar açık kalır). */
 export function applyDecision(state: GameState, d: Decision, choice: DecisionChoice): boolean {
@@ -190,9 +205,11 @@ export function applyDecision(state: GameState, d: Decision, choice: DecisionCho
     if (choice === 'celebrate') {
       if (!celebrate(state, d)) return false;
     } else skipFestival(state, d);
-  } else {
+  } else if (d.kind === 'migrants') {
     if (choice === 'accept') acceptMigrants(state, d);
     else addLog(state, 'log.migrants.rejected', 'info', {});
+  } else {
+    acceptLordRequest(state, d, choice === 'second' ? 1 : 0);
   }
   state.decisions = state.decisions.filter((x) => x.id !== d.id);
   return true;
@@ -200,12 +217,14 @@ export function applyDecision(state: GameState, d: Decision, choice: DecisionCho
 
 // ------------------------------------------------------------------ Tüccar
 
-function merchantArrives(state: GameState): void {
+export function merchantArrives(state: GameState): void {
   const kind = pick(state.rng, MERCHANT_KINDS)!;
   const stock: Bundle = {};
   for (const [res, range] of Object.entries(MERCHANT_GOODS[kind]) as [keyof Bundle, [number, number]][]) {
     stock[res] = nextInt(state.rng, range[0], range[1]);
   }
+  // Kasabada tüccar mal karşılığı gümüş de öder (GDD 15).
+  if (state.progress.tier >= 2) stock.silver = nextInt(state.rng, MERCHANT_SILVER[0], MERCHANT_SILVER[1]);
   const plague = chance(state.rng, MERCHANT_PLAGUE_CHANCE);
   state.merchant = { kind, leavesTick: state.tick + MERCHANT_STAY_DAYS * DAY, stock, plague };
   addLog(state, plague ? 'log.merchant.arrivedSick' : 'log.merchant.arrived', plague ? 'warn' : 'good', {
@@ -294,7 +313,8 @@ export function monthlyEvents(state: GameState, month: number): void {
   monthlyLeaving(state);
 
   const post = state.buildings.some((b) => b.type === 'trading_post' && b.complete);
-  if (post && !state.merchant && MERCHANT_MONTHS.includes(month) && chance(state.rng, MERCHANT_CHANCE)) {
+  const merchantChance = MERCHANT_CHANCE * (state.progress.favor < 0 ? MERCHANT_DISFAVOR_FACTOR : 1);
+  if (post && !state.merchant && MERCHANT_MONTHS.includes(month) && chance(state.rng, merchantChance)) {
     merchantArrives(state);
   }
 }
@@ -303,7 +323,7 @@ export function monthlyEvents(state: GameState, month: number): void {
 export function dailyEvents(state: GameState): void {
   for (const d of [...state.decisions]) {
     if (state.tick < d.expiresTick) continue;
-    applyDecision(state, d, d.kind === 'festival' ? 'skip' : 'reject');
+    applyDecision(state, d, defaultChoice(d));
   }
   if (state.merchant && state.tick >= state.merchant.leavesTick) {
     addLog(state, 'log.merchant.left', 'info', { kind: `merchant.${state.merchant.kind}` });

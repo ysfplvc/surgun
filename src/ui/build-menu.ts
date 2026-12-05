@@ -3,6 +3,9 @@ import { BRIDGE_COST } from '../data/economy';
 import type { MaterialId } from '../data/resources';
 import { t } from '../i18n';
 import { canAfford } from '../sim/commands';
+import { buildingLock } from '../sim/progress';
+import { TIER_KEYS } from '../data/progress';
+import { TECHS } from '../data/tech';
 import type { Site } from '../sim/entities';
 import { costOf } from '../sim/placement';
 import type { GameState } from '../sim/state';
@@ -39,6 +42,21 @@ export const BUILDING_ICONS: Record<BuildingType, string> = {
   brewery: '🍺',
   tavern: '🍻',
   trading_post: '⚖️',
+  builder_hut: '🏗️',
+  market: '🛒',
+  school: '📚',
+  pasture: '🐑',
+  orchard: '🍎',
+  clay_pit: '🟤',
+  sawmill: '🪚',
+  brick_kiln: '🧱',
+  stone_house: '🏰',
+  weaver: '🧶',
+  smokehouse: '🥓',
+  cheesery: '🧀',
+  church: '⛪',
+  monastery: '📜',
+  bathhouse: '♨️',
 };
 
 export const MATERIAL_ICONS: Record<MaterialId, string> = {
@@ -54,6 +72,13 @@ export const MATERIAL_ICONS: Record<MaterialId, string> = {
   clothes: '🧥',
   beer: '🍺',
   herbs: '🌿',
+  barley: '🌾',
+  wool: '🧶',
+  cloth: '🧵',
+  lumber: '🪚',
+  clay: '🟤',
+  bricks: '🧱',
+  silver: '🪙',
 };
 const CATEGORY_ORDER: BuildCategory[] = ['housing', 'food', 'materials', 'crafts', 'storage', 'services'];
 
@@ -74,6 +99,7 @@ export interface BuildMenuActions {
 /** İnşa paneli (GDD 18): kategorilere ayrılmış binalar ve yollar. */
 export class BuildMenu extends Panel {
   private readonly cards = new Map<BuildingType, HTMLButtonElement>();
+  private readonly locks = new Map<BuildingType, HTMLElement>();
 
   constructor(root: HTMLElement, actions: BuildMenuActions) {
     super(root, t('ui.build'), () => actions.close());
@@ -85,12 +111,15 @@ export class BuildMenu extends Panel {
       const grid = el('div', 'build-grid');
       for (const type of types) {
         const card = button('', () => actions.startPlacing(type), 'build-card');
+        const lock = el('span', 'build-lock');
         card.append(
           el('span', 'build-icon', BUILDING_ICONS[type]),
           el('span', 'build-name', t(BUILDINGS[type].nameKey)),
           el('span', 'build-cost', costText(type) || '—'),
+          lock,
         );
         this.cards.set(type, card);
+        this.locks.set(type, lock);
         grid.append(card);
       }
       this.body.append(grid);
@@ -111,7 +140,21 @@ export class BuildMenu extends Panel {
   }
 
   protected render(state: GameState): void {
-    for (const [type, card] of this.cards) card.classList.toggle('disabled', !canAfford(state, type));
+    for (const [type, card] of this.cards) {
+      // Kilitli bina (kademe / teknoloji eksik, GDD 12, 14): kart soluk, sebebi altında.
+      const lock = buildingLock(state, type);
+      const text = !lock ? '' : lock.kind === 'tier' ? `🔒 ${t(TIER_KEYS[lock.tier]!)}` : `🔒 ${t(TECHS[lock.tech].nameKey)}`;
+      const label = this.locks.get(type)!;
+      label.textContent = text;
+      label.hidden = !lock;
+      card.disabled = !!lock;
+      card.classList.toggle('locked', !!lock);
+      card.classList.toggle('disabled', !lock && !canAfford(state, type));
+    }
+  }
+
+  protected override key(state: GameState): string {
+    return `${super.key(state)}|${state.progress.tier}|${state.progress.techs.length}`;
   }
 }
 

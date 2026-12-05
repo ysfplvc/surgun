@@ -35,6 +35,11 @@ export interface Sample {
   happiness: number;
   /** Hasta köylü sayısı. */
   sick: number;
+  /** M6: kademe, açılan teknoloji, lord istekleri (yerine getirilen / ihmal). */
+  tier: number;
+  techs: number;
+  requestsDone: number;
+  requestsFailed: number;
 }
 
 export interface RunResult {
@@ -81,6 +86,10 @@ function sample(state: GameState): Sample {
     storageBlocked: state.stats.storageBlocked,
     happiness: averageHappiness(state),
     sick: state.citizens.filter((c) => c.illness).length,
+    tier: state.progress.tier,
+    techs: state.progress.techs.length,
+    requestsDone: state.progress.requestsDone,
+    requestsFailed: state.progress.requestsFailed,
   };
 }
 

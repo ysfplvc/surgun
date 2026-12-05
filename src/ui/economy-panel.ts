@@ -21,6 +21,10 @@ type Series = 'population' | 'food' | 'firewood' | 'logs' | 'stone' | 'tools' | 
 const SERIES: readonly Series[] = ['population', 'food', 'firewood', 'logs', 'stone', 'tools', 'clothes', 'health', 'happiness'];
 
 export const FOOD_ICONS: Record<FoodId, string> = {
+  smoked: '🥓',
+  milk: '🥛',
+  eggs: '🥚',
+  cheese: '🧀',
   wheat: '🌾',
   bread: '🍞',
   vegetable: '🥕',

@@ -1,5 +1,5 @@
 import { BUILDINGS } from '../data/buildings';
-import { FOOD_IDS, isFood, MATERIAL_IDS, type ResourceId } from '../data/resources';
+import { FOOD_IDS, isFood, MATERIAL_IDS, MATERIALS, type ResourceId } from '../data/resources';
 import type { GameState } from './state';
 
 /**
@@ -41,7 +41,7 @@ export function storedFoodUnits(state: GameState): number {
 
 export function storedGoodsUnits(state: GameState): number {
   let sum = 0;
-  for (const id of MATERIAL_IDS) sum += state.resources[id];
+  for (const id of MATERIAL_IDS) if (MATERIALS[id].kind !== 'currency') sum += state.resources[id];
   return sum;
 }
 
@@ -71,6 +71,7 @@ export function storageUse(state: GameState): StorageUse {
 
 /** Bu kaynaktan kaç birim daha konabilir? */
 export function roomFor(state: GameState, res: ResourceId): number {
+  if (!isFood(res) && MATERIALS[res].kind === 'currency') return Infinity;
   const use = storageUse(state);
   return isFood(res) ? use.roomFood : use.roomGoods;
 }

@@ -18,6 +18,8 @@ import {
   SOIL_SAME_CROP_LOSS,
 } from '../../data/economy';
 import { addLog } from '../log';
+import { ROTATION_GAIN_FACTOR, ROTATION_SAME_CROP_LOSS_FACTOR } from '../../data/tech';
+import { hasTech } from '../progress';
 import { getMap, tileIndex } from '../map';
 import { buildingRect } from '../placement';
 import type { Building, GameState } from '../state';
@@ -64,13 +66,17 @@ export function monthlyFarming(state: GameState, month: number): void {
     const tiles = fieldTiles(b);
     if (month === GROWTH_START_MONTH && f.stage === 'fallow') {
       // Toprak yorgunluğu: aynı ürün yorar, nöbetleşe ekim ve nadas dinlendirir.
+      // Münavebe (M6): yorgunluk yarıya iner, nöbet ve nadas kazancı artar.
+      const rotation = hasTech(state, 'crop_rotation');
+      const loss = SOIL_SAME_CROP_LOSS * (rotation ? ROTATION_SAME_CROP_LOSS_FACTOR : 1);
+      const gain = rotation ? ROTATION_GAIN_FACTOR : 1;
       if (f.sownTiles > 0) {
-        if (f.lastCrop === f.crop) f.soil -= SOIL_SAME_CROP_LOSS;
-        else if (f.lastCrop !== null) f.soil += SOIL_ROTATION_GAIN;
+        if (f.lastCrop === f.crop) f.soil -= loss;
+        else if (f.lastCrop !== null) f.soil += SOIL_ROTATION_GAIN * gain;
         f.lastCrop = f.crop;
         f.stage = 'growing';
       } else {
-        f.soil += SOIL_FALLOW_GAIN;
+        f.soil += SOIL_FALLOW_GAIN * gain;
         f.lastCrop = null;
       }
       f.soil = Math.max(SOIL_CONDITION_MIN, Math.min(1, f.soil));

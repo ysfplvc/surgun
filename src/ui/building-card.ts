@@ -1,5 +1,13 @@
 import { BUILDINGS } from '../data/buildings';
-import type { CropId } from '../data/crops';
+import { CROP_IDS, CROPS, type CropId } from '../data/crops';
+import { ANIMAL_IDS, ANIMALS, type AnimalId } from '../data/livestock';
+import { KNOWLEDGE_PER_DAY, PUPILS_PER_TEACHER, SCHOOL_MIN_AGE } from '../data/progress';
+import { AGE_WORK } from '../data/population';
+import { upgradeProblem, upgradeTarget } from '../sim/commands';
+import { upgradeWork } from '../sim/systems/construction';
+import { herdCare } from '../sim/systems/livestock';
+import { ageOf } from '../sim/queries';
+import { materialsText } from './build-menu';
 import { JOBS } from '../data/jobs';
 import { t } from '../i18n';
 import { maxWorkersOf } from '../sim/placement';
@@ -20,6 +28,8 @@ export interface BuildingCardActions {
   setCrop(buildingId: number, crop: CropId): void;
   demolish(buildingId: number): void;
   openTrade(): void;
+  upgrade(buildingId: number): void;
+  setAnimal(buildingId: number, kind: AnimalId): void;
   close(): void;
 }
 
@@ -35,6 +45,9 @@ export class BuildingCard {
   private readonly workersText = el('span');
   private readonly cropRow = el('div', 'card-row');
   private readonly cropButtons = new Map<CropId, HTMLButtonElement>();
+  private readonly animalRow = el('div', 'card-row card-buttons');
+  private readonly animalButtons = new Map<AnimalId, HTMLButtonElement>();
+  private readonly upgradeBtn: HTMLButtonElement;
   private readonly detail = el('div', 'card-detail');
   private readonly demolishBtn: HTMLButtonElement;
   private readonly tradeBtn: HTMLButtonElement;
@@ -50,15 +63,21 @@ export class BuildingCard {
     const plus = button('+', () => this.changeWorkers(1), 'btn btn-lg');
     this.workersRow.append(minus, this.workersText, plus);
 
-    for (const crop of ['wheat', 'vegetable'] as CropId[]) {
+    for (const crop of CROP_IDS) {
       const b = button(t(`crop.${crop}`), () => this.buildingId !== null && actions.setCrop(this.buildingId, crop), 'btn');
       this.cropButtons.set(crop, b);
       this.cropRow.append(b);
     }
 
+    for (const kind of ANIMAL_IDS) {
+      const b = button(t(ANIMALS[kind].nameKey), () => this.buildingId !== null && actions.setAnimal(this.buildingId, kind), 'btn');
+      this.animalButtons.set(kind, b);
+      this.animalRow.append(b);
+    }
+    this.upgradeBtn = button('', () => this.buildingId !== null && actions.upgrade(this.buildingId), 'btn btn-ok btn-lg');
     this.demolishBtn = button(t('ui.demolish'), () => this.onDemolish(), 'btn btn-danger');
     this.tradeBtn = button(`⚖️ ${t('card.openTrade')}`, () => actions.openTrade(), 'btn btn-ok btn-lg');
-    this.box.append(head, this.status, this.workersRow, this.cropRow, this.detail, this.tradeBtn, this.demolishBtn);
+    this.box.append(head, this.status, this.workersRow, this.cropRow, this.animalRow, this.detail, this.upgradeBtn, this.tradeBtn, this.demolishBtn);
     this.box.hidden = true;
     root.append(this.box);
   }
@@ -104,7 +123,9 @@ export class BuildingCard {
     const assigned = state.citizens.filter((c) => c.jobBuildingId === b.id);
     const lines = this.describe(state, b, assigned.map((c) => c.firstName));
     const tradeHere = b.type === 'trading_post' && b.complete && state.merchant !== null;
-    const text = JSON.stringify([b.desiredWorkers, assigned.length, b.complete, lines, b.field?.crop, b.field?.stage, this.demolishArmed, tradeHere, b.burning]);
+    const target = upgradeTarget(b.type);
+    const upgradeIssue = target ? upgradeProblem(state, b.id) : null;
+    const text = JSON.stringify([b.desiredWorkers, assigned.length, b.complete, lines, b.field?.crop, b.field?.stage, this.demolishArmed, tradeHere, b.burning, b.herd?.kind, upgradeIssue, state.progress.tier]);
     if (text === this.lastText) return;
     this.lastText = text;
 
@@ -128,9 +149,24 @@ export class BuildingCard {
     if (b.field) {
       const locked = b.field.stage !== 'fallow' || b.field.sownTiles > 0;
       for (const [crop, btn] of this.cropButtons) {
+        const tierLocked = CROPS[crop].minTier > state.progress.tier;
+        btn.hidden = tierLocked && b.field.crop !== crop;
         btn.classList.toggle('active', b.field.crop === crop);
-        btn.disabled = locked && b.field.crop !== crop;
+        btn.disabled = (locked || tierLocked) && b.field.crop !== crop;
       }
+    }
+
+    // Otlak: hayvan türü (M6).
+    this.animalRow.hidden = !b.herd;
+    if (b.herd) for (const [kind, btn] of this.animalButtons) btn.classList.toggle('active', b.herd.kind === kind);
+
+    // Ev yükseltme (M6): ahşap ev → taş ev.
+    this.upgradeBtn.hidden = !target || !b.complete || !!b.upgrade;
+    if (target) {
+      const cost = BUILDINGS[target].upgrade?.cost ?? {};
+      this.upgradeBtn.textContent = `⬆️ ${t('card.upgradeTo', { building: BUILDINGS[target].nameKey })} ${materialsText(cost)}`;
+      this.upgradeBtn.disabled = upgradeIssue !== null;
+      this.upgradeBtn.title = upgradeIssue ? t(upgradeIssue) : '';
     }
 
     this.demolishBtn.hidden = !def.category;
@@ -150,9 +186,21 @@ export class BuildingCard {
     if (def.housing) {
       const people = occupancyByHome(state).get(b.id) ?? 0;
       const families = state.households.filter((h) => h.homeId === b.id).map((h) => h.familyName);
+      const lines = [families.length ? t('card.families', { names: families.join(', ') }) : t('card.empty')];
+      if (b.upgrade) lines.push(t('card.upgrading', { building: BUILDINGS[b.upgrade.to].nameKey, percent: Math.floor((b.upgrade.progress / Math.max(1, upgradeWork(b))) * 100) }));
+      else if (upgradeTarget(b.type)) {
+        const issue = upgradeProblem(state, b.id);
+        if (issue && issue !== 'cmd.notEnoughMaterials') lines.push(t('card.upgradeLocked', { reason: t(issue) }));
+      }
+      return { status: t('card.residents', { people, capacity: def.housing.capacity }), detail: lines.join('\n') };
+    }
+    if (b.herd) {
+      const effort = state.citizens.filter((c) => c.jobBuildingId === b.id).length;
+      const a = ANIMALS[b.herd.kind];
+      const care = Math.round(herdCare(b, effort) * 100);
       return {
-        status: t('card.residents', { people, capacity: def.housing.capacity }),
-        detail: families.length ? t('card.families', { names: families.join(', ') }) : t('card.empty'),
+        status: t('card.herd', { count: Math.floor(b.herd.count), capacity: a.capacity, animal: a.nameKey }),
+        detail: [workerNames.length ? t('card.workerNames', { names: workerNames.join(', ') }) : t('card.noWorkers'), t('card.herdCare', { percent: care }), t('card.herdHint')].join('\n'),
       };
     }
     if (b.field) {
@@ -207,6 +255,8 @@ export class BuildingCard {
       lines.push(t('card.wildlife', { percent: Math.round(b.stock * 100) }));
     } else if (def.job === 'forester') {
       lines.push(t('card.saplings', { count: Object.keys(state.trees.planted).length }));
+    } else if (b.type === 'orchard') {
+      lines.push(t('card.orchard', { percent: Math.round(b.stock * 100) }));
     }
     if (def.job) lines.push(this.travelLine(state, b));
     return { status: def.job ? t(`job.${def.job}`) : '', detail: lines.join('\n') };
@@ -225,7 +275,29 @@ export class BuildingCard {
       case 'cemetery':
         return { status: '', detail: t('card.cemetery') };
       case 'chapel':
-        return { status: job, detail: [who, workers ? t('card.chapelCover', { homes }) : t('card.chapelNoPriest')].join('\n') };
+      case 'church':
+        return {
+          status: job,
+          detail: [who, workers ? t('card.chapelCover', { homes }) : t('card.chapelNoPriest'), t('card.knowledge', { rate: ((KNOWLEDGE_PER_DAY[b.type] ?? 0) * 360).toFixed(0) })].join('\n'),
+        };
+      case 'monastery':
+        return { status: job, detail: [who, t('card.knowledge', { rate: ((KNOWLEDGE_PER_DAY.monastery ?? 0) * 360).toFixed(0) })].join('\n') };
+      case 'school': {
+        const pupils = state.citizens.filter((c) => !c.educated && ageOf(state, c) >= SCHOOL_MIN_AGE && ageOf(state, c) < AGE_WORK).length;
+        const educated = state.citizens.filter((c) => c.educated).length;
+        return {
+          status: job,
+          detail: [who, t('card.school', { homes, seats: workers * PUPILS_PER_TEACHER, pupils, educated }), t('card.knowledge', { rate: ((KNOWLEDGE_PER_DAY.school ?? 0) * 360).toFixed(0) })].join('\n'),
+        };
+      }
+      case 'market':
+        return { status: job, detail: [who, t('card.marketCover', { homes })].join('\n') };
+      case 'bathhouse':
+        return { status: job, detail: [who, t('card.bathCover', { homes })].join('\n') };
+      case 'builder_hut': {
+        const sites = state.buildings.filter((x) => !x.complete || x.upgrade).length;
+        return { status: job, detail: [who, t('card.builders', { sites })].join('\n') };
+      }
       case 'tavern':
         return {
           status: job,

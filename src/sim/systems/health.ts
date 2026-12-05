@@ -12,7 +12,7 @@ import {
   VARIED_DIET_BONUS_PER_DAY,
   VULNERABLE_MULTIPLIER,
 } from '../../data/population';
-import { DISEASES, TREATED_HEALTH_LOSS } from '../../data/society';
+import { DISEASES, FOUR_GROUP_HEALTH_FACTOR, TREATED_HEALTH_LOSS } from '../../data/society';
 import { ageOf } from '../queries';
 import type { Citizen, GameState } from '../state';
 import { dietVariety, type ConsumptionResult } from './consumption';
@@ -65,6 +65,7 @@ export function dailyHealth(state: GameState, food: ConsumptionResult): void {
     if (!harmed) {
       if (c.nourishment >= 60) c.health += HEALTH_RECOVERY_PER_DAY;
       if (variety <= 1) c.health -= MONOTONOUS_DIET_PENALTY_PER_DAY;
+      else if (variety >= 4) c.health += VARIED_DIET_BONUS_PER_DAY * FOUR_GROUP_HEALTH_FACTOR;
       else if (variety >= 3) c.health += VARIED_DIET_BONUS_PER_DAY;
       if (c.health >= 50) c.lastHarm = null;
     }

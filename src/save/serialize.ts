@@ -1,3 +1,5 @@
+import { newProgress } from '../sim/setup';
+import { RESOURCE_IDS } from '../data/resources';
 import type { GameState } from '../sim/state';
 import { SAVE_VERSION } from './version';
 
@@ -61,6 +63,18 @@ export function deserialize(json: string): GameState {
     c.immunity ??= {};
   }
   for (const bld of result.buildings) bld.burning ??= 0;
+  // M6 öncesi geliştirme kayıtları.
+  result.progress ??= newProgress();
+  result.diet.dairy ??= 0;
+  for (const id of RESOURCE_IDS) result.resources[id] ??= 0;
+  for (const c of result.citizens) {
+    c.schooling ??= 0;
+    c.educated ??= false;
+  }
+  for (const bld of result.buildings) {
+    bld.herd ??= null;
+    bld.upgrade ??= null;
+  }
   result.saveVersion = SAVE_VERSION;
   return result;
 }

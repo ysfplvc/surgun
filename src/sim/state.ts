@@ -2,6 +2,9 @@ import type { BuildingType } from '../data/buildings';
 import type { CropId } from '../data/crops';
 import type { Difficulty } from '../data/difficulty';
 import type { DiseaseId } from '../data/society';
+import type { AnimalId } from '../data/livestock';
+import type { AchievementId } from '../data/progress';
+import type { TechId } from '../data/tech';
 import type { MerchantKind } from '../data/trade';
 import type { FoodGroup, ResourceId } from '../data/resources';
 import type { YearType } from '../data/weather';
@@ -51,6 +54,8 @@ export interface GameState {
   saturation: Partial<Record<ResourceId, number>>;
   /** Süreli köy etkileri ve olay zamanlayıcıları. */
   events: VillageEvents;
+  /** İlerleme (M6): kademe, bilgi ve teknoloji, lord istekleri, başarımlar. */
+  progress: ProgressState;
   stats: Stats;
   /** Grafikler için aylık ve yıllık örnekler (GDD 17.3, 18). */
   history: History;
@@ -105,6 +110,10 @@ export interface Citizen {
   illness: Illness | null;
   /** Hastalıktan sonra bağışıklık: hastalık → bu tick'e kadar. */
   immunity: Partial<Record<DiseaseId, number>>;
+  /** Okulda geçen gün (M6). */
+  schooling: number;
+  /** Okuldan mezun mu? (Eğitimli yetişkin daha verimlidir, GDD 6.) */
+  educated: boolean;
 }
 
 export interface Illness {
@@ -151,6 +160,16 @@ export interface Building {
   field: FieldState | null;
   /** Yangın: 0 = yanmıyor, aksi hâlde kaç gündür yanıyor (GDD 16). */
   burning: number;
+  /** Otlaktaki sürü (M6). Diğer binalarda null. */
+  herd: Herd | null;
+  /** Süren yükseltme (ahşap ev → taş ev). Bina yükseltilirken de kullanılır. */
+  upgrade: { to: BuildingType; progress: number } | null;
+}
+
+export interface Herd {
+  kind: AnimalId;
+  /** Hayvan sayısı (kesirli: büyüme ve kayıp aylık birikir). */
+  count: number;
 }
 
 export type FieldStage = 'fallow' | 'growing' | 'ripe';
@@ -227,7 +246,36 @@ export interface MigrantFamily {
 
 export type Decision =
   | { id: number; kind: 'festival'; festival: 'harvest' | 'midwinter'; expiresTick: number; food: number; beer: number }
-  | { id: number; kind: 'migrants'; expiresTick: number; families: MigrantFamily[]; plague: boolean };
+  | { id: number; kind: 'migrants'; expiresTick: number; families: MigrantFamily[]; plague: boolean }
+  | { id: number; kind: 'lord'; expiresTick: number; options: LordRequest[] };
+
+/** Lordun bir isteği (GDD 14.1). */
+export type LordRequest =
+  | { kind: 'deliver'; resource: ResourceId; amount: number; delivered: number; deadlineTick: number; reward: number }
+  | { kind: 'build'; building: BuildingType; deadlineTick: number; reward: number };
+
+export interface ProgressState {
+  /** 0 = sürgün kampı, 1 = köy, 2 = kasaba. */
+  tier: number;
+  /** Harcanmamış bilgi puanı. */
+  knowledge: number;
+  /** Oyun boyunca üretilen toplam bilgi. */
+  knowledgeTotal: number;
+  techs: TechId[];
+  /** Lordun iyilik puanı. */
+  favor: number;
+  townRights: boolean;
+  /** Bu yılın kabul edilmiş isteği. */
+  request: LordRequest | null;
+  requestsDone: number;
+  requestsFailed: number;
+  /** Ardışık ihmal sayısı (sonraki isteği ağırlaştırır). */
+  neglect: number;
+  /** Tüccar indirimi bu tick'e kadar sürer. */
+  discountUntil: number;
+  /** Kazanılan başarımlar ve kazanıldıkları tick. */
+  achievements: Partial<Record<AchievementId, number>>;
+}
 
 export interface Merchant {
   kind: MerchantKind;

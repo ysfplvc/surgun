@@ -1,5 +1,6 @@
 import type { JobId } from './jobs';
 import type { MaterialId } from './resources';
+import type { TechId } from './tech';
 
 /**
  * Bina tanımları (GDD Bölüm 12).
@@ -35,7 +36,23 @@ export type BuildingType =
   | 'cemetery'
   | 'brewery'
   | 'tavern'
-  | 'trading_post';
+  | 'trading_post'
+  // M6
+  | 'builder_hut'
+  | 'market'
+  | 'school'
+  | 'pasture'
+  | 'orchard'
+  | 'clay_pit'
+  | 'sawmill'
+  | 'brick_kiln'
+  | 'stone_house'
+  | 'weaver'
+  | 'smokehouse'
+  | 'cheesery'
+  | 'church'
+  | 'monastery'
+  | 'bathhouse';
 
 /**
  * Konum şartları (GDD 12.4):
@@ -85,6 +102,12 @@ export interface BuildingDef {
   radius?: number;
   /** Taş / toprak yapılar yanmaz (GDD 16). Belirtilmezse ahşaptır ve yanabilir. */
   fireproof?: boolean;
+  /** İnşa için gereken köy kademesi (GDD 12; belirtilmezse 0 = sürgün kampı). */
+  tier?: number;
+  /** İnşa için gereken teknoloji (GDD 14). */
+  tech?: TechId;
+  /** Ev yükseltme (GDD 14): bu bina, `from` türündeki binanın yerinde yükseltilerek de elde edilir. */
+  upgrade?: { from: BuildingType; cost: Partial<Record<MaterialId, number>> };
 }
 
 export const BUILDINGS: Record<BuildingType, BuildingDef> = {
@@ -158,6 +181,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   },
   mill: {
     nameKey: 'building.mill',
+    tier: 1,
     cost: { logs: 24, stone: 8 },
     buildWork: 30,
     size: { w: 3, h: 3 },
@@ -167,6 +191,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   },
   bakery: {
     nameKey: 'building.bakery',
+    tier: 1,
     cost: { logs: 16, stone: 10 },
     buildWork: 20,
     size: { w: 2, h: 2 },
@@ -215,6 +240,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   },
   iron_mine: {
     nameKey: 'building.iron_mine',
+    tier: 1,
     fireproof: true,
     cost: { logs: 20, stone: 6 },
     buildWork: 30,
@@ -226,6 +252,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   },
   smelter: {
     nameKey: 'building.smelter',
+    tier: 1,
     cost: { logs: 10, stone: 20 },
     buildWork: 25,
     size: { w: 2, h: 2 },
@@ -235,6 +262,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   },
   blacksmith: {
     nameKey: 'building.blacksmith',
+    tier: 1,
     cost: { logs: 16, stone: 8 },
     buildWork: 20,
     size: { w: 2, h: 2 },
@@ -244,6 +272,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   },
   tannery: {
     nameKey: 'building.tannery',
+    tier: 1,
     cost: { logs: 14 },
     buildWork: 12,
     size: { w: 2, h: 2 },
@@ -253,6 +282,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   },
   tailor: {
     nameKey: 'building.tailor',
+    tier: 1,
     cost: { logs: 14, stone: 2 },
     buildWork: 12,
     size: { w: 2, h: 2 },
@@ -271,6 +301,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   },
   granary: {
     nameKey: 'building.granary',
+    tier: 0, // M6: depolama temel ihtiyaç; kampta da kurulabilir (GDD 23)
     cost: { logs: 30, stone: 12 },
     buildWork: 40,
     size: { w: 3, h: 3 },
@@ -279,6 +310,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   },
   storehouse: {
     nameKey: 'building.storehouse',
+    tier: 0,
     cost: { logs: 25, stone: 10 },
     buildWork: 30,
     size: { w: 3, h: 3 },
@@ -298,6 +330,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   },
   healer_hut: {
     nameKey: 'building.healer_hut',
+    tier: 1,
     cost: { logs: 18, stone: 4 },
     buildWork: 18,
     size: { w: 2, h: 2 },
@@ -307,6 +340,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   },
   chapel: {
     nameKey: 'building.chapel',
+    tier: 1,
     cost: { logs: 30, stone: 20 },
     buildWork: 45,
     size: { w: 3, h: 3 },
@@ -326,6 +360,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   },
   brewery: {
     nameKey: 'building.brewery',
+    tier: 1,
     cost: { logs: 20, stone: 6 },
     buildWork: 20,
     size: { w: 2, h: 2 },
@@ -335,6 +370,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   },
   tavern: {
     nameKey: 'building.tavern',
+    tier: 1,
     cost: { logs: 26, stone: 6 },
     buildWork: 25,
     size: { w: 3, h: 2 },
@@ -345,11 +381,185 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   },
   trading_post: {
     nameKey: 'building.trading_post',
+    tier: 1,
     cost: { logs: 40, stone: 10 },
     buildWork: 40,
     size: { w: 3, h: 3 },
     category: 'services',
     placement: { kind: 'waterOrRoad' },
+  },
+  // ---------- M6: ilerleme (GDD 12, 14) ----------
+  builder_hut: {
+    nameKey: 'building.builder_hut',
+    cost: { logs: 14, stone: 2 },
+    buildWork: 10,
+    size: { w: 2, h: 2 },
+    category: 'services',
+    job: 'builder',
+    maxWorkers: 3,
+  },
+  market: {
+    nameKey: 'building.market',
+    tier: 1,
+    cost: { logs: 30, stone: 10 },
+    buildWork: 30,
+    size: { w: 4, h: 3 },
+    category: 'services',
+    walkable: true,
+    job: 'vendor',
+    maxWorkers: 2,
+    radius: 24,
+  },
+  school: {
+    nameKey: 'building.school',
+    tier: 1,
+    cost: { logs: 30, stone: 15 },
+    buildWork: 35,
+    size: { w: 3, h: 3 },
+    category: 'services',
+    job: 'teacher',
+    maxWorkers: 2,
+    radius: 30,
+  },
+  // Otlağın boyutu sabittir; hayvan türünü oyuncu seçer (sim/systems/livestock.ts).
+  pasture: {
+    nameKey: 'building.pasture',
+    tier: 1,
+    fireproof: true,
+    cost: { logs: 12 },
+    buildWork: 10,
+    size: { w: 6, h: 6 },
+    category: 'food',
+    walkable: true,
+    job: 'herder',
+    maxWorkers: 2,
+  },
+  orchard: {
+    nameKey: 'building.orchard',
+    tier: 1,
+    fireproof: true,
+    cost: { logs: 8 },
+    buildWork: 12,
+    size: { w: 5, h: 5 },
+    category: 'food',
+    walkable: true,
+    job: 'orchardist',
+    maxWorkers: 2,
+  },
+  clay_pit: {
+    nameKey: 'building.clay_pit',
+    tier: 1,
+    fireproof: true,
+    cost: { logs: 10 },
+    buildWork: 10,
+    size: { w: 3, h: 3 },
+    category: 'materials',
+    placement: { kind: 'waterEdge' },
+    job: 'clay_digger',
+    maxWorkers: 3,
+  },
+  weaver: {
+    nameKey: 'building.weaver',
+    tier: 1,
+    tech: 'weaving',
+    cost: { logs: 16, stone: 4 },
+    buildWork: 15,
+    size: { w: 2, h: 2 },
+    category: 'crafts',
+    job: 'weaver',
+    maxWorkers: 2,
+  },
+  sawmill: {
+    nameKey: 'building.sawmill',
+    tier: 2,
+    cost: { logs: 30, stone: 10 },
+    buildWork: 30,
+    size: { w: 3, h: 2 },
+    category: 'materials',
+    job: 'sawyer',
+    maxWorkers: 2,
+  },
+  brick_kiln: {
+    nameKey: 'building.brick_kiln',
+    tier: 2,
+    tech: 'brickmaking',
+    fireproof: true,
+    cost: { stone: 25, logs: 10 },
+    buildWork: 30,
+    size: { w: 3, h: 2 },
+    category: 'materials',
+    job: 'brickmaker',
+    maxWorkers: 2,
+  },
+  // Taş ev: yanmaz, yarı yakacak, daha mutlu eder; ahşap evin yerinde yükseltilebilir.
+  stone_house: {
+    nameKey: 'building.stone_house',
+    tier: 2,
+    tech: 'masonry',
+    fireproof: true,
+    cost: { stone: 24, bricks: 12, lumber: 12 },
+    buildWork: 45,
+    size: { w: 3, h: 2 },
+    category: 'housing',
+    housing: { capacity: 6, heatMultiplier: 0.5 },
+    upgrade: { from: 'house', cost: { stone: 18, bricks: 10, lumber: 8 } },
+  },
+  smokehouse: {
+    nameKey: 'building.smokehouse',
+    tier: 2,
+    tech: 'smoking',
+    cost: { logs: 16, stone: 12, bricks: 6 },
+    buildWork: 20,
+    size: { w: 2, h: 2 },
+    category: 'food',
+    job: 'smoker',
+    maxWorkers: 2,
+  },
+  cheesery: {
+    nameKey: 'building.cheesery',
+    tier: 2,
+    tech: 'cheesemaking',
+    cost: { lumber: 14, stone: 10 },
+    buildWork: 20,
+    size: { w: 2, h: 2 },
+    category: 'food',
+    job: 'cheesemaker',
+    maxWorkers: 2,
+  },
+  church: {
+    nameKey: 'building.church',
+    tier: 2,
+    fireproof: true,
+    cost: { stone: 60, bricks: 20, lumber: 20 },
+    buildWork: 80,
+    size: { w: 4, h: 4 },
+    category: 'services',
+    job: 'priest',
+    maxWorkers: 2,
+    radius: 40,
+  },
+  monastery: {
+    nameKey: 'building.monastery',
+    tier: 2,
+    fireproof: true,
+    cost: { stone: 40, lumber: 20, bricks: 10 },
+    buildWork: 60,
+    size: { w: 4, h: 4 },
+    category: 'services',
+    job: 'scholar',
+    maxWorkers: 4,
+  },
+  bathhouse: {
+    nameKey: 'building.bathhouse',
+    tier: 2,
+    fireproof: true,
+    cost: { stone: 30, bricks: 12, lumber: 10 },
+    buildWork: 40,
+    size: { w: 3, h: 3 },
+    category: 'services',
+    job: 'bath_attendant',
+    maxWorkers: 1,
+    radius: 24,
   },
 };
 

@@ -1,5 +1,10 @@
-import { BUILDINGS, type BuildingType } from '../data/buildings';
-import type { CropId } from '../data/crops';
+import { BUILDINGS, BUILDING_TYPES, type BuildingType } from '../data/buildings';
+import { CROPS, type CropId } from '../data/crops';
+import { ANIMALS, type AnimalId } from '../data/livestock';
+import type { LordRewardId } from '../data/progress';
+import type { TechId } from '../data/tech';
+import { buildingLock } from './progress';
+import { deliverNow, spendFavorNow, unlockTechNow } from './systems/progress';
 import type { MaterialId } from '../data/resources';
 import { createBuilding, type Site } from './entities';
 import { addLog } from './log';
@@ -9,7 +14,7 @@ import { costOf, maxWorkersOf, placementProblem } from './placement';
 import { bridgeCost, planRoad, roadLine } from './roads';
 import { findBuilding } from './queries';
 import type { GameState } from './state';
-import { applyDecision, applyTrade, type DecisionChoice } from './systems/events';
+import { applyDecision, applyTrade, merchantArrives, offerMigrants, validChoice, type DecisionChoice } from './systems/events';
 import type { Bundle } from './trade';
 
 /**
@@ -31,6 +36,8 @@ export function canAfford(state: GameState, type: BuildingType, site?: Pick<Site
 export function placeBuilding(state: GameState, type: BuildingType, site: Site): CommandResult {
   const def = BUILDINGS[type];
   if (!def.category) return { ok: false, reason: 'cmd.cannotBuild' };
+  const lock = buildingLock(state, type);
+  if (lock) return { ok: false, reason: lock.kind === 'tier' ? 'cmd.lockedTier' : 'cmd.lockedTech' };
   const problem = placementProblem(state, type, site);
   if (problem) return { ok: false, reason: problem };
   if (!canAfford(state, type, site)) return { ok: false, reason: 'cmd.notEnoughMaterials' };
@@ -60,6 +67,7 @@ export function demolishBuilding(state: GameState, buildingId: number): CommandR
     const cost = costOf(b.type, b);
     for (const k of Object.keys(cost) as MaterialId[]) state.resources[k] += cost[k] ?? 0;
   }
+  if (b.upgrade) refundUpgrade(state, b.upgrade.to);
   for (const h of state.households) if (h.homeId === b.id) h.homeId = null;
   for (const c of state.citizens) if (c.jobBuildingId === b.id) c.jobBuildingId = null;
   state.buildings = state.buildings.filter((x) => x.id !== b.id);
@@ -113,6 +121,7 @@ export function setFieldCrop(state: GameState, buildingId: number, crop: CropId)
   const b = findBuilding(state, buildingId);
   if (!b?.field) return { ok: false, reason: 'cmd.notAField' };
   if (b.field.stage !== 'fallow' || b.field.sownTiles > 0) return { ok: false, reason: 'cmd.fieldBusy' };
+  if (CROPS[crop].minTier > state.progress.tier) return { ok: false, reason: 'cmd.lockedTier' };
   b.field.crop = crop;
   return { ok: true };
 }
@@ -164,8 +173,7 @@ export function removeRoad(
 export function resolveDecision(state: GameState, decisionId: number, choice: DecisionChoice): CommandResult {
   const d = state.decisions.find((x) => x.id === decisionId);
   if (!d) return { ok: false, reason: 'cmd.noSuchDecision' };
-  const valid = d.kind === 'festival' ? choice === 'celebrate' || choice === 'skip' : choice === 'accept' || choice === 'reject';
-  if (!valid) return { ok: false, reason: 'cmd.badChoice' };
+  if (!validChoice(d, choice)) return { ok: false, reason: 'cmd.badChoice' };
   if (!applyDecision(state, d, choice)) return { ok: false, reason: 'cmd.notEnoughFood' };
   return { ok: true };
 }
@@ -174,4 +182,73 @@ export function resolveDecision(state: GameState, decisionId: number, choice: De
 export function tradeWithMerchant(state: GameState, give: Bundle, take: Bundle): CommandResult {
   const problem = applyTrade(state, give, take);
   return problem ? { ok: false, reason: problem } : { ok: true };
+}
+
+// ------------------------------------------------------------------ M6: ilerleme
+
+/** Bu bina hangi türe yükseltilebilir? (ahşap ev → taş ev) */
+export function upgradeTarget(type: BuildingType): BuildingType | null {
+  return BUILDING_TYPES.find((t) => BUILDINGS[t].upgrade?.from === type) ?? null;
+}
+
+function refundUpgrade(state: GameState, to: BuildingType): void {
+  const cost = BUILDINGS[to].upgrade?.cost ?? {};
+  for (const k of Object.keys(cost) as MaterialId[]) state.resources[k] += cost[k] ?? 0;
+}
+
+/** Yükseltme yapılabilir mi? Yapılamıyorsa sebebi. */
+export function upgradeProblem(state: GameState, buildingId: number): string | null {
+  const b = findBuilding(state, buildingId);
+  if (!b) return 'cmd.noSuchBuilding';
+  const to = upgradeTarget(b.type);
+  if (!to || !b.complete) return 'cmd.cannotUpgrade';
+  if (b.upgrade) return 'cmd.upgrading';
+  const lock = buildingLock(state, to);
+  if (lock) return lock.kind === 'tier' ? 'cmd.lockedTier' : 'cmd.lockedTech';
+  const cost = BUILDINGS[to].upgrade!.cost;
+  if (!(Object.keys(cost) as MaterialId[]).every((k) => state.resources[k] >= (cost[k] ?? 0))) return 'cmd.notEnoughMaterials';
+  return null;
+}
+
+/** Binayı yerinde yükseltir (GDD 14). Malzeme hemen düşülür; inşaatçılar işi bitirir. */
+export function upgradeBuilding(state: GameState, buildingId: number): CommandResult {
+  const problem = upgradeProblem(state, buildingId);
+  if (problem) return { ok: false, reason: problem };
+  const b = findBuilding(state, buildingId)!;
+  const to = upgradeTarget(b.type)!;
+  const cost = BUILDINGS[to].upgrade!.cost;
+  for (const k of Object.keys(cost) as MaterialId[]) state.resources[k] -= cost[k] ?? 0;
+  b.upgrade = { to, progress: 0 };
+  addLog(state, 'log.upgradeStarted', 'info', { building: BUILDINGS[to].nameKey });
+  return { ok: true };
+}
+
+/** Bilgi puanıyla teknoloji açar. */
+export function unlockTech(state: GameState, id: TechId): CommandResult {
+  const problem = unlockTechNow(state, id);
+  return problem ? { ok: false, reason: problem } : { ok: true };
+}
+
+/** Lordun teslim isteğine stoktan verir (kalan miktar kadar). */
+export function deliverToLord(state: GameState): CommandResult {
+  return deliverNow(state) > 0 ? { ok: true } : { ok: false, reason: 'cmd.nothingToDeliver' };
+}
+
+/** İyilik puanıyla lordun lütfunu alır. */
+export function spendFavor(state: GameState, id: LordRewardId): CommandResult {
+  const problem = spendFavorNow(state, id, { merchantArrives, offerMigrants });
+  return problem ? { ok: false, reason: problem } : { ok: true };
+}
+
+/**
+ * Otlağın hayvan türünü değiştirir: sürü komşu köylerle takas edilir, doluluk
+ * oranı korunur (12 koyunluk dolu otlak → 6 inek). Boş otlak boş kalır.
+ */
+export function setPastureAnimal(state: GameState, buildingId: number, kind: AnimalId): CommandResult {
+  const b = findBuilding(state, buildingId);
+  if (!b?.herd) return { ok: false, reason: 'cmd.notAPasture' };
+  if (b.herd.kind === kind) return { ok: true };
+  const fill = b.herd.count / ANIMALS[b.herd.kind].capacity;
+  b.herd = { kind, count: b.complete ? fill * ANIMALS[kind].capacity : 0 };
+  return { ok: true };
 }

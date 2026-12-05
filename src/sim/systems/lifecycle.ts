@@ -1,4 +1,6 @@
 import { BUILDINGS } from '../../data/buildings';
+import { MIDWIFERY_BIRTH_RISK_FACTOR, MIDWIFERY_INFANT_RISK_FACTOR } from '../../data/tech';
+import { hasTech } from '../progress';
 import { TICKS_PER_MONTH } from '../../data/calendar';
 import { FEMALE_NAMES, MALE_NAMES } from '../../data/names';
 import {
@@ -94,7 +96,8 @@ export function monthlyMortality(state: GameState): void {
   for (const c of state.citizens) {
     const age = ageOf(state, c);
     const sick = (100 - c.health) / 100;
-    const annual = baseAnnualMortality(age) * (1 + HEALTH_RISK_K * sick * sick);
+    const midwife = age < AGE_CHILD && hasTech(state, 'midwifery') ? MIDWIFERY_INFANT_RISK_FACTOR : 1;
+    const annual = baseAnnualMortality(age) * (1 + HEALTH_RISK_K * sick * sick) * midwife;
     if (chance(state.rng, monthly(annual))) {
       const cause: DeathCause = age < AGE_CHILD ? 'infant' : age >= AGE_ELDER ? 'oldAge' : 'illness';
       dead.push([c, cause]);
@@ -266,7 +269,8 @@ export function dailyBirths(state: GameState): void {
     const fatherId = mother.pregnancy!.fatherId;
     mother.pregnancy = null;
     mother.lastBirthTick = state.tick;
-    const riskMult = 1 + (100 - mother.health) / 100;
+    // Ebelik (M6) doğum risklerini azaltır.
+    const riskMult = (1 + (100 - mother.health) / 100) * (hasTech(state, 'midwifery') ? MIDWIFERY_BIRTH_RISK_FACTOR : 1);
 
     if (chance(state.rng, STILLBIRTH_RISK * riskMult)) {
       state.stats.deaths.childbirth++;

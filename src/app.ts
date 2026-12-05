@@ -24,6 +24,11 @@ import {
   placeBuilding,
   removeRoad,
   resolveDecision,
+  deliverToLord,
+  spendFavor,
+  unlockTech,
+  upgradeBuilding,
+  setPastureAnimal,
   setFieldCrop,
   setJobWorkers,
   setWorkers,
@@ -43,6 +48,7 @@ import { NavBar, PANEL_SHORTCUTS } from './ui/nav-bar';
 import type { Panel, PanelId } from './ui/panel';
 import { VillagePanel } from './ui/village-panel';
 import { TradePanel } from './ui/trade-panel';
+import { ProgressPanel } from './ui/progress-panel';
 import { DecisionDialog } from './ui/decision-dialog';
 import { BuildingCard } from './ui/building-card';
 import { BUILDING_ICONS, BuildMenu, costText, materialsText, PlacementBar } from './ui/build-menu';
@@ -144,6 +150,24 @@ export class App {
       village: this.villagePanel,
       economy: new EconomyPanel(uiRoot, { close }),
       alerts: this.alertsPanel,
+      progress: new ProgressPanel(uiRoot, {
+        unlockTech: (id) => {
+          const r = unlockTech(this.state, id);
+          toast(t(r.ok ? 'progress.unlocked' : r.reason), r.ok ? 'info' : 'error');
+          this.panels.progress.invalidate();
+        },
+        deliver: () => {
+          const r = deliverToLord(this.state);
+          if (!r.ok) toast(t(r.reason), 'error');
+          this.panels.progress.invalidate();
+        },
+        spendFavor: (id) => {
+          const r = spendFavor(this.state, id);
+          toast(t(r.ok ? 'favor.done' : r.reason), r.ok ? 'info' : 'error');
+          this.panels.progress.invalidate();
+        },
+        close,
+      }),
       trade: new TradePanel(uiRoot, {
         trade: (give, take) => {
           const r = tradeWithMerchant(this.state, give, take);
@@ -174,6 +198,14 @@ export class App {
         this.selectBuilding(null);
       },
       openTrade: () => this.openPanel('trade'),
+      upgrade: (id) => {
+        const r = upgradeBuilding(this.state, id);
+        toast(t(r.ok ? 'card.upgradeStarted' : r.reason), r.ok ? 'info' : 'error');
+      },
+      setAnimal: (id, kind) => {
+        const r = setPastureAnimal(this.state, id, kind);
+        if (!r.ok) toast(t(r.reason), 'error');
+      },
       close: () => this.selectBuilding(null),
     });
     this.mainMenu = new MainMenu(uiRoot, {

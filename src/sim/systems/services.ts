@@ -1,5 +1,8 @@
 import { BUILDINGS, type BuildingType } from '../../data/buildings';
 import { BEER_PER_PERSON_DAY, HEALER_PATIENTS_PER_DAY } from '../../data/society';
+import { BATH_FIREWOOD_PER_DAY } from '../../data/progress';
+import { HERBALISM_HEALER_FACTOR } from '../../data/tech';
+import { hasTech } from '../progress';
 import { occupancyByHome } from '../queries';
 import type { Building, GameState } from '../state';
 import type { WorkDay } from './production';
@@ -56,9 +59,9 @@ function homesInRange(state: GameState, type: BuildingType): Map<number, number[
   return map;
 }
 
-/** Köyde işleyen (rahibi olan) bir şapel var mı? */
+/** Köyde işleyen (rahibi olan) bir şapel ya da kilise var mı? */
 export function hasPriest(state: GameState): boolean {
-  const chapels = new Set(state.buildings.filter((b) => b.type === 'chapel' && b.complete).map((b) => b.id));
+  const chapels = new Set(state.buildings.filter((b) => (b.type === 'chapel' || b.type === 'church') && b.complete).map((b) => b.id));
   return chapels.size > 0 && state.citizens.some((c) => c.jobBuildingId !== null && chapels.has(c.jobBuildingId));
 }
 
@@ -80,6 +83,18 @@ export interface ServiceCoverage {
   priest: boolean;
   /** Şifacıların bugün bakabileceği hasta sayısı. */
   healerCapacity: number;
+  /** M6: rahipli kilisenin, pazarcılı pazarın, öğretmenli okulun, işleyen hamamın yarıçapındaki evler. */
+  church: Set<number>;
+  market: Set<number>;
+  school: Set<number>;
+  bath: Set<number>;
+}
+
+/** `type` binalarından `active` olanların yarıçapındaki evler. */
+export function coveredHomes(state: GameState, type: BuildingType, active: (id: number) => boolean): Set<number> {
+  const set = new Set<number>();
+  for (const [home, ids] of homesInRange(state, type)) if (ids.some(active)) set.add(home);
+  return set;
 }
 
 /** Bugünün hizmet kapsamı. Meyhanenin birası burada harcanır. */
@@ -91,8 +106,24 @@ export function dailyServices(state: GameState, day: WorkDay | null): ServiceCov
     return set;
   };
   const well = covered('well', () => true);
+  const church = covered('church', (id) => staffed.has(id));
   const chapel = covered('chapel', (id) => staffed.has(id));
-  const priest = state.buildings.some((b) => b.type === 'chapel' && b.complete && staffed.has(b.id));
+  for (const h of church) chapel.add(h);
+  const priest = state.buildings.some((b) => (b.type === 'chapel' || b.type === 'church') && b.complete && staffed.has(b.id));
+  const market = covered('market', (id) => staffed.has(id));
+  const school = covered('school', (id) => staffed.has(id));
+  // Hamam: görevlisi ve yakacağı olan hamam çalışır.
+  const warm = new Set<number>();
+  for (const b of state.buildings) {
+    if (b.type !== 'bathhouse' || !b.complete || !staffed.has(b.id)) continue;
+    if (!day) {
+      if (state.resources.firewood > 0) warm.add(b.id);
+    } else if (state.resources.firewood >= BATH_FIREWOOD_PER_DAY) {
+      state.resources.firewood -= BATH_FIREWOOD_PER_DAY;
+      warm.add(b.id);
+    }
+  }
+  const bath = covered('bathhouse', (id) => warm.has(id));
 
   // Meyhane: hizmet ettiği kişi başı bira harcar; bira yetmezse ilk evler (kimlik sırası) alır.
   const tavernHomes = covered('tavern', (id) => staffed.has(id));
@@ -115,8 +146,9 @@ export function dailyServices(state: GameState, day: WorkDay | null): ServiceCov
     for (const b of state.buildings) {
       if (b.type === 'healer_hut' && b.complete) healerCapacity += (day.effort.get(b.id) ?? 0) * HEALER_PATIENTS_PER_DAY;
     }
+    if (hasTech(state, 'herbalism')) healerCapacity *= HERBALISM_HEALER_FACTOR;
   }
-  return { well, chapel, tavern, priest, healerCapacity };
+  return { well, chapel, tavern, priest, healerCapacity, church, market, school, bath };
 }
 
 /** Arayüz için: bir hizmet binasının yarıçapındaki ev sayısı. */

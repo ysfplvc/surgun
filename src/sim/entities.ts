@@ -1,4 +1,5 @@
 import { BUILDINGS, type BuildingType } from '../data/buildings';
+import { ANIMALS } from '../data/livestock';
 import { yearsToTicks } from './calendar';
 import type { Building, Citizen, GameState, Gender, Household } from './state';
 
@@ -43,6 +44,9 @@ export function createBuilding(
         ? { crop: 'wheat', stage: 'fallow', sownTiles: 0, harvestedTiles: 0, soil: 1, lastCrop: null }
         : null,
     burning: 0,
+    // Otlağın ilk sürüsü inşaat bitince gelir (sim/systems/construction.ts).
+    herd: type === 'pasture' ? { kind: 'sheep', count: complete ? ANIMALS.sheep.initial : 0 } : null,
+    upgrade: null,
   };
   state.buildings.push(b);
   state.layoutVersion++;
@@ -98,6 +102,8 @@ export function createCitizen(state: GameState, init: CitizenInit): Citizen {
     memory: 0,
     illness: null,
     immunity: {},
+    schooling: 0,
+    educated: false,
   };
   state.citizens.push(c);
   return c;

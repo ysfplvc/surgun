@@ -188,6 +188,7 @@ export class VillagePanel extends Panel {
       ),
       statRow(t('citizen.tool'), c.tool > 0 ? t('citizen.days', { days: Math.round(c.tool) }) : t('citizen.noItem'), c.tool <= 0 && c.jobBuildingId !== null ? 'warn' : ''),
       statRow(t('citizen.clothes'), c.clothes > 0 ? t('citizen.days', { days: Math.round(c.clothes) }) : t('citizen.noItem'), c.clothes <= 0 ? 'warn' : ''),
+      statRow(t('citizen.education'), c.educated ? t('citizen.educated') : c.schooling > 0 ? t('citizen.schooling', { days: c.schooling }) : t('citizen.noEducation')),
     );
 
     const family = el('div', 'stat-grid');

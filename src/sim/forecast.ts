@@ -1,3 +1,4 @@
+import { TICKS_PER_DAY } from '../data/calendar';
 import { BUILDINGS } from '../data/buildings';
 import { DAYS_PER_YEAR, MONTHS } from '../data/calendar';
 import {
@@ -147,7 +148,8 @@ export function activeAlerts(state: GameState, f: Forecast = forecast(state)): A
 
   // İnşaatı genel işçiler yapar; hepsi bir işe atanmışsa inşaat durur.
   const idle = state.citizens.filter((c) => c.jobBuildingId === null && canWork(state, c)).length;
-  if (idle === 0 && state.buildings.some((b) => !b.complete)) {
+  const builders = state.citizens.some((c) => c.jobBuildingId !== null && state.buildings.some((b) => b.id === c.jobBuildingId && b.type === 'builder_hut'));
+  if (idle === 0 && !builders && state.buildings.some((b) => !b.complete || b.upgrade)) {
     alerts.push({ key: 'alert.noBuilders', level: 'warning' });
   }
 
@@ -160,6 +162,13 @@ export function activeAlerts(state: GameState, f: Forecast = forecast(state)): A
   else if (sick >= ALERT_SICK) alerts.push({ key: 'alert.sick', level: 'warning', params: { count: sick } });
   const mood = averageHappiness(state);
   if (mood < ALERT_UNHAPPY) alerts.push({ key: 'alert.unhappy', level: 'warning', params: { percent: Math.round(mood) } });
+
+  // M6: lordun isteğinin son teslimi yaklaşıyor.
+  const req = state.progress.request;
+  if (req) {
+    const days = Math.ceil((req.deadlineTick - state.tick) / TICKS_PER_DAY);
+    if (days <= 60) alerts.push({ key: 'alert.lord', level: 'warning', params: { days } });
+  }
 
   return alerts.sort((a, b) => (a.level === b.level ? 0 : a.level === 'critical' ? -1 : 1));
 }

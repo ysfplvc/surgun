@@ -67,6 +67,7 @@ export function happinessFactors(state: GameState, c: Citizen, ctx: HappinessCon
     if (Math.abs(value) >= 0.5) f.push({ key, value: Math.round(value) });
   };
   if (ctx.variety <= 1) add('happy.dietPoor', HAPPINESS.dietPoor);
+  else if (ctx.variety >= 4) add('happy.dietFeast', HAPPINESS.dietFeast);
   else if (ctx.variety >= 3) add('happy.dietRich', HAPPINESS.dietRich);
   if (c.nourishment < STARVING_THRESHOLD) add('happy.hungry', HAPPINESS.hungry);
 
@@ -80,6 +81,10 @@ export function happinessFactors(state: GameState, c: Citizen, ctx: HappinessCon
     if (ctx.coldHomes.has(home.id)) add('happy.cold', HAPPINESS.cold);
     if (ctx.coverage.chapel.has(home.id)) add('happy.chapel', HAPPINESS.chapel);
     if (ctx.coverage.tavern.has(home.id)) add('happy.tavern', HAPPINESS.tavern);
+    if (home.type === 'stone_house') add('happy.stoneHouse', HAPPINESS.stoneHouse);
+    if (ctx.coverage.church.has(home.id)) add('happy.church', HAPPINESS.church);
+    if (ctx.coverage.market.has(home.id)) add('happy.market', HAPPINESS.market);
+    if (ctx.coverage.bath.has(home.id)) add('happy.bath', HAPPINESS.bath);
   }
   if ((!home || !ctx.coverage.chapel.has(home.id)) && ctx.population >= CHAPEL_EXPECTED_POPULATION && ageOf(state, c) >= AGE_ADULT) {
     add('happy.noChapel', HAPPINESS.noChapel);

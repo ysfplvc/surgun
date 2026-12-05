@@ -2,9 +2,27 @@ import { BUILDINGS, type BuildingType } from '../data/buildings';
 import { TICKS_PER_YEAR } from '../data/calendar';
 import { JOBS } from '../data/jobs';
 import { FORESTER_RADIUS } from '../data/economy';
-import { canAfford, demolishBuilding, placeBuilding, resolveDecision, setFieldCrop, setWorkers, tradeWithMerchant } from '../sim/commands';
+import {
+  canAfford,
+  deliverToLord,
+  demolishBuilding,
+  placeBuilding,
+  resolveDecision,
+  setFieldCrop,
+  setPastureAnimal,
+  setWorkers,
+  spendFavor,
+  tradeWithMerchant,
+  unlockTech,
+  upgradeBuilding,
+  upgradeProblem,
+} from '../sim/commands';
+import { ANIMALS, type AnimalId } from '../data/livestock';
+import type { TechId } from '../data/tech';
+import { buildingLock, techProblem } from '../sim/progress';
+import type { LordRequest } from '../sim/state';
 import { maxWorkersOf } from '../sim/placement';
-import { annualFoodNeed, countBuildings, emptyHomes, foodMonthsLeft, occupancyByHome, totalFood } from '../sim/queries';
+import { annualFoodNeed, countBuildings, emptyHomes, foodMonthsLeft, housingCapacity, occupancyByHome, totalFood } from '../sim/queries';
 import { suggestSite } from '../sim/siting';
 import type { Building, GameState } from '../sim/state';
 import { storageUse } from '../sim/storage';
@@ -14,7 +32,7 @@ import { canWork } from '../sim/systems/workforce';
 import { forecast } from '../sim/forecast';
 import { centerDistance, inServiceRange } from '../sim/systems/services';
 import { buyValue, sellValue, type Bundle } from '../sim/trade';
-import type { ResourceId } from '../data/resources';
+import { isFood, type ResourceId } from '../data/resources';
 
 /**
  * Denge testi botları (GDD 17.2). Botlar durumu YALNIZCA komutlarla değiştirir,
@@ -159,6 +177,9 @@ function decide(state: GameState, p: BotParams): void {
   decisions(state);
   trade(state, workforce);
 
+  // ---------- İlerleme (M6) ----------
+  budget -= progress(state, budget);
+
   // ---------- Depolama ----------
   storage(state);
 }
@@ -270,12 +291,132 @@ function decisions(state: GameState): void {
     if (d.kind === 'festival') {
       const rich = foodMonthsLeft(state) - (d.food / Math.max(1, annualFoodNeed(state))) * 12 > 8;
       resolveDecision(state, d.id, rich ? 'celebrate' : 'skip');
+    } else if (d.kind === 'lord') {
+      resolveDecision(state, d.id, lordScore(state, d.options[1]) > lordScore(state, d.options[0]) ? 'second' : 'first');
     } else {
       // Makul oyuncu: salgınlıyı ve köy büyüyüp yiyecek azalınca kafileyi geri çevirir.
       const ok = !d.plague && foodMonthsLeft(state) > 6 && state.citizens.length < MIGRANT_POPULATION_LIMIT;
       resolveDecision(state, d.id, ok ? 'accept' : 'reject');
     }
   }
+}
+
+/** Teknolojileri bu sırayla açar (önce ekmek, alet, nüfus). */
+const TECH_ORDER: TechId[] = [
+  'milling',
+  'crop_rotation',
+  'ironworking',
+  'midwifery',
+  'herbalism',
+  'masonry',
+  'husbandry',
+  'weaving',
+  'smoking',
+  'brickmaking',
+  'architecture',
+  'scholarship',
+  'cheesemaking',
+];
+
+/** Lord isteğinin yapılabilirliği: stokla karşılanma oranı ya da binanın gücü yetmesi. */
+function lordScore(state: GameState, r: LordRequest | undefined): number {
+  if (!r) return -1;
+  if (r.kind === 'build') return canAfford(state, r.building) && buildingLock(state, r.building) === null ? 0.9 : 0.3;
+  // Gıda isteği köyü aç bırakmasın: stok bol değilse seçilmez.
+  if (isFood(r.resource) && foodMonthsLeft(state) < 12) return 0;
+  return Math.min(1.5, state.resources[r.resource] / Math.max(1, r.amount));
+}
+
+/** Bina türünün bir örneği yoksa kurar (aynı anda tek inşaat). */
+function ensure(state: GameState, type: BuildingType): void {
+  if (buildingLock(state, type) !== null) return;
+  if (state.buildings.some((b) => b.type === type)) return;
+  build(state, type);
+}
+
+/**
+ * M6: araştırma, okul, pazar, inşaatçı, otlak, kasaba malzemeleri, ev yükseltme,
+ * lord istekleri ve lütuflar. Kullanılan işçi sayısını döndürür.
+ */
+function progress(state: GameState, budget: number): number {
+  const pop = state.citizens.length;
+  const r = state.resources;
+  const p = state.progress;
+  let used = 0;
+  const assign = (type: BuildingType, want: number) => {
+    const n = Math.min(Math.max(0, budget - used), want);
+    used += n;
+    staff(state, type, n);
+  };
+
+  // Araştırma.
+  for (const id of TECH_ORDER) if (techProblem(state, id) === null) unlockTech(state, id);
+
+  // Lord: bina isteğini kur, teslim isteğini stok yetince ver (gıda yedeğine dokunmadan).
+  const req = p.request;
+  if (req?.kind === 'build') ensure(state, req.building);
+  else if (req?.kind === 'deliver') {
+    const left = req.amount - req.delivered;
+    // Gıda: teslimden sonra da bir yıllık gıda kalmalı; yakacak: kışın ihtiyacı kalmalı.
+    const foodOk = !isFood(req.resource) || foodMonthsLeft(state) - (left / Math.max(1, annualFoodNeed(state))) * 12 >= 11;
+    const reserve = req.resource === 'firewood' ? forecast(state).firewoodNeeded : req.resource === 'logs' ? 60 : 0;
+    if (foodOk && r[req.resource] - reserve >= left) deliverToLord(state);
+  }
+  if (p.tier >= 1 && !p.townRights && pop >= 70) spendFavor(state, 'town_rights');
+  else if (p.favor >= (p.townRights ? 3 : 13) && r.tools < pop * 0.2) spendFavor(state, 'supplies');
+
+  // İnşaatçı: şantiye varsa çalışır.
+  if (pop >= 30) ensure(state, 'builder_hut');
+  const sites = state.buildings.filter((b) => !b.complete || b.upgrade).length;
+  assign('builder_hut', sites > 0 ? Math.min(3, sites + 1) : 0);
+
+  // Okul ve pazar.
+  if (pop >= 35) ensure(state, 'school');
+  const pupils = state.citizens.filter((c) => !c.educated && state.tick - c.birthTick < 12 * TICKS_PER_YEAR && state.tick - c.birthTick >= 6 * TICKS_PER_YEAR).length;
+  assign('school', pupils > 0 ? Math.min(2, Math.ceil(pupils / 15)) : 0);
+  if (pop >= 50) ensure(state, 'market');
+  assign('market', pop >= 50 ? 1 : 0);
+
+  // Otlak: önce inek (süt grubu), sonra tavuk; koyun yünü dokumacılıkla.
+  const wantPastures: AnimalId[] = pop >= 40 ? (pop >= 80 ? ['cow', 'chicken', 'sheep'] : ['cow']) : [];
+  const pastures = state.buildings.filter((b) => b.type === 'pasture');
+  if (pastures.length < wantPastures.length && !pastures.some((b) => !b.complete) && build(state, 'pasture')) {
+    // Yeni otlağın türü inşaat bitmeden seçilir (ilk sürü o türden gelir).
+    const fresh = state.buildings[state.buildings.length - 1]!;
+    setPastureAnimal(state, fresh.id, wantPastures[pastures.length]!);
+    pastures.push(fresh);
+  }
+  let herders = 0;
+  pastures.forEach((b) => {
+    if (b.complete && b.herd && b.herd.count > 0) herders += Math.ceil(b.herd.count / ANIMALS[b.herd.kind].perHerder);
+  });
+  assign('pasture', herders);
+  if (r.wool >= 1) ensure(state, 'weaver');
+  assign('weaver', r.wool >= 0.4 && r.cloth < 20 ? 1 : 0);
+
+  // Kasaba: kereste, kil, tuğla; kilise, manastır, hamam; peynir.
+  if (p.tier >= 2) {
+    ensure(state, 'sawmill');
+    ensure(state, 'clay_pit');
+    ensure(state, 'brick_kiln');
+    assign('sawmill', r.lumber < 80 && r.logs > 60 ? 1 : 0);
+    assign('clay_pit', r.clay < 40 && r.bricks < 80 ? 1 : 0);
+    assign('brick_kiln', r.bricks < 80 && r.clay >= 1 ? 1 : 0);
+    if (pop >= 100) ensure(state, 'church');
+    ensure(state, 'monastery');
+    if (pop >= 110) ensure(state, 'bathhouse');
+    assign('church', 1);
+    assign('monastery', p.techs.length < TECH_ORDER.length ? 2 : 0);
+    assign('bathhouse', 1);
+    if (r.milk > 15) ensure(state, 'cheesery');
+    assign('cheesery', r.milk >= 4 && r.cheese < pop ? 1 : 0);
+    // Ev yükseltme: ayda bir ev. Yükseltme kapasite de artırır; vadinin taşıyabileceğini aşmasın.
+    if (!state.buildings.some((b) => b.upgrade) && housingCapacity(state) < POPULATION_TARGET * 1.1) {
+      const house = state.buildings.find((b) => b.type === 'house' && b.complete && upgradeProblem(state, b.id) === null);
+      if (house) upgradeBuilding(state, house.id);
+    }
+  }
+  return used;
 }
 
 /** Tüccar varsa fazlayı satıp eksik alet, giysi ve şifalı otu alır. */
@@ -288,6 +429,8 @@ function trade(state: GameState, workforce: number): void {
     ['clothes', state.citizens.length * 0.7 - r.clothes],
     ['herbs', 20 - r.herbs],
     ['iron', 10 - r.iron],
+    // Kasabada lordun vergisi için gümüş biriktirir.
+    ['silver', state.progress.tier >= 2 ? state.citizens.length * 0.5 - r.silver : 0],
   ];
   const take: Bundle = {};
   for (const [res, n] of want) {
@@ -302,7 +445,7 @@ function trade(state: GameState, workforce: number): void {
     ['firewood', r.firewood - 400],
   ];
   let cost = 0;
-  for (const [res, n] of Object.entries(take) as [ResourceId, number][]) cost += buyValue(res, n);
+  for (const [res, n] of Object.entries(take) as [ResourceId, number][]) cost += buyValue(res, n, state);
   const give: Bundle = {};
   let value = 0;
   for (const [res, n] of surplus) {

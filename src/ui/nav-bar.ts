@@ -13,6 +13,7 @@ export const PANEL_SHORTCUTS: Record<PanelId, { code: string; key: string }> = {
   jobs: { code: 'KeyJ', key: 'J' },
   village: { code: 'KeyK', key: 'K' },
   economy: { code: 'KeyG', key: 'G' },
+  progress: { code: 'KeyP', key: 'P' },
   alerts: { code: 'KeyN', key: 'N' },
   trade: { code: 'KeyT', key: 'T' },
 };
@@ -22,6 +23,7 @@ const ITEMS: { id: PanelId; icon: string; label: string }[] = [
   { id: 'jobs', icon: '👷', label: 'nav.jobs' },
   { id: 'village', icon: '👪', label: 'nav.village' },
   { id: 'economy', icon: '📊', label: 'nav.economy' },
+  { id: 'progress', icon: '🏰', label: 'nav.progress' },
   { id: 'alerts', icon: '🔔', label: 'nav.alerts' },
 ];
 

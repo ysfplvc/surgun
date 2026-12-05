@@ -185,7 +185,7 @@ Her köylü ayrı bir varlık olarak simüle edilir. Mobil hedef 500 köylü, ma
 - 💡 **Atama modeli Banished tarzıdır:** Oyuncu her bina için işçi sayısı belirler. Kimin gideceğini oyun seçer: en yakın evde oturan, eğitimli olan önce. Mobil için en kolay model bu.
 - 💡 **Genel işler:** Atanmamış yetişkinler taşıma, inşaat ve hasat yardımı yapar. Bu yüzden "boşta" köylü israf değildir.
 - 💡 **Deneyim:** Aynı meslekte yıllarca çalışan köylü %20'ye kadar verim kazanır. Meslek değiştirmek bu birikimi kaybettirir. Sık işçi kaydırmanın gizli bir maliyeti olur.
-- 💡 **Eğitim:** Okuldan mezun olanlar +%25 verimlidir. Bazı meslekler eğitim ister: öğretmen, şifacı, rahip/bilge.
+- ✅ **Eğitim (M6):** Okuldan mezun olanlar +%20 verimlidir. 6–12 yaş arası, evi okul yarıçapında olan çocuk okula gider (öğretmen başına 15 öğrenci); 600 okul gününde mezun olur. Bazı meslekler eğitim ister: öğretmen, şifacı, rahip/bilge.
 - **Çalışma döngüsü:** İş, yemek (eve veya pazara gider), dinlenme ve kışın ısınma. Yürüme mesafesi doğrudan verimi etkiler; şehir planlamasının anlamı burada.
 
 **Meslek listesi (ilk sürüm):**
@@ -221,6 +221,9 @@ Her köylü ayrı bir varlık olarak simüle edilir. Mobil hedef 500 köylü, ma
 - Koyun → yün → (dokumacı) kumaş → (terzi) giysi
 - Demir cevheri → (izabe ocağı + yakacak) külçe → (demirci + kütük) alet
 - Kil → (fırın + yakacak) tuğla
+
+- ✅ **M6 malları:** arpa (ara ürün; bira ve hayvan yemi), yün, kumaş, kereste, kil, tuğla, süt, yumurta, peynir, tütsülenmiş et, gümüş (para; depoda yer tutmaz). Keten, mantar, bal, un ve kömür henüz yok.
+- ✅ **M6 tarifleri (günlük, işçi başına):** kil kazıcı 1,2 kil; tuğlacı 1 kil + 0,25 yakacak → 1 tuğla; bıçkıcı 1,2 kütük → 1,2 kereste; dokumacı 0,4 yün → 0,4 kumaş; tütsücü 3 et (ya da balık) + 0,3 yakacak → 3 tütsülenmiş; peynirci 4 süt → 4 peynir; biracı 5 arpa (ya da buğday) + 0,3 yakacak → 5 bira; terzi deri yerine 0,25 kumaş da kullanabilir; bahçıvan mevsimine göre ~3 meyve (bahçe 3 yılda olgunlaşır).
 
 ### 7.3 Kaynak korunumu kuralı
 ✅ **Hiçbir tarif yoktan kaynak üretemez.** Her dönüşümde girdi ve çıktı açıkça tanımlıdır. Tarifler tek bir veri dosyasında tutulur ve otomatik testle doğrulanır.
@@ -281,6 +284,8 @@ Doğal sonuç:
   - **Arpa:** Bira ve hayvan yemi.
   - **Sebze:** Hızlı yetişir ama bozulur.
   - **Keten:** Gıda değil; kumaşa dönüşür.
+- ✅ **M6:** Süt/yumurta grubu eklendi (süt, yumurta, peynir). 4 grubun hepsini yiyen hanenin sağlık kazancı 1,5 kat, mutluluk +10. Arpa köy kademesinde açılır (karo başına 15).
+- ✅ **Hayvancılık (M6):** Otlak (6×6, 2 çoban) koyun, inek ya da tavuk besler. Sürü otlakta tutulur: kapasite koyun 12 / inek 6 / tavuk 30; Mart–Ağustos arası ürer (aylık %6 / %4 / %10), kapasiteyi aşan hayvan kesilir (koyun 12 et + 1 post, inek 30 et + 2 post, tavuk 2 et). Günlük ürün: koyun 0,025 yün, inek 0,3 süt, tavuk 0,05 yumurta; çoban başına bakılan hayvan 8 / 4 / 20 (az çobanda verim düşer). Kışın hayvan başına aylık yem (önce arpa, sonra buğday): 0,08 / 0,25 / 0,015; yem yetmezse aç kalan payın %20'si ölür. Kurtlar ayda %3 olasılıkla sürünün %30'unu alır.
 
 ---
 
@@ -366,6 +371,8 @@ Doğal sonuç:
 - Toplayıcı kulübesi, avcı kulübesi, oduncu kulübesi
 - Ahşap ev, tarla, inşaatçı barakası (inşaat hızını artırır)
 
+✅ **M6 uygulaması (tasarımdan sapmalar):** Ambar, depo, ormancı, taş ocağı, balıkçı iskelesi, kuyu ve mezarlık kampta (kademe 0) açıktır; maden, izabe ocağı, bira evi, meyhane ve ticaret karakolu köy kademesinde (1) açılır; dokumacı köy kademesinde dokumacılık teknolojisiyle gelir. Taş yol henüz yok. Bina tanımında `tier` ve `tech` alanları (src/data/buildings.ts) geçerlidir.
+
 ### 12.2 Kademe 1 — Köy
 - Ambar, depo, pazar
 - Ormancı kulübesi, taş ocağı
@@ -416,6 +423,11 @@ Her binanın veri tanımı şunları içerir:
   - Örnek teknolojiler: Değirmencilik, taş ustalığı, münavebe (toprak verimi), demir işçiliği, ebelik (doğum riski), tütsüleme (bozulma), dokumacılık.
 - 💡 **Ev yükseltme (Foundation/Anno tarzı):** Ev, hanenin ihtiyaçları karşılanınca bir üst seviyeye geçebilir. Daha iyi ev daha az yakacak ister, daha mutlu eder ama yükseltme maliyeti vardır.
 - ✅ **Uzun vadeli hedef:** Serbest oyun + başarımlar temeldir. Üstüne lord istekleri gelir (Bölüm 14.1). Senaryolar ilk sürümde yok.
+- ✅ **M6 uygulaması — kademeler:** Kademe şartları her ay denetlenir, sağlanınca kendiliğinden atlanır. Köy: 15 nüfus, 5 ev, ortalama mutluluk 45, bir tarla. Kasaba: 90 nüfus, 15 ev, mutluluk 55, şapel ya da kilise, okul, pazar, ambar, ticaret karakolu ve lorddan alınan kasaba hakları. Kilitli bina yapı menüsünde gerekçesiyle görünür.
+- ✅ **M6 uygulaması — bilgi:** Günlük bilgi işçi emeği başına şapel 0,02, kilise 0,04, okul 0,05, manastır (bilge) 0,15; Bilgi teknolojisi ×1,3. 13 teknoloji (maliyet / kademe): münavebe 25/1, değirmencilik 20/1 (değirmenci, fırıncı ×1,3), taş ustalığı 40/1 (taşçı ×1,3), demir işçiliği 40/1 (izabe, demirci ×1,25; alet 1,5 kat dayanır), ebelik 35/1 (doğum ölümü ×0,5, bebek ölümü ×0,75), şifalı otlar 25/1 (ot ×2, şifacı kapasitesi ×1,5), dokumacılık 30/1, hayvancılık 30/1 (üreme ×1,5, kurt ×0,5), tütsüleme 35/1, tuğlacılık 50/2, peynircilik 40/2 (hayvancılık ister), mimarlık 60/2 (taş ustalığı ister; inşaat ×1,3), bilgi 60/2. Münavebe: aynı ürün yorgunluğu yarıya iner, nöbet ve nadas kazancı iki katına çıkar.
+- ✅ **M6 uygulaması — ev yükseltme:** Ahşap ev, kasaba kademesinde ve taş ustalığıyla taş eve yükseltilebilir (18 taş + 10 tuğla + 8 kereste, yeni inşaatın %60'ı kadar iş). Taş ev 6 kişilik, ısı ihtiyacı yarı, mutluluk +6. Aile yükseltme sırasında evde kalır.
+- ✅ **M6 uygulaması — hizmetler:** İnşaatçı barakası (kampta açık, 3 inşaatçı; emeği ×1,5 inşaata gider). Pazar (yarıçap 24): kapsadığı hanelerde işçiler %5 verimli, mutluluk +5. Okul (yarıçap 30, 2 öğretmen). Kilise (yarıçap 40; şapel sayılır, mutluluk +4). Manastır (4 bilge). Hamam (yarıçap 24, günde 0,6 yakacak; öksürük ve ishal olasılığı ×0,6, mutluluk +5).
+- ✅ **M6 uygulaması — başarımlar:** 17 başarım (ilk kış; 50, 100, 200 nüfus; köy ve kasaba olmak; ilk ve tüm teknolojiler; 5 ve 15 lord isteği; 10 taş ev; dört gıda grubu; 10 eğitimli; 50 hayvan; 10 bayram; 20 takas; yüzüncü yıl) her ay denetlenir; İlerleme panelinde (🏰, kısayol P) listelenir.
 
 ### 14.1 Lord istekleri
 Sürgün edilen aileler, vadinin bağlı olduğu bir lordun topraklarına yerleşmiştir. Lord askeri değil, ekonomik bir güçtür.
@@ -427,6 +439,8 @@ Sürgün edilen aileler, vadinin bağlı olduğu bir lordun topraklarına yerle�
 - 💡 **Ödül:** İyilik puanı. Puanla şunlar alınabilir: yeni tohum veya hayvan türü, tüccar indirimi, yeni bir göçmen kafilesi, kasaba hakları (kademe atlama şartlarından biri), özel binalar.
 - 💡 **İhmal:** İyilik puanı düşer. Tüccarlar daha az gelir, bir sonraki istek ağırlaşır veya ek vergi gelir. Hiçbir zaman oyun sonu getirmez.
 - 💡 **Kasaba kademesinde** yıllık gümüş vergisi eklenir (Bölüm 15).
+- ✅ **M6 uygulaması:** Köy kademesinden itibaren her Mart iki seçenek sunulur (oyun durur, 30 gün içinde seçilmezse ilki geçerli); teslim son günü Aralık başıdır. Teslim isteği nüfusla ölçeklenir (ör. kişi başı 4 buğday, en az 80; 3 kütük; 1,5 taş; 3 yakacak; 0,12 alet ya da giysi; 2 ekmek; 1 bira; 0,25 yün; kasabada peynir, kereste, tuğla) ve yalnızca köyün üretebildiği mallardan seçilir; Kolay ×0,7, Zor ×1,3. Diğer tür "şu binayı kurun"dur. Teslim, oyuncu düğmeye bastıkça stoktan parça parça yapılır. Ödül: teslim +3, bina +4 iyilik. Başarısızlık: −3 iyilik ve ihmal sayacı +1; her ihmal sonraki isteği %25 büyütür (en çok 2 kat). İyilik −10 ile 40 arasıdır; eksiye düşünce tüccar yarı sıklıkta gelir.
+- ✅ **İyilik harcamaları:** erzak (15 buğday + 15 kütük) 3, hayvan (otlağa 4 hayvan) 3, tüccar çağırmak 2, 3 yıllık tüccar indirimi (alış ×0,85, satış ×1,1) 4, göçmen kafilesi 5, kasaba hakları 10.
 
 ---
 
@@ -436,6 +450,7 @@ Sürgün edilen aileler, vadinin bağlı olduğu bir lordun topraklarına yerle�
 - ✅ **Önce takas, sonra gümüş:** Köy kademesine kadar ticaret takasla yapılır; her malın bir değeri vardır. **Kasaba kademesinde gümüş para** gelir ve tüccarlarla alışverişte ve lordun yıllık vergisinde kullanılır.
 - 💡 **Doygunluk:** Aynı malı çok satarsan fiyatı düşer ve yavaşça toparlanır. Fazlanın akabileceği bir yer olur ama sınırsız kâr kapısı olmaz.
 - Tüccarlar hastalık getirebilir (Bölüm 10).
+- ✅ **Gümüş (M6):** Kasaba kademesindeki tüccarlar 60–160 gümüş taşır. Gümüşün değeri sabit 1'dir (doygunluk ve takas kesintisi yok), depoda yer tutmaz. Lord her Aralık nüfus × 0,3 gümüş vergi alır; ödenemezse −2 iyilik.
 - Yeni ürün ve hayvan türleri ilk kez tüccar aracılığıyla edinilebilir (Banished tarzı).
 - ✅ **M5 uygulaması:** Karakol (bir kenarı suya ya da yola değmeli) varsa Nisan, Temmuz ve Ekim'de %85 olasılıkla bir tüccar gelir ve 30 gün kalır: demir tüccarı, erzak tüccarı, aktar (şifalı ot, giysi, deri) ya da malzeme tüccarı. Köyün sattığı mal değerinin %75'i, aldığı %125'i sayılır; satılan her birim o malın fiyatını düşürür (400 birimde en çok %75 düşüş), doygunluk ayda %15 toparlanır. Tüccarın %6'sı salgın taşır (varışta duyurulur); onunla takas yapılırsa %60 olasılıkla bir köylüye bulaşır.
 
@@ -633,6 +648,13 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için (✅ Ekonomi → Tahminler, M4
 - Denge sırasında: göçle yeni eşler gelince evlilik tıkanıklığı çözüldü ve nüfus hızlandı; doğurganlığın mutluluk çarpanı 0,6–1,1'e indirildi. Öksürük hasarı günde 0,5, ishal 1,3 sağlık oldu. Toplayıcının şifalı ot verimi günde 0,015.
 - Makul bot artık hizmet binalarını kurar (kuyu 20, mezarlık 25, şapel ve şifacı 30, karakol 35, bira ve meyhane 40 nüfusta), bayramı yiyecek bolsa kutlar, salgınsız kafileyi 120 nüfusa kadar kabul eder, tüccarla fazlasını alet/giysi/ota takas eder. Vadinin ormanı sınırlı olduğundan 150 nüfusta yeni ev kurmayı bırakır (evlilik boş ev ister), her oduncu kampının yanına ormancı koyar, yakacağı tahmin modülündeki kış ihtiyacına göre planlar, gıda stoğu eriyince işçi artırır ve zanaatkâr sayısını nüfusla ölçekler.
 - Bilinen konu çözüldü: küçük nüfusta evlilik tıkanması göçle aşılıyor (8 tohumun hepsi 100 yılı görüyor).
+
+**2026-12-05 (M6 sırasında):**
+- Kullanıcı kararları: M5 oyun testi atlandı, M6'nın sonunda grafik dışında mekanik olarak tam bir oyun denenecek. Kapsam: hayvancılık, gelişmiş yapı malzemesi (kereste, kil, tuğla, taş ev), yeni ürünler ve gıda işleme (arpa, bahçe, tütsü, peynir), pazar/okul/inşaatçı barakası. Teknoloji: **bilgi puanı + ağaç**. Hedef: **lord istekleri + başarımlar**.
+- Kademeler, bilgi ve teknolojiler, eğitim, hayvancılık, ev yükseltme, lord istekleri ve iyilik, gümüş ve vergi, başarımlar (Bölüm 6, 7, 8, 12, 14, 14.1, 15). Sayılar src/data/progress.ts, tech.ts, livestock.ts'te.
+- Denge sırasında: kademe 1 nüfus şartı 25 → 15 (alet, giysi ve şifacı zinciri köy kademesinde açıldığından küçük kalan köy ölüm sarmalına giriyordu), ev şartı 4 → 5 (Kolay başlangıç hemen köy olmasın). Ambar ve depo kampa alındı (gıda açıkta çürüyordu).
+- Makul bot: araştırma sırası, lord isteklerini seçme ve teslim (gıda isteğini ancak teslimden sonra bir yıllık gıda kalıyorsa yapar), iyilikle önce erzak sonra kasaba hakları, inşaatçı barakası (30), okul (35), pazar (50), otlaklar, kasabada kereste/tuğla/kilise/manastır/hamam/peynirhane ve kapasite 165'i aşmayacak şekilde ayda bir ev yükseltme.
+- Yeni denge denetimleri: "kademe ilerlemesi" (tohumların %75'inde 15. yılda köy, 50. yılda kasaba) ve "lord istekleri" (en az %70'i yerine getirilir).
 
 ## 24. Açık sorular
 

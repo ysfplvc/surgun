@@ -49,6 +49,18 @@ const M = {
   flame: new THREE.MeshBasicMaterial({ color: 0xff6a1a }),
   flameCore: new THREE.MeshBasicMaterial({ color: 0xffd060 }),
   selection: new THREE.LineBasicMaterial({ color: 0xfbbf24 }),
+  // M6
+  barleyGrowing: mat(0xa7b860),
+  barleyRipe: mat(0xc9a95a),
+  brick: mat(0xa4553a),
+  lumber: mat(0xc8a06a),
+  clay: mat(0x9a6b4a),
+  sheep: mat(0xf1ece0),
+  cow: mat(0x6a4a34),
+  chicken: mat(0xf4f0e6),
+  apple: mat(0xc0392b),
+  slate: mat(0x5b6470),
+  steam: mat(0xe6eef2, { transparent: true, opacity: 0.6 }),
 };
 
 const box = new THREE.BoxGeometry(1, 1, 1);
@@ -266,6 +278,118 @@ function modelFor(type: BuildingType, r: Rect, b: Building, map: WorldMap): THRE
       g.add(part(box, M.crate, [0.45, 0.45, 0.45], [-w * 0.35, 0, d * 0.35]));
       g.add(part(box, M.crate, [0.4, 0.4, 0.4], [-w * 0.35, 0, -d * 0.35]));
       break;
+    // ---------- M6 (yer tutucu modeller; M7'de çizimler gelecek) ----------
+    case 'builder_hut':
+      house(g, w * 0.65, d * 0.65, 0.8, 0.7, M.thatch);
+      g.add(part(box, M.lumber, [0.9, 0.3, 0.5], [w * 0.15, 0, d * 0.38]));
+      g.add(part(box, M.wood, [0.06, 1.6, 0.06], [-w * 0.38, 0, d * 0.38]));
+      break;
+    case 'market':
+      g.add(part(box, M.plaza, [w - 0.2, 0.05, d - 0.2]));
+      for (let i = 0; i < 3; i++) {
+        const x = -w * 0.3 + i * w * 0.3;
+        g.add(part(box, M.wood, [0.9, 0.45, 0.5], [x, 0, 0]));
+        g.add(part(pyramid, i % 2 ? M.cloth : M.canvas, [1.1, 0.4, 0.8], [x, 0.9, 0]));
+      }
+      g.add(part(box, M.crate, [0.4, 0.4, 0.4], [w * 0.35, 0, d * 0.32]));
+      break;
+    case 'school':
+      house(g, w * 0.85, d * 0.7, 1.2, 1.0, M.roof);
+      for (const o of g.children.slice(-2)) if (o instanceof THREE.Mesh && o.material === M.wall) o.material = M.whitewash;
+      g.add(part(box, M.wood, [0.05, 0.8, 0.05], [w * 0.4, 1.2, 0]));
+      g.add(part(box, M.wood, [0.3, 0.3, 0.05], [w * 0.4, 1.9, 0]));
+      break;
+    case 'pasture': {
+      g.add(part(plane, M.green, [w - 0.2, 1, d - 0.2], [0, 0.02, 0]));
+      for (let i = 0; i <= 4; i++) {
+        const t = -0.5 + i / 4;
+        for (const [x, z] of [[t * (w - 0.4), -(d - 0.4) / 2], [t * (w - 0.4), (d - 0.4) / 2], [-(w - 0.4) / 2, t * (d - 0.4)], [(w - 0.4) / 2, t * (d - 0.4)]] as const) {
+          g.add(part(box, M.wood, [0.08, 0.45, 0.08], [x, 0, z]));
+        }
+      }
+      const herd = b.herd;
+      if (herd && b.complete) {
+        const shown = Math.min(8, Math.ceil(herd.count / (herd.kind === 'chicken' ? 4 : 1)));
+        const material = herd.kind === 'sheep' ? M.sheep : herd.kind === 'cow' ? M.cow : M.chicken;
+        const size: [number, number, number] = herd.kind === 'cow' ? [0.8, 0.55, 0.4] : herd.kind === 'sheep' ? [0.55, 0.4, 0.35] : [0.2, 0.2, 0.2];
+        for (let i = 0; i < shown; i++) {
+          const a = i * 2.4;
+          const rr = 0.6 + (i % 3) * 0.7;
+          g.add(part(box, material, size, [Math.cos(a) * rr, 0, Math.sin(a) * rr], a));
+        }
+      }
+      break;
+    }
+    case 'orchard': {
+      g.add(part(plane, M.green, [w - 0.2, 1, d - 0.2], [0, 0.02, 0]));
+      const grow = b.complete ? 0.4 + 0.6 * b.stock : 0.3;
+      for (let i = 0; i < 3; i++) {
+        for (let j = 0; j < 3; j++) {
+          const x = (i - 1) * (w / 3);
+          const z = (j - 1) * (d / 3);
+          g.add(part(cyl, M.wood, [0.12, 0.6 * grow, 0.12], [x, 0, z]));
+          g.add(part(cone, M.green, [0.8 * grow, 0.9 * grow, 0.8 * grow], [x, 0.5 * grow, z]));
+          if (b.stock > 0.6) g.add(part(box, M.apple, [0.12, 0.12, 0.12], [x + 0.2, 0.8 * grow, z + 0.15]));
+        }
+      }
+      break;
+    }
+    case 'clay_pit':
+      g.add(part(box, M.clay, [w - 0.4, 0.06, d - 0.4]));
+      g.add(part(pyramid, M.clay, [1.0, 0.5, 1.0], [-w * 0.2, 0, -d * 0.2]));
+      g.add(part(box, M.wood, [0.6, 0.3, 0.4], [w * 0.25, 0, d * 0.25]));
+      break;
+    case 'sawmill':
+      house(g, w * 0.6, d * 0.7, 1.0, 0.8, M.roof);
+      g.add(part(box, M.lumber, [w * 0.35, 0.35, d * 0.5], [w * 0.3, 0, 0]));
+      for (let i = 0; i < 2; i++) g.add(part(cyl, M.wood, [0.25, 1.2, 0.25], [w * 0.3, 0.12 + i * 0.25, -d * 0.35]).rotateZ(Math.PI / 2));
+      break;
+    case 'brick_kiln':
+      g.add(part(box, M.brick, [w * 0.55, 1.1, d * 0.7], [-w * 0.15, 0, 0]));
+      g.add(part(cyl, M.brick, [0.45, 2.0, 0.45], [-w * 0.15, 0, 0]));
+      g.add(part(box, M.brick, [0.8, 0.4, 0.6], [w * 0.3, 0, d * 0.15]));
+      g.add(part(box, M.glow, [0.3, 0.3, 0.05], [-w * 0.15, 0.1, d * 0.36]));
+      break;
+    case 'stone_house':
+      g.add(part(box, M.stone, [w * 0.86, 1.3, d * 0.82]));
+      g.add(part(pyramid, M.slate, [w * 0.96, 1.0, d * 0.94], [0, 1.3, 0]));
+      g.add(part(box, M.wood, [0.35, 0.7, 0.05], [0, 0, (d * 0.82) / 2 + 0.01]));
+      g.add(part(box, M.stone, [0.3, 0.6, 0.3], [w * 0.3, 1.9, 0]));
+      break;
+    case 'weaver':
+      house(g, w * 0.75, d * 0.7, 0.9, 0.8, M.thatch);
+      g.add(part(box, M.sheep, [0.5, 0.4, 0.04], [w * 0.15, 0.2, d * 0.37]));
+      break;
+    case 'smokehouse':
+      house(g, w * 0.7, d * 0.7, 1.0, 0.8, M.roof);
+      g.add(part(box, M.stone, [0.25, 1.9, 0.25], [w * 0.25, 0, -d * 0.2]));
+      g.add(part(cone, M.steam, [0.35, 0.5, 0.35], [w * 0.25, 2.0, -d * 0.2]));
+      break;
+    case 'cheesery':
+      house(g, w * 0.75, d * 0.72, 0.95, 0.8, M.roof);
+      g.add(part(cyl, M.wheatRipe, [0.4, 0.2, 0.4], [-w * 0.25, 0, d * 0.42]));
+      g.add(part(cyl, M.wheatRipe, [0.35, 0.18, 0.35], [-w * 0.25, 0.2, d * 0.42]));
+      break;
+    case 'church':
+      g.add(part(box, M.stone, [w * 0.55, 2.0, d * 0.85]));
+      g.add(part(pyramid, M.slate, [w * 0.62, 1.4, d * 0.95], [0, 2.0, 0]));
+      g.add(part(box, M.stone, [0.9, 3.6, 0.9], [0, 0, -d * 0.36]));
+      g.add(part(pyramid, M.slate, [1.1, 1.6, 1.1], [0, 3.6, -d * 0.36]));
+      g.add(part(box, M.wood, [0.06, 0.6, 0.06], [0, 5.2, -d * 0.36]));
+      g.add(part(box, M.wood, [0.35, 0.06, 0.06], [0, 5.4, -d * 0.36]));
+      break;
+    case 'monastery':
+      g.add(part(box, M.stone, [w * 0.85, 1.4, 0.8], [0, 0, -d * 0.3]));
+      g.add(part(box, M.stone, [0.8, 1.4, d * 0.85], [-w * 0.3, 0, 0]));
+      g.add(part(pyramid, M.roof, [w * 0.95, 0.8, 1.0], [0, 1.4, -d * 0.3]));
+      g.add(part(pyramid, M.roof, [1.0, 0.8, d * 0.95], [-w * 0.3, 1.4, 0]));
+      g.add(part(plane, M.green, [w * 0.5, 1, d * 0.5], [w * 0.15, 0.03, d * 0.15]));
+      break;
+    case 'bathhouse':
+      g.add(part(box, M.whitewash, [w * 0.8, 1.1, d * 0.8]));
+      g.add(part(cyl, M.stone, [w * 0.6, 0.6, d * 0.6], [0, 1.1, 0]));
+      g.add(part(cone, M.steam, [0.5, 0.6, 0.5], [0, 1.8, 0]));
+      break;
   }
   return g;
 }
@@ -282,7 +406,12 @@ function fieldModel(g: THREE.Group, w: number, d: number, b: Building): void {
   const share = Math.max(0, Math.min(1, standing / tiles));
   if (share <= 0) return;
   const ripe = f.stage === 'ripe';
-  const material = f.crop === 'wheat' ? (ripe ? M.wheatRipe : M.wheatGrowing) : ripe ? M.vegRipe : M.vegGrowing;
+  const material =
+    f.crop === 'wheat'
+      ? ripe ? M.wheatRipe : M.wheatGrowing
+      : f.crop === 'barley'
+        ? ripe ? M.barleyRipe : M.barleyGrowing
+        : ripe ? M.vegRipe : M.vegGrowing;
   const height = f.stage === 'fallow' ? 0.05 : ripe ? 0.45 : 0.25;
   const rows = Math.max(1, Math.round((d - 0.6) * share * 2));
   for (let i = 0; i < rows; i++) {
@@ -398,5 +527,7 @@ function signature(b: Building): string {
   const progress = b.complete ? 'done' : Math.floor((b.buildProgress / Math.max(1, BUILDINGS[b.type].buildWork)) * 10);
   const f = b.field;
   const field = f ? `${f.crop}|${f.stage}|${Math.round(f.sownTiles / 4)}|${Math.round(f.harvestedTiles / 4)}` : '';
-  return `${b.type}|${b.x}|${b.y}|${b.w}|${b.h}|${b.rot}|${progress}|${field}|${b.burning > 0 ? 'fire' : ''}`;
+  const herd = b.herd ? `${b.herd.kind}${Math.ceil(b.herd.count)}` : '';
+  const grown = b.type === 'orchard' ? Math.round(b.stock * 5) : '';
+  return `${b.type}|${b.x}|${b.y}|${b.w}|${b.h}|${b.rot}|${progress}|${field}|${b.burning > 0 ? 'fire' : ''}|${herd}|${grown}|${b.upgrade ? 'up' : ''}`;
 }

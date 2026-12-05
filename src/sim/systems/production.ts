@@ -5,6 +5,25 @@ import { YEAR_TYPES } from '../../data/weather';
 import type { GameState } from '../state';
 import { roomFor, store } from '../storage';
 import { cutWood, deplete, naturalFactor, plantTrees } from './nature';
+import { techJobBonus, techOutputBonus } from '../progress';
+
+type Recipe = Partial<Record<ResourceId, number>>;
+
+/** Bu tarifle en fazla kaç "iş birimi" yapılabilir (girdi stoğuna göre)? */
+function recipeLimit(state: GameState, recipe: Recipe, reserved?: Recipe, reservedScale = 0): number {
+  let limit = Infinity;
+  for (const [res, perDay] of Object.entries(recipe) as [ResourceId, number][]) {
+    const have = state.resources[res] - (reserved?.[res] ?? 0) * reservedScale;
+    if (perDay > 0) limit = Math.min(limit, Math.max(0, have) / perDay);
+  }
+  return limit;
+}
+
+function consume(state: GameState, recipe: Recipe, scale: number): void {
+  for (const [res, perDay] of Object.entries(recipe) as [ResourceId, number][]) {
+    state.resources[res] = Math.max(0, state.resources[res] - perDay * scale);
+  }
+}
 
 /**
  * Bir günlük iş gücü özeti: bina kimliği → çalışan işçilerin toplam verimi.
@@ -33,7 +52,11 @@ export function runProduction(state: GameState, day: WorkDay): void {
     if (effort <= 0) continue;
 
     const job = JOBS[jobId];
-    let scale = effort * (job.monthly[day.month] ?? 1);
+    // Ürünü başka sistemde hesaplanan meslekler (çoban, inşaatçı, hizmetler).
+    if (jobId !== 'forester' && Object.keys(job.output).length === 0) continue;
+    let scale = effort * (job.monthly[day.month] ?? 1) * techJobBonus(state, jobId);
+    // Meyve bahçesi fidanları büyüdükçe verim artar (M6).
+    if (b.type === 'orchard') scale *= b.stock;
     if (jobId === 'gatherer') scale *= YEAR_TYPES[state.weather.yearType].gatherMultiplier;
     if (scale <= 0) continue;
 
@@ -43,21 +66,26 @@ export function runProduction(state: GameState, day: WorkDay): void {
     }
     if (job.source && job.source !== 'forest') scale *= naturalFactor(state, b);
 
-    // Girdi sınırı.
+    // Girdi sınırı: ana tarif yetmezse kalanı seçenek tarifle (M6: terzi kumaş, tütsücü balık...).
+    let mainScale = 0;
+    let altScale = 0;
     if (job.input) {
-      for (const [res, perDay] of Object.entries(job.input) as [ResourceId, number][]) {
-        const need = perDay * scale;
-        if (need > 0) scale = Math.min(scale, state.resources[res] / perDay);
-      }
+      mainScale = Math.min(scale, recipeLimit(state, job.input));
+      if (job.altInput && mainScale < scale) altScale = Math.min(scale - mainScale, recipeLimit(state, job.altInput, job.input, mainScale));
+      scale = mainScale + altScale;
     }
     // Depo sınırı: ana ürünün sığacağı kadar üret. Yan ürün (avcının postu)
     // sığmazsa atılır, işi durdurmaz.
     const [main, mainPerDay] = (Object.entries(job.output) as [ResourceId, number][])[0] ?? [];
     if (main && mainPerDay && mainPerDay > 0) {
       const room = roomFor(state, main);
-      if (mainPerDay * scale > room) {
-        state.stats.storageBlocked += mainPerDay * scale - room;
-        scale = room / mainPerDay;
+      const perDay = mainPerDay * techOutputBonus(state, main);
+      if (perDay * scale > room) {
+        state.stats.storageBlocked += perDay * scale - room;
+        const keep = room / perDay / Math.max(1e-12, scale);
+        scale *= keep;
+        mainScale *= keep;
+        altScale *= keep;
       }
     }
     if (scale <= 1e-9) continue;
@@ -70,14 +98,11 @@ export function runProduction(state: GameState, day: WorkDay): void {
       if (scale <= 1e-9) continue;
     }
 
-    if (job.input) {
-      for (const [res, perDay] of Object.entries(job.input) as [ResourceId, number][]) {
-        state.resources[res] = Math.max(0, state.resources[res] - perDay * scale);
-      }
-    }
+    if (job.input) consume(state, job.input, mainScale);
+    if (job.altInput && altScale > 0) consume(state, job.altInput, altScale);
     let caught = 0;
     for (const [res, perDay] of Object.entries(job.output) as [ResourceId, number][]) {
-      const put = store(state, res, perDay * scale);
+      const put = store(state, res, perDay * scale * techOutputBonus(state, res));
       if (isFood(res)) caught += put;
     }
     if (job.source === 'game' || job.source === 'fish') deplete(state, b, caught);

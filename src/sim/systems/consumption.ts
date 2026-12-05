@@ -34,7 +34,7 @@ export function dailyConsumption(state: GameState, month: number): ConsumptionRe
   let need = 0;
   for (const c of state.citizens) need += consumptionFactor(ageOf(state, c)) * perAdultPerDay;
 
-  const eatenByGroup: Record<FoodGroup, number> = { grain: 0, produce: 0, protein: 0 };
+  const eatenByGroup: Record<FoodGroup, number> = { grain: 0, produce: 0, protein: 0, dairy: 0 };
   let remaining = need;
   for (const id of FOOD_EAT_ORDER) {
     if (remaining <= 0) break;
@@ -84,7 +84,7 @@ export function dailyConsumption(state: GameState, month: number): ConsumptionRe
   return { foodRatio, coldHomes, cold };
 }
 
-/** Çeşitliliğe sayılan gıda grubu sayısı (0..3). */
+/** Çeşitliliğe sayılan gıda grubu sayısı (0..4). */
 export function dietVariety(state: GameState, minShare: number): number {
   return FOOD_GROUPS.filter((g) => state.diet[g] >= minShare).length;
 }

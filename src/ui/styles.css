@@ -1481,3 +1481,49 @@ body.in-menu .alert-banner {
   width: 20px;
   height: 20px;
 }
+
+/* ---------- M6: Gelişme paneli ---------- */
+.tech-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(90, 60, 30, 0.15);
+}
+.tech-info {
+  flex: 1;
+  min-width: 0;
+}
+.tech-name {
+  font-weight: 600;
+}
+.tech-desc {
+  font-size: 0.85em;
+  opacity: 0.8;
+}
+.tech-row .btn {
+  min-width: 64px;
+  min-height: 36px;
+}
+.tech-state {
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+.tech-state.good {
+  color: #3d7a2f;
+  font-size: 1.2em;
+}
+.stat-row.muted {
+  opacity: 0.55;
+}
+.build-card.locked {
+  opacity: 0.45;
+}
+.build-card .build-lock {
+  font-size: 0.75em;
+}
+.card-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

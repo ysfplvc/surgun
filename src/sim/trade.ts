@@ -1,5 +1,13 @@
 import { isFood, RESOURCE_IDS, type ResourceId } from '../data/resources';
-import { BUY_RATIO, MIN_PRICE_FACTOR, SATURATION_SCALE, SELL_RATIO, TRADE_VALUE } from '../data/trade';
+import {
+  BUY_RATIO,
+  DISCOUNT_BUY_FACTOR,
+  DISCOUNT_SELL_FACTOR,
+  MIN_PRICE_FACTOR,
+  SATURATION_SCALE,
+  SELL_RATIO,
+  TRADE_VALUE,
+} from '../data/trade';
 import type { GameState } from './state';
 import { roomFor } from './storage';
 
@@ -15,21 +23,30 @@ function factorAt(saturation: number): number {
   return Math.max(MIN_PRICE_FACTOR, 1 - saturation / SATURATION_SCALE);
 }
 
-/** Köyün `amount` birim `res` satışından aldığı değer. */
+/** Lordun indirimi sürüyor mu? (M6) */
+function discounted(state: GameState | undefined): boolean {
+  return !!state && state.progress.discountUntil > state.tick;
+}
+
+/** Köyün `amount` birim `res` satışından aldığı değer. Gümüşün değeri sabittir. */
 export function sellValue(state: GameState, res: ResourceId, amount: number): number {
   if (amount <= 0) return 0;
+  if (res === 'silver') return amount * TRADE_VALUE.silver;
   const sat = state.saturation[res] ?? 0;
-  return TRADE_VALUE[res] * SELL_RATIO * amount * factorAt(sat + amount / 2);
+  const ratio = SELL_RATIO * (discounted(state) ? DISCOUNT_SELL_FACTOR : 1);
+  return TRADE_VALUE[res] * ratio * amount * factorAt(sat + amount / 2);
 }
 
 /** Tüccardan `amount` birim `res` almanın değeri. */
-export function buyValue(res: ResourceId, amount: number): number {
-  return amount > 0 ? TRADE_VALUE[res] * BUY_RATIO * amount : 0;
+export function buyValue(res: ResourceId, amount: number, state?: GameState): number {
+  if (amount <= 0) return 0;
+  if (res === 'silver') return amount * TRADE_VALUE.silver;
+  return TRADE_VALUE[res] * BUY_RATIO * (discounted(state) ? DISCOUNT_BUY_FACTOR : 1) * amount;
 }
 
 /** Şu anki birim satış fiyatı (arayüz için). */
 export function unitSellPrice(state: GameState, res: ResourceId): number {
-  return TRADE_VALUE[res] * SELL_RATIO * factorAt(state.saturation[res] ?? 0);
+  return sellValue(state, res, 1e-6) / 1e-6;
 }
 
 export function bundleSellValue(state: GameState, give: Bundle): number {
@@ -38,9 +55,9 @@ export function bundleSellValue(state: GameState, give: Bundle): number {
   return v;
 }
 
-export function bundleBuyValue(take: Bundle): number {
+export function bundleBuyValue(take: Bundle, state?: GameState): number {
   let v = 0;
-  for (const r of RESOURCE_IDS) v += buyValue(r, take[r] ?? 0);
+  for (const r of RESOURCE_IDS) v += buyValue(r, take[r] ?? 0, state);
   return v;
 }
 
@@ -61,10 +78,10 @@ export function tradeProblem(state: GameState, give: Bundle, take: Bundle): Trad
     if (g > state.resources[r] + 1e-9) return 'trade.notEnough';
     if (t > (m.stock[r] ?? 0) + 1e-9) return 'trade.merchantShort';
     if (isFood(r)) foodIn += t - g;
-    else goodsIn += t - g;
+    else if (r !== 'silver') goodsIn += t - g;
   }
   if (!any) return 'trade.empty';
-  if (bundleBuyValue(take) > bundleSellValue(state, give) + 1e-9) return 'trade.unfair';
+  if (bundleBuyValue(take, state) > bundleSellValue(state, give) + 1e-9) return 'trade.unfair';
   // Yer: giden mal yer açar. Genel alan iki türe de sayıldığından kaba bir denetim yeterli.
   if (foodIn > 0 && foodIn > roomFor(state, 'wheat') + 1e-9) return 'trade.noRoom';
   if (goodsIn > 0 && goodsIn > roomFor(state, 'logs') + 1e-9) return 'trade.noRoom';

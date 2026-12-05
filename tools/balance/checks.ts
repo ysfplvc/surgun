@@ -140,6 +140,30 @@ export function runChecks(byBot: Record<string, RunResult[]>, years: number): Ch
         return total > 0 ? last.deaths.disease / total : 0;
       }),
     );
+    // M6: ilerleme. 20 saatlik bir oyunda hedef kalmalı: köy erken, kasaba orta oyunda.
+    if (years >= 50) {
+      const onTime = reasonable.filter((r) => (at(r.samples, 15)?.tier ?? 0) >= 1 && (at(r.samples, 50)?.tier ?? 0) >= 2).length;
+      results.push({
+        name: 'Makul oyuncu: kademe ilerlemesi',
+        target: '15. yılda köy, 50. yılda kasaba (tohumların çoğunda)',
+        actual: `${onTime}/${reasonable.length} tohumda`,
+        pass: onTime >= Math.ceil(reasonable.length * 0.75),
+      });
+    }
+    const lordShare = median(
+      reasonable.map((r) => {
+        const last = r.samples[r.samples.length - 1]!;
+        const total = last.requestsDone + last.requestsFailed;
+        return total > 0 ? last.requestsDone / total : 1;
+      }),
+    );
+    results.push({
+      name: 'Makul oyuncu: lord istekleri',
+      target: "en az %70'i yerine getirilir",
+      actual: `medyan ${pct(lordShare)}`,
+      pass: lordShare >= 0.7,
+    });
+
     results.push({
       name: 'Makul oyuncu: salgın ölümleri',
       target: "tüm ölümlerin %10'undan az",

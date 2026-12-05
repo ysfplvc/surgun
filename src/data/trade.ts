@@ -26,6 +26,18 @@ export const TRADE_VALUE: Record<ResourceId, number> = {
   clothes: 12,
   beer: 3,
   herbs: 5,
+  smoked: 2.2,
+  milk: 1.2,
+  eggs: 1.4,
+  cheese: 2.5,
+  barley: 1,
+  wool: 2.5,
+  cloth: 5,
+  lumber: 2,
+  clay: 0.6,
+  bricks: 2,
+  // Gümüş: kasaba kademesinin parası; değeri sabittir (oran ve doygunluk uygulanmaz).
+  silver: 1,
 };
 
 /** Tüccar köyden aldığını değerinin bu oranıyla sayar. */
@@ -56,5 +68,13 @@ export const MERCHANT_GOODS: Record<MerchantKind, Partial<Record<ResourceId, [nu
   smith: { tools: [10, 25], iron: [10, 30], iron_ore: [20, 60] },
   grocer: { meat: [80, 200], fish: [80, 200], fruit: [60, 160], vegetable: [100, 250] },
   herbalist: { herbs: [30, 80], clothes: [10, 25], leather: [10, 30] },
-  builder: { stone: [100, 250], logs: [100, 250], tools: [4, 10] },
+  builder: { stone: [100, 250], logs: [100, 250], tools: [4, 10], lumber: [20, 60], bricks: [20, 60] },
 };
+
+/** Kasaba kademesinde tüccarlar mal karşılığı gümüş de öder: kesesindeki gümüş [en az, en çok]. */
+export const MERCHANT_SILVER: [number, number] = [60, 160];
+/** Lordun indirimi: tüccar fiyatları bu oranlarla değişir. */
+export const DISCOUNT_BUY_FACTOR = 0.85;
+export const DISCOUNT_SELL_FACTOR = 1.1;
+/** Lordun gözünden düşen köye (iyilik puanı < 0) tüccar daha az gelir. */
+export const MERCHANT_DISFAVOR_FACTOR = 0.5;

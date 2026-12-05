@@ -1,4 +1,5 @@
 import { BUILDINGS } from '../../data/buildings';
+import { BATH_DISEASE_FACTOR } from '../../data/progress';
 import {
   COUGH_MONTHLY_CHANCE,
   DISEASES,
@@ -44,8 +45,14 @@ export function monthlyDisease(state: GameState, cold: number, coverage: Service
   const coughBefore = sickCount(state, 'cough');
   const dysBefore = sickCount(state, 'dysentery');
 
+  // Hamamın yakınındaki evlerde hastalık daha az çıkar (M6).
+  const homeOfHousehold = new Map(state.households.map((h) => [h.id, h.homeId]));
+  const bathed = (homeId: number | null | undefined) => (homeId != null && coverage.bath.has(homeId) ? BATH_DISEASE_FACTOR : 1);
   if (cold > 0) {
-    for (const c of state.citizens) if (chance(state.rng, COUGH_MONTHLY_CHANCE * cold)) infect(state, c, 'cough');
+    for (const c of state.citizens) {
+      const home = c.householdId !== null ? homeOfHousehold.get(c.householdId) : null;
+      if (chance(state.rng, COUGH_MONTHLY_CHANCE * cold * bathed(home))) infect(state, c, 'cough');
+    }
   }
 
   if (state.citizens.length >= DYSENTERY_MIN_POPULATION) {
@@ -55,7 +62,7 @@ export function monthlyDisease(state: GameState, cold: number, coverage: Service
       const home = findBuilding(state, h.homeId);
       const capacity = home ? BUILDINGS[home.type].housing?.capacity ?? 1 : 1;
       const crowd = Math.min(2, (occupancy.get(h.homeId) ?? 0) / capacity);
-      const p = DYSENTERY_MONTHLY_CHANCE * crowd * (coverage.well.has(h.homeId) ? WELL_DYSENTERY_FACTOR : 1);
+      const p = DYSENTERY_MONTHLY_CHANCE * crowd * (coverage.well.has(h.homeId) ? WELL_DYSENTERY_FACTOR : 1) * bathed(h.homeId);
       if (!chance(state.rng, p)) continue;
       const members = state.citizens.filter((c) => c.householdId === h.id);
       const first = pick(state.rng, members);
