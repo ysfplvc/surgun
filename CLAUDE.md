@@ -58,7 +58,9 @@ tests/      Vitest testleri
 
 ## Yol haritası durumu
 
-GDD Bölüm 22'deki aşamalar. **Şu an: M0–M4 tamamlandı (M4 Galaxy S24 Ultra'da dikey ve yatay denendi). M5 (hayatın dokusu) ve M6 (ilerleme) kodlandı ve denge denetimlerinden geçti. Kullanıcı M5 ve M6 tarayıcı denemesini atlayıp doğrudan M7'ye geçti. M7 (grafik ve ses) commit edildi. M8 sürüyor: PWA, öğretici rehber ve kare hızı izleme kodlandı; telefonda FPS ölçümü, kullanıcının denemesi ve yayın yeri kararı bekleniyor.**
+GDD Bölüm 22'deki aşamalar. **Şu an: M0–M4 tamamlandı (M4 Galaxy S24 Ultra'da dikey ve yatay denendi). M5 (hayatın dokusu) ve M6 (ilerleme) kodlandı ve denge denetimlerinden geçti. Kullanıcı M5 ve M6 tarayıcı denemesini atlayıp doğrudan M7'ye geçti. M7 (grafik ve ses) commit edildi. M8 sürüyor: PWA, öğretici rehber ve kare hızı izleme kodlandı; oyun GitHub Pages'te yayında (https://ysfplvc.github.io/surgun/). Telefonda FPS ölçümü ve kullanıcının denemesi bekleniyor.**
+
+**Yayın:** Depo github.com/ysfplvc/surgun (herkese açık). `main`'e her `git push` `.github/workflows/deploy.yml` ile test + derleme + Pages yayını yapar; yani gönderim = yayın, kullanıcı istemeden push yapılmaz. Commit e-postası depo ayarında GitHub noreply adresidir; kişisel e-posta commit'e girmemeli. `gh` bu makinede `C:Program FilesGitHub CLIgh.exe` (Git Bash PATH'inde olmayabilir).
 
 Harita GameState'te saklanmaz; `sim/map.ts` tohumdan üretir ve önbelleğe alır. Yerleşimden türeyen ızgaralar (doluluk, engel, yol) `sim/placement.ts` içinde `layoutVersion`'a göre önbelleğe alınır: bina kurulunca, bitince, yıkılınca ya da yol değişince `state.layoutVersion` artırılmalı. Yürüme mesafeleri (`sim/systems/logistics.ts`) de aynı sürümle önbelleğe alınır.
 

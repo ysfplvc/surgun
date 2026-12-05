@@ -687,7 +687,7 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için (✅ Ekonomi → Tahminler, M4
 - Öğretici ayrı bir eğitim haritası değil, yeni oyunda beliren ve durumdan kendiliğinden ilerleyen 13 adımlık bir rehber kartı; varsayılan açık (Bölüm 18.1).
 - PWA ek paket olmadan, kendi service worker'ımızla. Yeni sürüm oyun ortasında devreye girmez (Bölüm 21).
 - Kalite otomatik yalnızca aşağı iner ve yalnızca oyuncu kaliteyi kendisi seçmediyse (Bölüm 21).
-- Yayın yeri (GitHub Pages veya Cloudflare Pages) ve hesap kullanıcıya bırakıldı; derleme göreli yollarla her ikisine de uygun.
+- Yayın yeri: **GitHub Pages** (https://ysfplvc.github.io/surgun/). Depo herkese açık (github.com/ysfplvc/surgun); commit e-postası GitHub'ın gizli noreply adresine çevrildi. main dalına her gönderimde GitHub Actions test eder, derler ve yayınlar.
 
 ## 24. Açık sorular
 
