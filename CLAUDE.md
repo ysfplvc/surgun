@@ -18,7 +18,8 @@ Askersiz, ekonomi yönetimi tabanlı, 3D izometrik ortaçağ şehir kurma ve hay
 | `npx tsx tools/debug/trace.ts <tohum> <bot> <zorluk> <yıl> <ay-aralığı>` | Tek bir köyün yıllarını satır satır döker (teşhis) |
 | `npx tsx tools/debug/month-trace.ts <tohum> <başlangıç-yılı> <bitiş-yılı> [bot]` | Aylık nüfus, gıda, iş dağılımı ve günlüğü döker (çöküş teşhisi) |
 | `npx tsx tools/debug/progress-probe.ts <tohum> [yıl]` | Kademe, teknoloji ve lord isteklerinin seyri (M6) |
-| `npm run build` | Tip kontrolü + üretim derlemesi (`dist/`) |
+| `npm run build` | Tip kontrolü + üretim derlemesi (`dist/`, service worker `pwa/sw.js` şablonundan üretilir) |
+| `npx vite preview --port 4179` | Derlenmiş sürümü dener (service worker yalnızca burada çalışır; `.claude/launch.json`'da `surgun-preview`) |
 
 Bir işi bitirmeden önce en az `npm run typecheck` ve `npm test` geçmeli. Simülasyon veya `src/data/` sayıları değiştiyse `npm run sim` de çalıştırılır ve tüm denetimler geçmeli; geçmeyen bir denetim kullanıcıya söylenir.
 
@@ -57,7 +58,7 @@ tests/      Vitest testleri
 
 ## Yol haritası durumu
 
-GDD Bölüm 22'deki aşamalar. **Şu an: M0–M4 tamamlandı (M4 Galaxy S24 Ultra'da dikey ve yatay denendi). M5 (hayatın dokusu) ve M6 (ilerleme) kodlandı ve denge denetimlerinden geçti. Kullanıcı M5 ve M6 tarayıcı denemesini atlayıp doğrudan M7'ye geçti. M7 (grafik ve ses) kodlandı; telefonda FPS ölçümü ve kullanıcının denemesi bekleniyor. Sonra M8.**
+GDD Bölüm 22'deki aşamalar. **Şu an: M0–M4 tamamlandı (M4 Galaxy S24 Ultra'da dikey ve yatay denendi). M5 (hayatın dokusu) ve M6 (ilerleme) kodlandı ve denge denetimlerinden geçti. Kullanıcı M5 ve M6 tarayıcı denemesini atlayıp doğrudan M7'ye geçti. M7 (grafik ve ses) commit edildi. M8 sürüyor: PWA, öğretici rehber ve kare hızı izleme kodlandı; telefonda FPS ölçümü, kullanıcının denemesi ve yayın yeri kararı bekleniyor.**
 
 Harita GameState'te saklanmaz; `sim/map.ts` tohumdan üretir ve önbelleğe alır. Yerleşimden türeyen ızgaralar (doluluk, engel, yol) `sim/placement.ts` içinde `layoutVersion`'a göre önbelleğe alınır: bina kurulunca, bitince, yıkılınca ya da yol değişince `state.layoutVersion` artırılmalı. Yürüme mesafeleri (`sim/systems/logistics.ts`) de aynı sürümle önbelleğe alınır.
 
@@ -71,7 +72,11 @@ M6'da eklenen önemli parçalar: `data/progress.ts` (kademe şartları, bilgi, e
 
 M7'de eklenen önemli parçalar: `render/kit.ts` (ModelBuilder: parçaları malzemeye göre birleştirir; ortak gölgelendirici yaması `shared.snow`/`shared.wind`/`shared.time` ile kar ve rüzgâr), `render/materials.ts` (palet; `SEASONAL` malzemeleri arazi görünümü boyar), `buildings-view.ts` (42 binanın kodla modeli, iskele, yangın), `terrain-view.ts` (nehir yatağı, tepeler, iki tür ağaç, ot/çiçek, kar), `effects.ts` (duman, kar/yağmur/yaprak; `weatherFor`), `animals-view.ts`, `quality.ts` (düşük/orta/yüksek, `surgun.quality`). Render ve audio Math.random kullanabilir (yalnızca süs; sonuca etkisi yok). `audio/engine.ts` (AudioContext ilk dokunuşta, müzik/efekt/ortam kanalları, `surgun.audio`), `synth.ts` (sesler), `music.ts` (üretken müzik), `game-audio.ts` (ortam döngüleri, kameraya yakın iş sesleri, günlükten olay sesleri, düğme tıkı). Ayarlar penceresi `ui/menus.ts` içinde `SettingsPanel` (ana menü ve oyun menüsünden). Telefonda kaynak çipleri kaydırılmaz, tek sırada simge + değer (`styles.css` sonundaki telefon üst çubuğu bloğu).
 
+
+M8'de eklenen önemli parçalar: `public/manifest.webmanifest` + `public/icons/` (simge SVG'si ve ondan çizilmiş PNG'ler), `pwa/sw.js` (service worker şablonu; `vite.config.ts` içindeki eklenti sürüm ve dosya listesini doldurur, yer tutucular yalnızca koddaki `'__VERSION__'` ve `= __FILES__;`), `src/pwa.ts` (kayıt; yalnızca üretimde). `ui/tutorial.ts` (rehber adımları durumdan tamamlanır; ilerleme `surgun.tutorial` anahtarında tohuma göre, oyun durumuna girmez; `NavBar.setHint` düğmeyi parlatır). `ui/perf-monitor.ts` (FPS göstergesi `surgun.fps`; kalite seçilmediyse yavaşlıkta `App.lowerQuality`).
+
 Bilinen konular:
 - Vadinin ormanı ve av kaynakları ~200 kişiyi zor taşıyor; makul bot bu yüzden 150 nüfusta ev kurmayı ve kapasite 165'i geçince ev yükseltmeyi bırakıyor. Oyuncu daha büyük köy isterse ormancıyı artırmalı ve tüccardan alım yapmalı.
 - Bot, nehrin öte yakasına köprü kurmayı bilmiyor; yalnızca köyün yakasını kullanıyor.
+- Büyük köyde (65 bina) ~430 çizim çağrısı ve ~410 bin üçgen var; telefonda yavaşsa ilk aday bina parçalarını tek ağa birleştirmek ve ot tutamlarını azaltmak.
 - Köylü yürüyüşü görseldir; üretime etkisi `logistics.ts`'deki formülle hesaplanır (tek tek taşıma yok).

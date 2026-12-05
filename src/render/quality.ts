@@ -32,6 +32,11 @@ export function loadQuality(): Quality {
   return window.matchMedia('(pointer: coarse)').matches ? 'medium' : 'high';
 }
 
+/** Oyuncu kaliteyi Ayarlar'dan kendisi seçti mi? Seçtiyse otomatik düşürme yapılmaz. */
+export function qualityChosen(): boolean {
+  return localStorage.getItem(KEY) !== null;
+}
+
 export function saveQuality(q: Quality): void {
   localStorage.setItem(KEY, q);
 }

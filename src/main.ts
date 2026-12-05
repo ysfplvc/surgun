@@ -1,5 +1,6 @@
 import './ui/styles.css';
 import { App } from './app';
+import { registerServiceWorker } from './pwa';
 
 /**
  * Giriş noktası: uygulamayı sayfaya bağlar. Mantık burada yaşamaz.
@@ -11,6 +12,9 @@ if (!canvasHost || !uiRoot) throw new Error('index.html içinde #game-canvas vey
 
 const app = new App(canvasHost, uiRoot);
 app.start();
+
+// Çevrimdışı oyun ve telefona yükleme (yalnızca derlenmiş sürümde).
+if (import.meta.env.PROD) registerServiceWorker();
 
 // Geliştirme sırasında konsoldan duruma bakabilmek için: surgun.state, surgun.advance(12)
 if (import.meta.env.DEV) {

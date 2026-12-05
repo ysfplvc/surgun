@@ -529,6 +529,13 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için (✅ Ekonomi → Tahminler, M4
   - Önemli: doğum, ölüm, evlilik.
   - Bilgi.
 
+### 18.1 Öğretici rehber (M8)
+
+- ✅ **Biçim:** Ayrı bir eğitim haritası yok; yeni oyunda köşede kısa bir **rehber kartı** belirir. Oyun durmaz, oyuncu istediği an kapatır (✕).
+- ✅ **Adımlar (13):** Hoş geldin → kamera → kaynak çipleri → ahşap ev kur → inşaatı bekle (boştaki köylü inşaat yapar) → yakacak kesme yeri → tarla → çiftçi ata → ambar → Ekonomi'de tahminler → uyarılar ve kış → Gelişme paneli → bitiş. Eylem adımları durumdan kendiliğinden tamamlanır (ör. haritada bir ev varsa geçer); bilgi adımları "Tamam" ile geçer. Kolay başlangıçta zaten olan şeylerin adımı kendiliğinden atlanır.
+- ✅ **Yönlendirme:** Önerilen alt menü düğmesi nabız gibi parlar. Telefonda kart alt çubuğun üstünde, masaüstünde sol altta (günlüğün yerinde), yatay telefonda sol üstte. Yerleştirme sırasında ve telefonda panel ya da bina kartı açıkken gizlenir.
+- ✅ **Ayar:** Yeni oyun ekranında "Rehber: açık/kapalı" (varsayılan açık). Oyun menüsünde "Rehberi baştan göster". Rehber oyun durumuna girmez; hangi adımda kalındığı tarayıcıda köy tohumuna göre saklanır. Rehber kaydı olmayan eski kayıtlarda rehber kapalı başlar.
+
 ---
 
 ## 19. Görsel ve ses yönü
@@ -581,7 +588,9 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için (✅ Ekonomi → Tahminler, M4
   - Orta segment telefonda 500 köylü ve 30+ FPS.
   - Masaüstünde 60 FPS.
   - Teknikler: InstancedMesh, kalite ayarları (gölge, çizim mesafesi, piksel oranı), görünmeyen nesnelerin güncellenmemesi.
-- 💡 **PWA:** Telefona yüklenebilir, çevrimdışı çalışır.
+  - ✅ **Kare hızı izleme (M8):** Ayarlar'dan açılan FPS göstergesi. Oyuncu kaliteyi kendisi seçmediyse ve oyun 8 saniye üst üste 24 FPS'in altında akarsa kalite bir kademe düşer ve bildirilir. Arka planda kısılan kareler ölçülmez.
+  - ✅ **Paketleme:** Three.js ayrı dosyada (gzip ~136 KB), oyun kodu ayrı (gzip ~95 KB). Oyun güncellenince Three.js yeniden inmez.
+- ✅ **PWA (M8):** Telefona uygulama gibi yüklenir (tam ekran, simge), internetsiz açılır. Ek paket yok: derlemede küçük bir Vite eklentisi oyunun dosya listesini service worker'a yazar. Yeni sürüm arka planda iner ve oyun ortasında sayfa yenilenmez; bir sonraki açılışta etkin olur. Yazı tipleri ilk açılışta önbelleğe girer.
 
 ---
 
@@ -597,7 +606,7 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için (✅ Ekonomi → Tahminler, M4
 | **M5 — Hayatın dokusu** | Hastalık, mutluluk, şapel/meyhane, göç, olaylar, ticaret | 3 saatlik oyun testi ilginç geçiyor |
 | **M6 — İlerleme** | Kademeler, teknoloji ağacı, ev yükseltme, uzun vadeli hedef | 20 saatlik kayıtta hedef kalıyor |
 | **M7 — Grafik ve ses** | Kodla üretilen low-poly modeller, mevsim ve hava görselleri, ışık, sentezlenmiş ses ve müzik, ayarlar | Telefonda 30+ FPS, tüm binalar ve mevsimler okunaklı |
-| **M8 — Cila ve yayın** | PWA, performans, eğitim (öğretici), yayın | İlk halka açık sürüm |
+| **M8 — Cila ve yayın** | PWA, performans, öğretici rehber, yayın | İlk halka açık sürüm |
 
 ---
 
@@ -673,6 +682,12 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için (✅ Ekonomi → Tahminler, M4
 - Üst çubuk tek düzende: telefonda yana kaydırılan kaynak çipleri kaldırıldı, hepsi tek sırada eşit genişlikte görünür (simge + değer). Masaüstü düzeni aynen kaldı (Bölüm 18).
 - Grafik kalitesi üç kademe; telefonda orta, masaüstünde yüksek varsayılan. Ses ve grafik ayarları oyun kaydına değil tarayıcıya yazılır (Bölüm 19).
 - Görsel hava ve kar örtüsü durumdan türetilir (tohum + tarih + yıl türü), simülasyonu etkilemez ve kayda girmez.
+
+**2026-12-05 (M8 sırasında):**
+- Öğretici ayrı bir eğitim haritası değil, yeni oyunda beliren ve durumdan kendiliğinden ilerleyen 13 adımlık bir rehber kartı; varsayılan açık (Bölüm 18.1).
+- PWA ek paket olmadan, kendi service worker'ımızla. Yeni sürüm oyun ortasında devreye girmez (Bölüm 21).
+- Kalite otomatik yalnızca aşağı iner ve yalnızca oyuncu kaliteyi kendisi seçmediyse (Bölüm 21).
+- Yayın yeri (GitHub Pages veya Cloudflare Pages) ve hesap kullanıcıya bırakıldı; derleme göreli yollarla her ikisine de uygun.
 
 ## 24. Açık sorular
 

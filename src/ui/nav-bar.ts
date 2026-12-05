@@ -56,6 +56,11 @@ export class NavBar {
     this.bar.hidden = !visible;
   }
 
+  /** Öğreticinin gösterdiği düğme parlar. */
+  setHint(panel: PanelId | null): void {
+    for (const [id, b] of this.buttons) b.classList.toggle('hint', id === panel);
+  }
+
   setActive(panel: PanelId | null): void {
     for (const [id, b] of this.buttons) b.classList.toggle('active', id === panel);
   }

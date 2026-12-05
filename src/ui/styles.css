@@ -1603,3 +1603,137 @@ body.in-menu .alert-banner {
   accent-color: #b45309;
   touch-action: pan-x;
 }
+
+/* ---------- M8: öğretici rehber ----------
+   Telefonda alt çubuğun hemen üstünde, masaüstünde sol altta (günlüğün yerinde),
+   yatay telefonda sol üstte. Önerilen alt menü düğmesi nabız gibi parlar. */
+.tutorial-card {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: calc(var(--nav-h) + 8px);
+  max-width: 420px;
+  padding: 8px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 15;
+  border-color: rgba(251, 191, 36, 0.7);
+}
+
+.tutorial-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.tutorial-step {
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--amber-300);
+}
+
+.tutorial-close {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+}
+
+.tutorial-title {
+  font-family: var(--font-medieval);
+  font-size: 15px;
+  color: var(--amber-100);
+}
+
+.tutorial-text {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: #e7dcc4;
+}
+
+.tutorial-foot {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.tutorial-foot .btn {
+  min-width: 96px;
+  min-height: 36px;
+}
+
+body.in-menu .tutorial-card {
+  display: none !important;
+}
+
+.nav-btn.hint {
+  animation: nav-hint 1.4s ease-in-out infinite;
+}
+
+@keyframes nav-hint {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(251, 191, 36, 0);
+    border-color: transparent;
+  }
+  50% {
+    box-shadow: 0 0 12px 2px rgba(251, 191, 36, 0.75);
+    border-color: rgba(251, 191, 36, 0.9);
+  }
+}
+
+@media (max-width: 899px) {
+  body.panel-open .tutorial-card {
+    display: none;
+  }
+}
+
+@media (min-width: 900px) {
+  .tutorial-card {
+    right: auto;
+    bottom: 8px;
+    width: min(360px, calc(50% - 290px));
+    min-width: 260px;
+  }
+
+  body.tutorial-on .log-box {
+    display: none !important;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .tutorial-card {
+    left: calc(6px + var(--safe-left));
+    right: auto;
+    top: calc(58px + var(--safe-top));
+    bottom: auto;
+    width: min(300px, 34vw);
+    min-width: 0;
+    padding: 6px 8px 8px;
+  }
+
+  .tutorial-text {
+    font-size: 11.5px;
+  }
+}
+
+/* Dar masaüstünde alt çubukla çakışmasın: onun üstüne çıkar. */
+@media (min-width: 900px) and (max-width: 1099px) {
+  .tutorial-card {
+    bottom: 84px;
+  }
+}
+
+/* ---------- M8: FPS göstergesi ---------- */
+.fps-meter {
+  position: absolute;
+  left: 50%;
+  top: calc(4px + var(--safe-top));
+  transform: translateX(-50%);
+  padding: 1px 8px;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  z-index: 50;
+}

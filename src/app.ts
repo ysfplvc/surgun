@@ -6,7 +6,7 @@ import { TICKS_PER_MONTH } from './data/calendar';
 import type { Difficulty } from './data/difficulty';
 import { t } from './i18n';
 import { GameRenderer } from './render/renderer';
-import { saveQuality, type Quality } from './render/quality';
+import { QUALITIES, qualityChosen, saveQuality, type Quality } from './render/quality';
 import { GameAudio } from './audio/game-audio';
 import {
   deleteSlot,
@@ -56,6 +56,8 @@ import { BuildingCard } from './ui/building-card';
 import { BUILDING_ICONS, BuildMenu, costText, materialsText, PlacementBar } from './ui/build-menu';
 import { toast } from './ui/dom';
 import { Hud } from './ui/hud';
+import { Tutorial } from './ui/tutorial';
+import { PerfMonitor } from './ui/perf-monitor';
 import { GameMenu, MainMenu, SavePanel, SettingsPanel } from './ui/menus';
 
 const STEWARD_KEY = 'surgun.steward';
@@ -112,6 +114,8 @@ export class App {
   private readonly gameMenu: GameMenu;
   private readonly savePanel: SavePanel;
   private readonly settingsPanel: SettingsPanel;
+  private readonly tutorial: Tutorial;
+  private readonly perf: PerfMonitor;
   private readonly decisionDialog: DecisionDialog;
 
   constructor(canvasHost: HTMLElement, uiRoot: HTMLElement) {
@@ -231,6 +235,10 @@ export class App {
         this.gameMenu.open(this.steward);
       },
       openSettings: () => this.settingsPanel.open(),
+      restartTutorial: () => {
+        this.tutorial.restart();
+        this.gameMenu.close();
+      },
       mainMenu: () => void this.showMainMenu(),
     });
     this.settingsPanel = new SettingsPanel(uiRoot, {
@@ -241,6 +249,8 @@ export class App {
         this.renderer.setQuality(q);
         saveQuality(q);
       },
+      showFps: () => this.perf.showing,
+      setShowFps: (on) => this.perf.setShowing(on),
       back: () => this.settingsPanel.close(),
     });
     this.savePanel = new SavePanel(uiRoot, {
@@ -263,6 +273,9 @@ export class App {
       },
     });
 
+    this.tutorial = new Tutorial(uiRoot, { hint: (p) => this.nav.setHint(p) });
+    this.perf = new PerfMonitor(uiRoot, () => this.lowerQuality());
+
     window.addEventListener('keydown', (e) => this.onKey(e));
   }
 
@@ -270,9 +283,10 @@ export class App {
     void this.showMainMenu();
     let last = performance.now();
     const frame = (now: number) => {
-      const dt = Math.min(0.25, (now - last) / 1000);
+      const raw = (now - last) / 1000;
       last = now;
-      this.frame(dt);
+      this.perf.frame(raw, this.playing && this.effectiveSpeed > 0);
+      this.frame(Math.min(0.25, raw));
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
@@ -300,7 +314,19 @@ export class App {
       this.updateAlerts();
       this.updateDecisions();
       if (this.openPanelId) this.panels[this.openPanelId].update(this.state);
+      this.tutorial.setHidden(this.placing !== null || (MOBILE_QUERY.matches && this.card.selected !== null));
+      this.tutorial.update(this.state);
     }
+  }
+
+/** Oyun uzun süre yavaşsa (ve oyuncu kaliteyi kendisi seçmediyse) kaliteyi bir kademe düşürür. */
+  private lowerQuality(): void {
+    if (qualityChosen()) return;
+    const i = QUALITIES.indexOf(this.renderer.currentQuality);
+    if (i <= 0) return;
+    const q = QUALITIES[i - 1]!;
+    this.renderer.setQuality(q);
+    toast(t('perf.lowered', { quality: t(`settings.quality.${q}`) }));
   }
 
   private updateAudio(speed: Speed): void {
@@ -319,7 +345,7 @@ export class App {
 
   // ---------- Oturum ----------
 
-  private beginSession(state: GameState): void {
+  private beginSession(state: GameState, fresh = false): void {
     this.state = state;
     this.playing = true;
     this.lastStewardMonth = Math.floor(state.tick / TICKS_PER_MONTH);
@@ -328,6 +354,7 @@ export class App {
     this.selectBuilding(null);
     this.renderer.setWorld(state);
     this.audio.reset(state);
+    this.tutorial.begin(state, fresh);
     this.hud.reset();
     this.openPanel(null);
     this.nav.setVisible(true);
@@ -345,7 +372,7 @@ export class App {
 
   private newGame(difficulty: Difficulty): void {
     // Ana menünün arkasında görünen vadi, yeni oyunun haritası olur.
-    this.beginSession(createInitialState(this.state.seed, difficulty));
+    this.beginSession(createInitialState(this.state.seed, difficulty), true);
     this.speed = 1;
   }
 
@@ -471,6 +498,7 @@ export class App {
     if (!this.playing) id = null;
     if (id && this.placing) this.stopPlacing();
     this.openPanelId = id;
+    this.tutorial?.notePanel(id);
     for (const [pid, panel] of Object.entries(this.panels) as [PanelId, Panel][]) panel.setOpen(pid === id);
     this.nav.setActive(id);
     document.body.classList.toggle('panel-open', id !== null);

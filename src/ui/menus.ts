@@ -5,6 +5,7 @@ import type { AudioSettings } from '../audio/engine';
 import { QUALITIES, type Quality } from '../render/quality';
 import { AUTO_SLOTS, MANUAL_SLOTS, type SaveMeta, type SlotId } from '../save/storage';
 import { button, el } from './dom';
+import { setTutorialEnabledForNewGames, tutorialEnabledForNewGames } from './tutorial';
 
 /** Ekranı kaplayan menü katmanı. */
 abstract class Overlay {
@@ -94,7 +95,17 @@ export class MainMenu extends Overlay {
       b.append(el('strong', '', t(`difficulty.${d}`)), el('span', '', t(`difficulty.${d}.desc`)));
       this.difficultyBox.append(b);
     }
-    this.difficultyBox.append(button(t('ui.back'), () => this.showDifficulty(false), 'btn'));
+    const tutorialBtn = button('', () => {
+      setTutorialEnabledForNewGames(!tutorialEnabledForNewGames());
+      paintTutorial();
+    }, 'btn btn-wide');
+    const paintTutorial = () => {
+      const on = tutorialEnabledForNewGames();
+      tutorialBtn.textContent = t(on ? 'menu.tutorialOn' : 'menu.tutorialOff');
+      tutorialBtn.classList.toggle('active', on);
+    };
+    paintTutorial();
+    this.difficultyBox.append(tutorialBtn, button(t('ui.back'), () => this.showDifficulty(false), 'btn'));
     this.card.append(this.mainButtons, this.difficultyBox);
     this.showDifficulty(false);
   }
@@ -120,6 +131,7 @@ export interface GameMenuActions {
   importFile(file: File): void;
   toggleSteward(): void;
   openSettings(): void;
+  restartTutorial(): void;
   mainMenu(): void;
   resume(): void;
 }
@@ -151,6 +163,7 @@ export class GameMenu extends Overlay {
       this.stewardBtn,
       el('p', 'menu-hint', t('menu.stewardHint')),
       button(t('menu.settings'), () => actions.openSettings(), 'btn btn-lg btn-wide'),
+      button(t('menu.tutorialRestart'), () => actions.restartTutorial(), 'btn btn-lg btn-wide'),
       button(t('menu.mainMenu'), () => actions.mainMenu(), 'btn btn-lg btn-wide'),
       fileInput,
     );
@@ -171,6 +184,8 @@ export interface SettingsActions {
   setAudio(s: Partial<AudioSettings>): void;
   quality(): Quality;
   setQuality(q: Quality): void;
+  showFps(): boolean;
+  setShowFps(on: boolean): void;
   back(): void;
 }
 
@@ -218,6 +233,15 @@ export class SettingsPanel extends Overlay {
       el('div', 'panel-section', t('settings.graphics')),
       qualityRow,
       el('p', 'menu-hint', t('settings.qualityHint')),
+      (() => {
+        const on = this.actions.showFps();
+        const b = button(t(on ? 'settings.fpsOn' : 'settings.fpsOff'), () => {
+          this.actions.setShowFps(!this.actions.showFps());
+          this.render();
+        }, 'btn btn-wide');
+        b.classList.toggle('active', on);
+        return b;
+      })(),
       button(t('ui.back'), () => this.actions.back(), 'btn btn-lg btn-wide'),
     );
   }
