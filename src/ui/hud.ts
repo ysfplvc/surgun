@@ -105,6 +105,7 @@ export class Hud {
       const sub = el('span', 'chip-sub');
       const text = el('div');
       text.append(el('span', 'chip-label', label), value, sub);
+      box.title = label;
       box.append(el('span', 'chip-icon', icon), text);
       this.resourceBar.append(box);
       c = { box, value, sub };

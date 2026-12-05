@@ -10,7 +10,7 @@ Askersiz, ekonomi yönetimi tabanlı, 3D izometrik ortaçağ şehir kurma ve hay
 
 | Komut | Ne yapar |
 |---|---|
-| `npm run dev` | Geliştirme sunucusu (http://localhost:5173, aynı ağdaki telefondan da açılır) |
+| `npm run dev` | Geliştirme sunucusu (http://localhost:5173, aynı ağdaki telefondan da açılır). 5173 başka bir projeyle doluysa önizleme `.claude/launch.json`'daki `surgun-dev-alt` (port 5179) ile açılır |
 | `npm test` | Birim ve mimari testleri |
 | `npm run typecheck` | TypeScript tip kontrolü |
 | `npm run sim` | Denge koşucusu: 4 bot × 8 tohum × 100 yıl, denetimler + `reports/denge-raporu.html` |
@@ -33,6 +33,7 @@ src/
   data/     Veri tanımları: takvim, binalar, kaynaklar, meslekler, nüfus sabitleri (denge sayıları burada)
   ai/       Denge testi botları (tarayıcıda M1 önizlemesini de yönetir)
   render/   Three.js görselleştirme: durumu OKUR, asla değiştirmez
+  audio/    Web Audio ile sentezlenen ses ve müzik: durumu OKUR, asla değiştirmez
   ui/       HTML/CSS arayüz
   save/     Kayıt: serileştirme, sürüm dönüştürme, IndexedDB yuvaları, dosyaya aktarma
   i18n/     Metinler (tr.ts). Görünür her metin buradan gelir
@@ -56,7 +57,7 @@ tests/      Vitest testleri
 
 ## Yol haritası durumu
 
-GDD Bölüm 22'deki aşamalar. **Şu an: M0–M4 tamamlandı (M4 Galaxy S24 Ultra'da dikey ve yatay denendi). M5 (hayatın dokusu) ve M6 (ilerleme) kodlandı ve denge denetimlerinden geçti. Kullanıcı M5 oyun testini atladı; M6 sonunda grafik dışı tam oyunu deneyecek. Sonra M7.**
+GDD Bölüm 22'deki aşamalar. **Şu an: M0–M4 tamamlandı (M4 Galaxy S24 Ultra'da dikey ve yatay denendi). M5 (hayatın dokusu) ve M6 (ilerleme) kodlandı ve denge denetimlerinden geçti. Kullanıcı M5 ve M6 tarayıcı denemesini atlayıp doğrudan M7'ye geçti. M7 (grafik ve ses) kodlandı; telefonda FPS ölçümü ve kullanıcının denemesi bekleniyor. Sonra M8.**
 
 Harita GameState'te saklanmaz; `sim/map.ts` tohumdan üretir ve önbelleğe alır. Yerleşimden türeyen ızgaralar (doluluk, engel, yol) `sim/placement.ts` içinde `layoutVersion`'a göre önbelleğe alınır: bina kurulunca, bitince, yıkılınca ya da yol değişince `state.layoutVersion` artırılmalı. Yürüme mesafeleri (`sim/systems/logistics.ts`) de aynı sürümle önbelleğe alınır.
 
@@ -67,6 +68,8 @@ M3'te eklenen önemli parçalar: `sim/storage.ts` (depo kapasitesi, `store()`), 
 M5'te eklenen önemli parçalar: `data/society.ts` (hastalık, mutluluk, bayram, göç, yangın, keşiş sayıları), `data/trade.ts` (değerler, tüccarlar), `sim/systems/services.ts` (kuyu/şapel/meyhane yarıçapı, şifacı kapasitesi; günlük hizmet kapsamı), `disease.ts`, `happiness.ts` (etken listesi köylü kartında da kullanılır), `events.ts` (bayram ve göç kararları, tüccar, ayrılanlar), `fire.ts`, `sim/trade.ts` (fiyat ve doygunluk). Oyuncu kararları `GameState.decisions`'ta durur; arayüz `ui/decision-dialog.ts` ile sorar ve oyun durur. Takas `ui/trade-panel.ts` (panel kimliği 'trade', kısayol T; tüccar gelince HUD'da ⚖️ çipi çıkar). Komutlar: `resolveDecision`, `tradeWithMerchant`.
 
 M6'da eklenen önemli parçalar: `data/progress.ts` (kademe şartları, bilgi, eğitim, hizmet çarpanları, lord istekleri, iyilik ödülleri, vergi, başarımlar), `data/tech.ts` (13 teknoloji ve özel etkileri), `data/livestock.ts`. `sim/progress.ts` sorgular (`hasTech`, `buildingLock`, `techProblem`, `tierRequirements`); `sim/systems/progress.ts` (bilgi, okul, kademe atlama, lord istekleri, iyilik harcama, başarımlar; aylık `monthlyProgress`); `sim/systems/livestock.ts` (sürü `Building.herd`, bahçe olgunluğu `b.stock`). İlerleme durumu `GameState.progress`'te. Bina kilidi `BuildingDef.tier`/`tech`; ev yükseltme `BuildingDef.upgrade` + `Building.upgrade` (inşaat sisteminde işlenir). Tariflerde `altInput` (ör. terzi kumaş, biracı buğday). Gümüş 'currency' türündedir, depoda yer tutmaz. Arayüz: `ui/progress-panel.ts` (panel kimliği 'progress', kısayol P); lord kararı `decision-dialog`'da iki seçenekle. Komutlar: `unlockTech`, `deliverToLord`, `spendFavor`, `upgradeBuilding`, `setPastureAnimal`.
+
+M7'de eklenen önemli parçalar: `render/kit.ts` (ModelBuilder: parçaları malzemeye göre birleştirir; ortak gölgelendirici yaması `shared.snow`/`shared.wind`/`shared.time` ile kar ve rüzgâr), `render/materials.ts` (palet; `SEASONAL` malzemeleri arazi görünümü boyar), `buildings-view.ts` (42 binanın kodla modeli, iskele, yangın), `terrain-view.ts` (nehir yatağı, tepeler, iki tür ağaç, ot/çiçek, kar), `effects.ts` (duman, kar/yağmur/yaprak; `weatherFor`), `animals-view.ts`, `quality.ts` (düşük/orta/yüksek, `surgun.quality`). Render ve audio Math.random kullanabilir (yalnızca süs; sonuca etkisi yok). `audio/engine.ts` (AudioContext ilk dokunuşta, müzik/efekt/ortam kanalları, `surgun.audio`), `synth.ts` (sesler), `music.ts` (üretken müzik), `game-audio.ts` (ortam döngüleri, kameraya yakın iş sesleri, günlükten olay sesleri, düğme tıkı). Ayarlar penceresi `ui/menus.ts` içinde `SettingsPanel` (ana menü ve oyun menüsünden). Telefonda kaynak çipleri kaydırılmaz, tek sırada simge + değer (`styles.css` sonundaki telefon üst çubuğu bloğu).
 
 Bilinen konular:
 - Vadinin ormanı ve av kaynakları ~200 kişiyi zor taşıyor; makul bot bu yüzden 150 nüfusta ev kurmayı ve kapasite 165'i geçince ev yükseltmeyi bırakıyor. Oyuncu daha büyük köy isterse ormancıyı artırmalı ve tüccardan alım yapmalı.

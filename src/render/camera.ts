@@ -101,6 +101,11 @@ export class IsoCamera {
     return this.target;
   }
 
+  /** Ekranda görünen dikey dünya yüksekliği (yakınlaştırma düzeyi). */
+  get zoomHeight(): number {
+    return this.viewHeight;
+  }
+
   private applyProjection(): void {
     const h = this.viewHeight / 2;
     this.camera.top = h;

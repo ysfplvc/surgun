@@ -516,6 +516,7 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için (✅ Ekonomi → Tahminler, M4
   - Uzun bas: bilgi.
 - ✅ **Masaüstü:** WASD/oklar, fare tekerleği, Q/E ile döndürme. Kısayollar: B inşa, J işler, K köy, G ekonomi, N bildirimler, Y yol, Esc menü/kapat.
 - ✅ **İki düzen, tek kod:** Ekran 900 px'ten darsa telefon düzeni (alt sekme çubuğu ekrana yayılır, paneller alttan çekmece olarak açılır, aynı anda tek şey görünür). Genişse masaüstü düzeni (paneller sağa yaslanır, bina kartı solda, köy günlüğü sol altta; harita ile yan yana kullanılır). Yatay telefonda (yükseklik 500 px'ten az) üst çubuk ve kaynak çipleri tek satıra iner, alt çubuk küçülüp ortaya toplanır, paneller sağdan açılır.
+- ✅ **Üst çubuk tek düzende (M7):** Kaynak çipleri hiçbir ekranda yana kaydırılmaz; hepsi aynı anda görünür. Masaüstünde çip simge + etiket + değer + ayrıntı satırıyla tek sırada durur. Telefonda (dikey ve yatay) çipler eşit genişlikte tek sıraya dizilir: simge üstte, değer altta; etiket ve ayrıntı satırı gizlenir, dokununca ilgili panel açılır. Tarih ve hız düğmeleri her düzende en üst sırada.
 - 💡 **Arayüz** prototipin parşömen stilini korur:
   - **Üst çubuk:** Tarih/mevsim, hız, kritik kaynaklar, uyarı zili.
   - ✅ **Alt menü:** İnşa, İşler (meslek başına − / + ile işçi isteği), Köy (özet, yaş piramidi, köylü listesi), Ekonomi (stoklar ve 12 aylık değişim, tahminler, grafikler), Bildirimler, Menü. Teknoloji M6'da eklenecek.
@@ -532,12 +533,23 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için (✅ Ekonomi → Tahminler, M4
 
 ## 19. Görsel ve ses yönü
 
-- ✅ Grafikler mekanikler oturduktan sonra ciddi biçimde geliştirilir. Şimdilik basit yer tutucu modeller kullanılır.
-- 💡 **Stil:** Sıcak renkli, okunaklı low-poly ortaçağ. Foundation'ın altın saat ışığı ilham olabilir.
-- 💡 **Kaynaklar:** Ücretsiz (CC0) low-poly ortaçağ paketleri (Kenney, Quaternius, KayKit), gerekirse ücretli paketler. Hepsi GLTF formatında, ortak bir ölçek ve palete uyarlanır.
-- 💡 **Mevsim görselleri:** Toprak ve ağaç renkleri değişir, kışın kar örtüsü, bacalardan duman.
+- ✅ Grafikler mekanikler oturduktan sonra (M7) geliştirildi.
+- ✅ **Stil:** Sıcak renkli, okunaklı low-poly ortaçağ; düz gölgeli (köşeli) yüzeyler, ortak bir renk paleti (render/materials.ts).
+- ✅ **Modeller kodla üretilir (M7 kararı):** İndirilen paket yok. 42 binanın hepsi Three.js ile basit parçalardan (kutu, beşik çatı, koni, silindir) kurulur ve malzemeye göre birleştirilir. Telif sorunu yok, indirme boyutu küçük, renkler tek paletten. Dönen değirmen, alevler gibi hareketli parçalar ayrı kalır.
+- ✅ **İnşaat ve yangın görseli:** Şantiye ahşap iskele içinde ilerlemeye göre yükselir (yükseltmede de iskele kurulur). Yanan bina kömürleşir, üstünde alev ve yoğun duman olur.
+- ✅ **Arazi:** Nehir yatağı çukur, su parıldar ve dalgalanır. Vadiyi seyrek ormanlı tepeler çevreler. Ağaçlar iğne yapraklı ve yapraklı iki türdür, rüzgârda sallanır. Çimende ot tutamı ve çiçek (bahar-yaz), kesilen ormanda kütük.
+- ✅ **Mevsim görselleri:** Çimen, yaprak ve gökyüzü renkleri mevsime göre değişir (sonbaharda sarı-kızıl). Kışın çatı, ağaç ve zemin karla örtülür; kar lekeler hâlinde gelip gider, nehir donuk görünür. Işık mevsime göre değişir.
+- ✅ **Hava (görsel):** Kışın kar, ıslak yıllarda yağmur, sonbaharda düşen yaprak. Hava üç günlük bloklar hâlinde tohumdan belirlenir. Evlerin (soğukta daha çok), ateşli atölyelerin (işçi varken) ve meydanın bacası tüter.
+- ✅ **Köylü ve hayvan:** Köylüler bacak sallayarak yürür ve yöne döner; kadınlarda etek, saç rengi kişiye göre. Otlakta koyun, inek ve tavuk otlayarak dolaşır (yalnızca görsel; sürü büyüklüğü simülasyondan).
+- ✅ **Grafik kalitesi:** Düşük (gölge ve süs yok, piksel oranı 1), orta (telefon varsayılanı), yüksek (masaüstü varsayılanı). Ayarlar penceresinden değişir, tarayıcıda saklanır.
 - ✅ **Gece/gündüz yok.** Hep gündüz ışığı; okunaklılık öncelikli. Köylüler uyku döngüsü olmadan çalışır; dinlenme ihtiyacı kısa molalarla karşılanır.
-- 💡 **Ses:** Ortam sesi (kuş, rüzgâr, nehir), iş sesleri (balta, örs), sade ortaçağ müziği. Telif sorunu olmayan kaynaklardan.
+- ✅ **Ses tarayıcıda sentezlenir (M7 kararı):** Ses dosyası yok; Web Audio ile üretilir. Telif sorunu yok, indirme yok. Ses ilk dokunuşta açılır (tarayıcı kuralı), sekme gizlenince durur.
+  - **Ortam:** Rüzgâr (kışın sert, esintili), nehir (kamera suya yakınsa; kışın kısık), yağmur, bahar ve yazın kuşlar.
+  - **Dünya:** Kameranın baktığı yerdeki işçili atölyelerin sesi (balta, örs, taş, testere) ve şantiyelerde çekiç; otlak hayvanları. Uzaklıkla kısılır, kameraya göre sola-sağa yerleşir. Oyun duraklatılınca iş sesleri susar.
+  - **Olaylar:** Doğumda ince çan, ölümde derin çan, biten inşaatta kısa ud ezgisi, kademe/başarım/teknolojide boru ve ezgi, lord habercisinde boru, tüccarda çan, yangında alarm çanı. Hızlı sarmada üst üste binmesin diye aynı anda en fazla birkaç ses.
+  - **Arayüz:** Düğme tıkı, bina yerleştirmede tok bir ses.
+  - **Müzik:** Üretken ortaçağ müziği: ud arpejleri, kaval ezgisi, dem. Mevsim makamı ve hızı belirler (kış ağır ve hüzünlü). Parçalar arasında 25–60 sn sessizlik bırakılır.
+  - **Ayarlar:** Müzik, efekt ve ortam seviyeleri, sesi kapat. Tarayıcıda saklanır.
 
 ---
 
@@ -584,7 +596,7 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için (✅ Ekonomi → Tahminler, M4
 | **M4 — Mobil arayüz** | Tüm paneller, tahminler, grafikler, bildirimler | Telefonda baştan sona oynanabilir |
 | **M5 — Hayatın dokusu** | Hastalık, mutluluk, şapel/meyhane, göç, olaylar, ticaret | 3 saatlik oyun testi ilginç geçiyor |
 | **M6 — İlerleme** | Kademeler, teknoloji ağacı, ev yükseltme, uzun vadeli hedef | 20 saatlik kayıtta hedef kalıyor |
-| **M7 — Grafik ve ses** | Asset paketleri, mevsim görselleri, ışık, ses ve müzik | — |
+| **M7 — Grafik ve ses** | Kodla üretilen low-poly modeller, mevsim ve hava görselleri, ışık, sentezlenmiş ses ve müzik, ayarlar | Telefonda 30+ FPS, tüm binalar ve mevsimler okunaklı |
 | **M8 — Cila ve yayın** | PWA, performans, eğitim (öğretici), yayın | İlk halka açık sürüm |
 
 ---
@@ -655,6 +667,12 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için (✅ Ekonomi → Tahminler, M4
 - Denge sırasında: kademe 1 nüfus şartı 25 → 15 (alet, giysi ve şifacı zinciri köy kademesinde açıldığından küçük kalan köy ölüm sarmalına giriyordu), ev şartı 4 → 5 (Kolay başlangıç hemen köy olmasın). Ambar ve depo kampa alındı (gıda açıkta çürüyordu).
 - Makul bot: araştırma sırası, lord isteklerini seçme ve teslim (gıda isteğini ancak teslimden sonra bir yıllık gıda kalıyorsa yapar), iyilikle önce erzak sonra kasaba hakları, inşaatçı barakası (30), okul (35), pazar (50), otlaklar, kasabada kereste/tuğla/kilise/manastır/hamam/peynirhane ve kapasite 165'i aşmayacak şekilde ayda bir ev yükseltme.
 - Yeni denge denetimleri: "kademe ilerlemesi" (tohumların %75'inde 15. yılda köy, 50. yılda kasaba) ve "lord istekleri" (en az %70'i yerine getirilir).
+
+**2026-12-05 (M7 sırasında):**
+- Kullanıcı kararları: modeller **kodla üretilen low-poly** (paket indirilmez), ses **tarayıcıda sentez** (dosya yok), M6 tarayıcı denemesi atlanıp doğrudan M7'ye geçildi (Bölüm 19).
+- Üst çubuk tek düzende: telefonda yana kaydırılan kaynak çipleri kaldırıldı, hepsi tek sırada eşit genişlikte görünür (simge + değer). Masaüstü düzeni aynen kaldı (Bölüm 18).
+- Grafik kalitesi üç kademe; telefonda orta, masaüstünde yüksek varsayılan. Ses ve grafik ayarları oyun kaydına değil tarayıcıya yazılır (Bölüm 19).
+- Görsel hava ve kar örtüsü durumdan türetilir (tohum + tarih + yıl türü), simülasyonu etkilemez ve kayda girmez.
 
 ## 24. Açık sorular
 

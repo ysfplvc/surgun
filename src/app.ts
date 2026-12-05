@@ -6,6 +6,8 @@ import { TICKS_PER_MONTH } from './data/calendar';
 import type { Difficulty } from './data/difficulty';
 import { t } from './i18n';
 import { GameRenderer } from './render/renderer';
+import { saveQuality, type Quality } from './render/quality';
+import { GameAudio } from './audio/game-audio';
 import {
   deleteSlot,
   exportToFile,
@@ -54,7 +56,7 @@ import { BuildingCard } from './ui/building-card';
 import { BUILDING_ICONS, BuildMenu, costText, materialsText, PlacementBar } from './ui/build-menu';
 import { toast } from './ui/dom';
 import { Hud } from './ui/hud';
-import { GameMenu, MainMenu, SavePanel } from './ui/menus';
+import { GameMenu, MainMenu, SavePanel, SettingsPanel } from './ui/menus';
 
 const STEWARD_KEY = 'surgun.steward';
 const AUTO_PAUSE_KEY = 'surgun.autoPause';
@@ -97,6 +99,7 @@ export class App {
   private alertDay = -1;
 
   private readonly renderer: GameRenderer;
+  private readonly audio = new GameAudio();
   private readonly hud: Hud;
   private readonly buildMenu: BuildMenu;
   private readonly nav: NavBar;
@@ -108,6 +111,7 @@ export class App {
   private readonly mainMenu: MainMenu;
   private readonly gameMenu: GameMenu;
   private readonly savePanel: SavePanel;
+  private readonly settingsPanel: SettingsPanel;
   private readonly decisionDialog: DecisionDialog;
 
   constructor(canvasHost: HTMLElement, uiRoot: HTMLElement) {
@@ -213,6 +217,7 @@ export class App {
       newGame: (d) => this.newGame(d),
       openLoad: () => void this.openSavePanel('load', 'main'),
       importFile: (f) => void this.importFile(f),
+      openSettings: () => this.settingsPanel.open(),
     });
     this.gameMenu = new GameMenu(uiRoot, {
       resume: () => this.gameMenu.close(),
@@ -225,7 +230,18 @@ export class App {
         localStorage.setItem(STEWARD_KEY, this.steward ? '1' : '0');
         this.gameMenu.open(this.steward);
       },
+      openSettings: () => this.settingsPanel.open(),
       mainMenu: () => void this.showMainMenu(),
+    });
+    this.settingsPanel = new SettingsPanel(uiRoot, {
+      audio: () => this.audio.engine.settings,
+      setAudio: (s) => this.audio.engine.setSettings(s),
+      quality: () => this.renderer.currentQuality,
+      setQuality: (q: Quality) => {
+        this.renderer.setQuality(q);
+        saveQuality(q);
+      },
+      back: () => this.settingsPanel.close(),
     });
     this.savePanel = new SavePanel(uiRoot, {
       saveTo: (slot) => void this.saveTo(slot),
@@ -264,7 +280,7 @@ export class App {
 
   /** Menüler açıkken oyun durur. */
   private get effectiveSpeed(): Speed {
-    if (!this.playing || this.gameMenu.isOpen || this.savePanel.isOpen || this.decisionDialog.isOpen) return 0;
+    if (!this.playing || this.gameMenu.isOpen || this.savePanel.isOpen || this.settingsPanel.isOpen || this.decisionDialog.isOpen) return 0;
     return this.speed;
   }
 
@@ -277,6 +293,7 @@ export class App {
     }
     if (this.placing) this.updatePlacement();
     this.renderer.render(this.state, dt, speed);
+    this.updateAudio(speed);
     if (this.playing) {
       this.hud.update(this.state, this.speed);
       this.card.update(this.state);
@@ -284,6 +301,20 @@ export class App {
       this.updateDecisions();
       if (this.openPanelId) this.panels[this.openPanelId].update(this.state);
     }
+  }
+
+  private updateAudio(speed: Speed): void {
+    const c = this.renderer.centerTile();
+    const right = this.renderer.cameraRight();
+    this.audio.update(this.state, {
+      focusX: c.x,
+      focusY: c.y,
+      zoom: this.renderer.isoCamera.zoomHeight,
+      rightX: right.x,
+      rightZ: right.z,
+      weather: this.renderer.weather,
+      speed,
+    });
   }
 
   // ---------- Oturum ----------
@@ -296,6 +327,7 @@ export class App {
     this.stopPlacing();
     this.selectBuilding(null);
     this.renderer.setWorld(state);
+    this.audio.reset(state);
     this.hud.reset();
     this.openPanel(null);
     this.nav.setVisible(true);
@@ -306,6 +338,7 @@ export class App {
     this.mainMenu.close();
     this.gameMenu.close();
     this.savePanel.close();
+    this.settingsPanel.close();
     this.decisionDialog.close();
     document.body.classList.remove('in-menu');
   }
@@ -565,6 +598,7 @@ export class App {
     }
     const r = p.kind === 'field' ? placeBuilding(this.state, 'field', fieldSite(p.a, p.b)) : placeBuilding(this.state, p.type, p.site);
     if (!r.ok) toast(t(r.reason), 'error');
+    else this.audio.ui('place');
   }
 
   private updatePlacement(): void {
@@ -622,7 +656,8 @@ export class App {
     else if (e.code === 'KeyY') this.startRoad(false);
     else if (e.code === 'Enter' && this.placing) this.confirmPlacement();
     else if (e.code === 'Escape') {
-      if (this.placing) this.stopPlacing();
+      if (this.settingsPanel.isOpen) this.settingsPanel.close();
+      else if (this.placing) this.stopPlacing();
       else if (this.openPanelId) this.openPanel(null);
       else if (this.card.selected !== null) this.selectBuilding(null);
       else if (this.gameMenu.isOpen) this.gameMenu.close();
@@ -644,6 +679,7 @@ export class App {
         return app.state;
       },
       renderer: this.renderer,
+      audio: this.audio,
       /** surgun.advance(12) → 12 ay ileri sar ve ekranı çiz. */
       advance: (months: number) => {
         for (let m = 0; m < months; m++) {

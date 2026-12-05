@@ -1,6 +1,8 @@
 import type { Difficulty } from '../data/difficulty';
 import { t } from '../i18n';
 import { monthDef } from '../sim/calendar';
+import type { AudioSettings } from '../audio/engine';
+import { QUALITIES, type Quality } from '../render/quality';
 import { AUTO_SLOTS, MANUAL_SLOTS, type SaveMeta, type SlotId } from '../save/storage';
 import { button, el } from './dom';
 
@@ -51,6 +53,7 @@ export interface MainMenuActions {
   newGame(difficulty: Difficulty): void;
   openLoad(): void;
   importFile(file: File): void;
+  openSettings(): void;
 }
 
 export class MainMenu extends Overlay {
@@ -81,6 +84,7 @@ export class MainMenu extends Overlay {
       button(t('menu.newGame'), () => this.showDifficulty(true), 'btn btn-lg btn-wide'),
       button(t('menu.load'), () => actions.openLoad(), 'btn btn-lg btn-wide'),
       button(t('menu.importFile'), () => fileInput.click(), 'btn btn-lg btn-wide'),
+      button(t('menu.settings'), () => actions.openSettings(), 'btn btn-lg btn-wide'),
       fileInput,
     );
 
@@ -115,6 +119,7 @@ export interface GameMenuActions {
   exportFile(): void;
   importFile(file: File): void;
   toggleSteward(): void;
+  openSettings(): void;
   mainMenu(): void;
   resume(): void;
 }
@@ -145,6 +150,7 @@ export class GameMenu extends Overlay {
       button(t('menu.importFile'), () => fileInput.click(), 'btn btn-lg btn-wide'),
       this.stewardBtn,
       el('p', 'menu-hint', t('menu.stewardHint')),
+      button(t('menu.settings'), () => actions.openSettings(), 'btn btn-lg btn-wide'),
       button(t('menu.mainMenu'), () => actions.mainMenu(), 'btn btn-lg btn-wide'),
       fileInput,
     );
@@ -155,6 +161,84 @@ export class GameMenu extends Overlay {
     this.stewardBtn.textContent = t(steward ? 'menu.stewardOn' : 'menu.stewardOff');
     this.stewardBtn.classList.toggle('active', steward);
     this.root.hidden = false;
+  }
+}
+
+// ---------- Ayarlar ----------
+
+export interface SettingsActions {
+  audio(): AudioSettings;
+  setAudio(s: Partial<AudioSettings>): void;
+  quality(): Quality;
+  setQuality(q: Quality): void;
+  back(): void;
+}
+
+/** Ses seviyeleri ve grafik kalitesi (M7). Ana menüden ve oyun menüsünden açılır. */
+export class SettingsPanel extends Overlay {
+  private readonly body = el('div', 'menu-buttons');
+
+  constructor(host: HTMLElement, private readonly actions: SettingsActions) {
+    super(host);
+    this.root.classList.add('top');
+    const head = el('div', 'panel-head');
+    head.append(el('span', 'font-medieval', t('settings.title')), button('✕', () => actions.back(), 'btn'));
+    this.card.append(head, this.body);
+  }
+
+  open(): void {
+    this.render();
+    this.root.hidden = false;
+  }
+
+  private render(): void {
+    const a = this.actions.audio();
+    const q = this.actions.quality();
+    const mute = button(t(a.muted ? 'settings.muteOn' : 'settings.muteOff'), () => {
+      this.actions.setAudio({ muted: !this.actions.audio().muted });
+      this.render();
+    }, 'btn btn-wide');
+    mute.classList.toggle('active', !a.muted);
+    const qualityRow = el('div', 'chip-row');
+    for (const level of QUALITIES) {
+      const b = button(t(`settings.quality.${level}`), () => {
+        this.actions.setQuality(level);
+        this.render();
+      }, 'btn seg');
+      b.classList.toggle('active', level === q);
+      qualityRow.append(b);
+    }
+    this.body.replaceChildren(
+      el('div', 'panel-section', t('settings.sound')),
+      this.slider('settings.music', a.music, (v) => this.actions.setAudio({ music: v })),
+      this.slider('settings.sfx', a.sfx, (v) => this.actions.setAudio({ sfx: v })),
+      this.slider('settings.ambience', a.ambience, (v) => this.actions.setAudio({ ambience: v })),
+      mute,
+      el('p', 'menu-hint', t('settings.soundHint')),
+      el('div', 'panel-section', t('settings.graphics')),
+      qualityRow,
+      el('p', 'menu-hint', t('settings.qualityHint')),
+      button(t('ui.back'), () => this.actions.back(), 'btn btn-lg btn-wide'),
+    );
+  }
+
+  private slider(key: string, value: number, onChange: (v: number) => void): HTMLElement {
+    const row = el('label', 'setting-slider');
+    const out = el('span', 'setting-value', `%${Math.round(value * 100)}`);
+    const input = el('input');
+    input.type = 'range';
+    input.min = '0';
+    input.max = '100';
+    input.step = '5';
+    input.value = String(Math.round(value * 100));
+    input.addEventListener('input', () => {
+      out.textContent = `%${input.value}`;
+      onChange(Number(input.value) / 100);
+    });
+    const top = el('div', 'setting-top');
+    top.append(el('span', '', t(key)), out);
+    row.append(top, input);
+    return row;
   }
 }
 

@@ -25,3 +25,18 @@ export function tileHash(x: number, y: number, salt = 0): number {
   h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
+
+/** Yumuşak değer gürültüsü 0..1 (görsel arazi süsü için; simülasyonu etkilemez). */
+export function valueNoise(x: number, y: number, salt = 0): number {
+  const xi = Math.floor(x);
+  const yi = Math.floor(y);
+  const fx = x - xi;
+  const fy = y - yi;
+  const sx = fx * fx * (3 - 2 * fx);
+  const sy = fy * fy * (3 - 2 * fy);
+  const a = tileHash(xi, yi, salt);
+  const b = tileHash(xi + 1, yi, salt);
+  const c = tileHash(xi, yi + 1, salt);
+  const d = tileHash(xi + 1, yi + 1, salt);
+  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+}

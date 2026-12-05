@@ -9,9 +9,10 @@ import { ageOf } from '../sim/queries';
 import type { Building, Citizen, GameState } from '../sim/state';
 import { canWork } from '../sim/systems/workforce';
 import { tileToWorldX, tileToWorldZ } from './coords';
+import { coloredMerge, GEO } from './kit';
 
 /**
- * Köylülerin yürüyüşü (yer tutucu modeller).
+ * Köylülerin yürüyüşü (M7: low-poly köylüler, yürürken bacak sallanır ve gittiği yöne döner).
  *
  * Bu YALNIZCA görseldir: köylüler evleriyle iş yerleri arasında gidip gelir,
  * çocuklar evin çevresinde oynar, boştakiler şantiyelere gider. Üretim hâlâ
@@ -40,18 +41,64 @@ interface Agent {
   goal: { tile: Tile; stay: number; hide: boolean } | null;
   wentToWork: boolean;
   bob: number;
+  /** Baktığı yön (radyan, y ekseni çevresinde). */
+  heading: number;
 }
 
 const BODY_COLORS = {
-  M: [0x5a6f8c, 0x6b5a45, 0x4f6b4a, 0x7a4f3a],
-  F: [0xa04a3c, 0x8c6a3a, 0x6a4a7a, 0xb07a48],
+  M: [0x5a6f8c, 0x6b5a45, 0x4f6b4a, 0x7a4f3a, 0x8a7a5a, 0x4a5a6a],
+  F: [0xa04a3c, 0x8c6a3a, 0x6a4a7a, 0xb07a48, 0x5a7a6a, 0x9a5a6a],
 };
+const HAIR = [0x3a2a1e, 0x5a3c22, 0x8a6a3a, 0x2a2420, 0xb08850];
+const HIP = 0.24;
+
+/** Gövde: köylü tuniği ve kollar (renk örnek başına verilir). */
+function bodyGeometry(): THREE.BufferGeometry {
+  return coloredMerge([
+    { geo: GEO.cyl6, color: 0xffffff, s: [0.22, 0.3, 0.17], p: [0, 0.2, 0] },
+    { geo: GEO.box, color: 0xffffff, s: [0.24, 0.05, 0.19], p: [0, 0.2, 0] },
+    { geo: GEO.box, color: 0xe8e0d0, s: [0.06, 0.24, 0.06], p: [0, 0.25, 0.13] },
+    { geo: GEO.box, color: 0xe8e0d0, s: [0.06, 0.24, 0.06], p: [0, 0.25, -0.13] },
+    { geo: GEO.box, color: 0x5a4030, s: [0.23, 0.035, 0.18], p: [0, 0.32, 0] },
+  ]);
+}
+
+/** Etek (kadınlar): gövdeyle aynı renkte, dizlere iner. */
+function skirtGeometry(): THREE.BufferGeometry {
+  return coloredMerge([{ geo: GEO.cone, color: 0xffffff, s: [0.3, 0.42, 0.26], p: [0, 0.06, 0] }]);
+}
+
+/** Baş: ten ve saç (saç rengi örnek başına çarpılır, ten sabit kalsın diye ayrı ağ). */
+function headGeometry(): THREE.BufferGeometry {
+  return coloredMerge([
+    { geo: GEO.ico, color: 0xe8c6a0, s: [0.15, 0.16, 0.15], p: [0, 0.5, 0] },
+    { geo: GEO.box, color: 0xd8b088, s: [0.03, 0.03, 0.03], p: [0.075, 0.57, 0] },
+  ]);
+}
+
+function hairGeometry(): THREE.BufferGeometry {
+  return coloredMerge([
+    { geo: GEO.dome, color: 0xffffff, s: [0.17, 0.12, 0.17], p: [-0.01, 0.6, 0] },
+    { geo: GEO.box, color: 0xffffff, s: [0.05, 0.08, 0.14], p: [-0.07, 0.53, 0] },
+  ]);
+}
+
+function legGeometry(): THREE.BufferGeometry {
+  return coloredMerge([
+    { geo: GEO.box, color: 0x4a3e34, s: [0.07, HIP, 0.07], p: [0, -HIP, 0] },
+    { geo: GEO.box, color: 0x2e2620, s: [0.09, 0.04, 0.08], p: [0.015, -HIP, 0] },
+  ]);
+}
 
 export class CitizensView {
   readonly group = new THREE.Group();
   private readonly agents = new Map<number, Agent>();
   private readonly bodies: THREE.InstancedMesh;
+  private readonly skirts: THREE.InstancedMesh;
   private readonly heads: THREE.InstancedMesh;
+  private readonly hair: THREE.InstancedMesh;
+  private readonly legsL: THREE.InstancedMesh;
+  private readonly legsR: THREE.InstancedMesh;
   private grids: Grids = {
     occupancy: new Int32Array(MAP_SIZE * MAP_SIZE),
     blocking: new Int32Array(MAP_SIZE * MAP_SIZE),
@@ -61,16 +108,19 @@ export class CitizensView {
   private pathBudget = 0;
 
   constructor(private readonly map: WorldMap) {
-    const bodyGeo = new THREE.CylinderGeometry(0.1, 0.15, 0.5, 6);
-    bodyGeo.translate(0, 0.25, 0);
-    const headGeo = new THREE.SphereGeometry(0.1, 6, 5);
-    headGeo.translate(0, 0.6, 0);
-    this.bodies = new THREE.InstancedMesh(bodyGeo, new THREE.MeshLambertMaterial({ color: 0xffffff }), CAPACITY);
-    this.heads = new THREE.InstancedMesh(headGeo, new THREE.MeshLambertMaterial({ color: 0xe8c6a0 }), CAPACITY);
-    this.bodies.castShadow = this.heads.castShadow = true;
-    this.bodies.count = this.heads.count = 0;
-    this.bodies.frustumCulled = this.heads.frustumCulled = false;
-    this.group.add(this.bodies, this.heads);
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    this.bodies = new THREE.InstancedMesh(bodyGeometry(), mat, CAPACITY);
+    this.skirts = new THREE.InstancedMesh(skirtGeometry(), mat, CAPACITY);
+    this.heads = new THREE.InstancedMesh(headGeometry(), mat, CAPACITY);
+    this.hair = new THREE.InstancedMesh(hairGeometry(), mat, CAPACITY);
+    this.legsL = new THREE.InstancedMesh(legGeometry(), mat, CAPACITY);
+    this.legsR = new THREE.InstancedMesh(legGeometry(), mat, CAPACITY);
+    for (const m of this.meshes()) {
+      m.castShadow = true;
+      m.count = 0;
+      m.frustumCulled = false;
+      this.group.add(m);
+    }
   }
 
   /** `dt`: gerçek saniye; `speed`: oyun hızı (0 = duraklatıldı). */
@@ -105,6 +155,7 @@ export class CitizensView {
           goal: null,
           wentToWork: Math.random() < 0.5,
           bob: Math.random() * 10,
+          heading: Math.random() * Math.PI * 2,
         };
         this.agents.set(c.id, a);
       }
@@ -159,6 +210,12 @@ export class CitizensView {
       const dx = tx - a.x;
       const dz = tz - a.z;
       const dist = Math.hypot(dx, dz);
+      if (dist > 1e-4) {
+        const want = Math.atan2(-dz, dx);
+        let diff = want - a.heading;
+        diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+        a.heading += diff * Math.min(1, dt * 8);
+      }
       if (dist <= move) {
         a.x = tx;
         a.z = tz;
@@ -280,32 +337,61 @@ export class CitizensView {
   }
 
   private readonly m = new THREE.Matrix4();
+  private readonly base = new THREE.Matrix4();
+  private readonly leg = new THREE.Matrix4();
+  private readonly swing = new THREE.Matrix4();
   private readonly p = new THREE.Vector3();
   private readonly q = new THREE.Quaternion();
   private readonly s = new THREE.Vector3();
+  private readonly up = new THREE.Vector3(0, 1, 0);
   private readonly color = new THREE.Color();
+
+  private meshes(): THREE.InstancedMesh[] {
+    return [this.bodies, this.skirts, this.heads, this.hair, this.legsL, this.legsR];
+  }
 
   private draw(state: GameState): void {
     let n = 0;
+    let nf = 0;
     const citizenById = new Map(state.citizens.map((c) => [c.id, c]));
     for (const a of this.agents.values()) {
       if (a.hidden || n >= CAPACITY) continue;
       const c = citizenById.get(a.id);
       if (!c) continue;
       const child = ageOf(state, c) < AGE_WORK;
-      const k = child ? 0.7 : 1;
-      const bounce = a.phase === 'walking' ? Math.abs(Math.sin(a.bob)) * 0.06 : 0;
+      const k = child ? 0.68 : 1;
+      const walking = a.phase === 'walking';
+      const bounce = walking ? Math.abs(Math.sin(a.bob)) * 0.035 : 0;
       this.p.set(tileToWorldX(a.x), bounce, tileToWorldZ(a.z));
+      this.q.setFromAxisAngle(this.up, a.heading);
       this.s.set(k, k, k);
-      this.m.compose(this.p, this.q, this.s);
-      this.bodies.setMatrixAt(n, this.m);
-      this.heads.setMatrixAt(n, this.m);
+      this.base.compose(this.p, this.q, this.s);
+      this.bodies.setMatrixAt(n, this.base);
+      this.heads.setMatrixAt(n, this.base);
+      this.hair.setMatrixAt(n, this.base);
       const palette = BODY_COLORS[c.gender];
-      this.bodies.setColorAt(n, this.color.setHex(palette[c.id % palette.length]!));
+      this.color.setHex(palette[c.id % palette.length]!);
+      this.bodies.setColorAt(n, this.color);
+      if (c.gender === 'F') {
+        this.skirts.setMatrixAt(nf, this.base);
+        this.skirts.setColorAt(nf++, this.color);
+      }
+      this.hair.setColorAt(n, this.color.setHex(HAIR[(c.id * 7) % HAIR.length]!));
+      // Bacaklar: kalçadan sallanır.
+      const sw = walking ? Math.sin(a.bob) * 0.6 : 0;
+      for (const [mesh, side, dir] of [[this.legsL, 0.055, 1], [this.legsR, -0.055, -1]] as const) {
+        this.leg.makeTranslation(0, HIP, side);
+        this.swing.makeRotationZ(sw * dir);
+        this.m.multiplyMatrices(this.base, this.leg).multiply(this.swing);
+        mesh.setMatrixAt(n, this.m);
+      }
       n++;
     }
-    this.bodies.count = this.heads.count = n;
-    this.bodies.instanceMatrix.needsUpdate = this.heads.instanceMatrix.needsUpdate = true;
-    if (this.bodies.instanceColor) this.bodies.instanceColor.needsUpdate = true;
+    for (const m of this.meshes()) m.count = n;
+    this.skirts.count = nf;
+    for (const m of this.meshes()) {
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    }
   }
 }

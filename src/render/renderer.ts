@@ -1,15 +1,43 @@
 import * as THREE from 'three';
 import type { BuildingType } from '../data/buildings';
+import { DAYS_PER_MONTH, TICKS_PER_DAY, type SeasonId } from '../data/calendar';
 import type { Site } from '../sim/entities';
 import { dateFromTick } from '../sim/calendar';
 import { getMap, type WorldMap } from '../sim/map';
 import { footprintOf } from '../sim/placement';
 import type { GameState } from '../sim/state';
+import { AnimalsView } from './animals-view';
 import { BuildingsView } from './buildings-view';
 import { IsoCamera } from './camera';
 import { CitizensView } from './citizens-view';
 import { HALF_MAP, tileToWorldX, tileToWorldZ, worldToTile } from './coords';
+import { EffectsView, weatherFor, type Weather } from './effects';
+import { shared } from './kit';
+import { loadQuality, QUALITY_SETTINGS, type Quality } from './quality';
 import { TerrainView } from './terrain-view';
+
+/** Mevsime göre ışık: güneş rengi ve gücü, gök ve yer yansıması. */
+const LIGHTS: Record<SeasonId, { sun: number; sunI: number; sky: number; ground: number; hemiI: number }> = {
+  spring: { sun: 0xfff0d0, sunI: 2.5, sky: 0xe8f2ff, ground: 0x5a6a3c, hemiI: 1.25 },
+  summer: { sun: 0xffe6b8, sunI: 2.7, sky: 0xeaf4ff, ground: 0x5a6a38, hemiI: 1.2 },
+  autumn: { sun: 0xffd29a, sunI: 2.4, sky: 0xf2e6d8, ground: 0x6a5a38, hemiI: 1.2 },
+  winter: { sun: 0xf0f2ff, sunI: 2.1, sky: 0xe6eef8, ground: 0x8a8f96, hemiI: 1.35 },
+};
+
+/**
+ * Kar örtüsü 0..1: Kasım sonunda yağar, Şubat sonunda erimeye başlar, Mart başında kalkar.
+ * Sert kışta kar daha erken gelir.
+ */
+export function snowCover(state: GameState): number {
+  const d = dateFromTick(state.tick);
+  const f = d.month + (d.day + (state.tick % TICKS_PER_DAY) / TICKS_PER_DAY) / DAYS_PER_MONTH;
+  const start = state.weather.harshWinter ? 8.3 : 8.6;
+  if (f < 0.5) return 0.5 * (1 - f / 0.5);
+  if (f < start) return 0;
+  if (f < start + 0.7) return (f - start) / 0.7;
+  if (f < 11.6) return 1;
+  return 1 - ((f - 11.6) / 0.4) * 0.5;
+}
 
 /**
  * Görselleştirme katmanı. Simülasyon durumunu OKUR, asla değiştirmez.
@@ -20,7 +48,21 @@ export class GameRenderer {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly sun: THREE.DirectionalLight;
-  private world: { map: WorldMap; terrain: TerrainView; buildings: BuildingsView; citizens: CitizensView } | null = null;
+  private readonly hemi: THREE.HemisphereLight;
+  private world: {
+    map: WorldMap;
+    terrain: TerrainView;
+    buildings: BuildingsView;
+    citizens: CitizensView;
+    animals: AnimalsView;
+    effects: EffectsView;
+  } | null = null;
+  private quality: Quality = loadQuality();
+  private time = 0;
+  private lightSeason: SeasonId | null = null;
+  /** Şu anki hava (ses katmanı da okur). */
+  weather: Weather = 'clear';
+  snow = 0;
   private readonly ghost: THREE.Mesh;
   private readonly ghostMat = new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.45, depthWrite: false });
   /** Yol önizlemesi: karo karo yarı saydam döşeme. */
@@ -29,19 +71,25 @@ export class GameRenderer {
   private readonly groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
   constructor(private readonly container: HTMLElement) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: QUALITY_SETTINGS[loadQuality()].antialias, powerPreference: 'high-performance' });
     // Telefonlarda piksel oranını sınırlamak performansın en ucuz yolu.
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1.0;
     container.appendChild(this.renderer.domElement);
 
-    this.scene.add(new THREE.HemisphereLight(0xfff5e0, 0x4d6b3c, 1.4));
-    this.sun = new THREE.DirectionalLight(0xffe8bd, 2.2);
+    this.hemi = new THREE.HemisphereLight(0xfff5e0, 0x4d6b3c, 1.3);
+    this.scene.add(this.hemi);
+    this.scene.fog = new THREE.Fog(0xc6e0ef, 190, 360);
+    this.sun = new THREE.DirectionalLight(0xffe8bd, 2.4);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
-    const s = 34;
-    Object.assign(this.sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 220 });
+    const s = 40;
+    Object.assign(this.sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 240 });
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun, this.sun.target);
 
     const ghostGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -80,36 +128,111 @@ export class GameRenderer {
     const map = getMap(state);
     if (this.world?.map !== map) {
       if (this.world) {
-        this.scene.remove(this.world.terrain.group, this.world.buildings.group, this.world.citizens.group);
-        this.world.terrain.dispose();
+        const w = this.world;
+        this.scene.remove(w.terrain.group, w.buildings.group, w.citizens.group, w.animals.group, w.effects.group);
+        w.terrain.dispose();
       }
       const terrain = new TerrainView(map);
       const buildings = new BuildingsView(map);
       const citizens = new CitizensView(map);
-      this.scene.add(terrain.group, buildings.group, citizens.group);
-      this.world = { map, terrain, buildings, citizens };
+      const animals = new AnimalsView();
+      const effects = new EffectsView();
+      this.scene.add(terrain.group, buildings.group, citizens.group, animals.group, effects.group);
+      this.world = { map, terrain, buildings, citizens, animals, effects };
+      this.setQuality(this.quality);
     }
     this.isoCamera.lookAt(tileToWorldX(map.start.x), tileToWorldZ(map.start.y));
+  }
+
+  get currentQuality(): Quality {
+    return this.quality;
+  }
+
+  /** Kameranın ekran sağı yönü (dünya x/z, birim): ses konumlandırma için. */
+  cameraRight(): { x: number; z: number } {
+    const e = this.isoCamera.camera.matrixWorld.elements;
+    const len = Math.hypot(e[0]!, e[2]!) || 1;
+    return { x: e[0]! / len, z: e[2]! / len };
+  }
+
+  /** Grafik kalitesini uygular (piksel oranı, gölge, süsler, parçacıklar). */
+  setQuality(q: Quality): void {
+    const changedShadows = QUALITY_SETTINGS[q].shadows !== this.renderer.shadowMap.enabled;
+    this.quality = q;
+    const cfg = QUALITY_SETTINGS[q];
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cfg.pixelRatio));
+    this.renderer.shadowMap.enabled = cfg.shadows;
+    this.sun.castShadow = cfg.shadows;
+    if (this.sun.shadow.mapSize.x !== cfg.shadowMapSize) {
+      this.sun.shadow.mapSize.set(cfg.shadowMapSize, cfg.shadowMapSize);
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null;
+    }
+    if (changedShadows) {
+      this.scene.traverse((o) => {
+        if (o instanceof THREE.Mesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => (m.needsUpdate = true));
+      });
+    }
+    this.world?.terrain.setDecorations(cfg.decorations);
+    this.world?.effects.setBudget(cfg.particles);
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
+    this.renderer.setSize(w, h);
   }
 
   render(state: GameState, dt: number, speed: number): void {
     const w = this.world;
     if (!w) return;
-    w.terrain.setSeason(dateFromTick(state.tick).season);
+    this.time += dt;
+    shared.time.value = this.time;
+    const season = dateFromTick(state.tick).season;
+    this.snow = snowCover(state);
+    shared.snow.value = this.snow;
+    this.weather = weatherFor(state, this.snow);
+    w.effects.weather = this.weather;
+    const gust = 0.75 + 0.25 * Math.sin(this.time * 0.07) + 0.12 * Math.sin(this.time * 0.31);
+    shared.wind.value = gust * (this.weather === 'rain' || this.weather === 'snow' ? 1.35 : 1);
+
+    w.terrain.setSeason(season);
+    w.terrain.setSnow(this.snow);
     w.terrain.update(dt);
     this.scene.background = w.terrain.sky;
+    (this.scene.fog as THREE.Fog).color.copy(w.terrain.sky);
+    this.applyLights(season, dt);
 
     w.terrain.sync(state);
     w.buildings.sync(state);
+    w.buildings.animate(dt, speed);
     w.citizens.update(state, dt, speed);
+    w.animals.update(state, dt, speed);
     this.isoCamera.update(dt);
-
-    // Güneş ve gölge kutusu kamerayla birlikte gezer.
     const f = this.isoCamera.focus;
-    this.sun.position.set(f.x + 30, 50, f.z + 20);
+    w.effects.update(state, w.buildings.smokeSources(state), w.buildings.version, dt, f, this.isoCamera.zoomHeight);
+
+    // Güneş ve gölge kutusu kamerayla birlikte gezer; kutu yakınlaştırmaya göre büyür.
+    this.sun.position.set(f.x + 34, 46, f.z + 22);
     this.sun.target.position.copy(f);
+    const reach = THREE.MathUtils.clamp(this.isoCamera.zoomHeight * 0.95, 16, 60);
+    const cam = this.sun.shadow.camera;
+    if (Math.abs(cam.right - reach) > 0.5) {
+      Object.assign(cam, { left: -reach, right: reach, top: reach, bottom: -reach });
+      cam.updateProjectionMatrix();
+    }
 
     this.renderer.render(this.scene, this.isoCamera.camera);
+  }
+
+  /** Mevsim ışığına yumuşak geçiş; yağışlı günlerde biraz kararır. */
+  private applyLights(season: SeasonId, dt: number): void {
+    const L = LIGHTS[season];
+    const k = this.lightSeason === null ? 1 : Math.min(1, dt * 0.8);
+    this.lightSeason = season;
+    const dim = this.weather === 'rain' ? 0.72 : this.weather === 'snow' ? 0.85 : 1;
+    this.sun.color.lerp(new THREE.Color(L.sun), k);
+    this.sun.intensity += (L.sunI * dim - this.sun.intensity) * k;
+    this.hemi.color.lerp(new THREE.Color(L.sky), k);
+    this.hemi.groundColor.lerp(new THREE.Color(L.ground), k);
+    this.hemi.intensity += (L.hemiI - this.hemi.intensity) * k;
   }
 
   private aim(clientX: number, clientY: number): void {
