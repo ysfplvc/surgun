@@ -65,6 +65,8 @@ export default defineConfig({
   },
   test: {
     include: ['tests/**/*.test.ts'],
+    // Simülasyon testleri yavaş makinede (GitHub Actions) 5 sn varsayılanını aşabiliyor.
+    testTimeout: 60_000,
     environment: 'node',
   },
 });
