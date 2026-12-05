@@ -81,4 +81,4 @@ Bilinen konular:
 - Vadinin ormanı ve av kaynakları ~200 kişiyi zor taşıyor; makul bot bu yüzden 150 nüfusta ev kurmayı ve kapasite 165'i geçince ev yükseltmeyi bırakıyor. Oyuncu daha büyük köy isterse ormancıyı artırmalı ve tüccardan alım yapmalı.
 - Bot, nehrin öte yakasına köprü kurmayı bilmiyor; yalnızca köyün yakasını kullanıyor.
 - Büyük köyde (65 bina) ~430 çizim çağrısı ve ~410 bin üçgen var; telefonda yavaşsa ilk aday bina parçalarını tek ağa birleştirmek ve ot tutamlarını azaltmak.
-- Köylü yürüyüşü görseldir; üretime etkisi `logistics.ts`'deki formülle hesaplanır (tek tek taşıma yok).
+- Köylü yürüyüşü ve görünen işi (`render/citizens-view.ts`: rol başına görev zinciri, alet ve yük ağları) görseldir; üretime etkisi `logistics.ts`'deki formülle hesaplanır (tek tek taşıma yok). Ormanda çalışanlar ağaç taçlarının altında kalıp yukarıdan az görünür.

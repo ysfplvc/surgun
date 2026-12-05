@@ -547,6 +547,15 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için (✅ Ekonomi → Tahminler, M4
 - ✅ **Arazi:** Nehir yatağı çukur, su parıldar ve dalgalanır. Vadiyi seyrek ormanlı tepeler çevreler. Ağaçlar iğne yapraklı ve yapraklı iki türdür, rüzgârda sallanır. Çimende ot tutamı ve çiçek (bahar-yaz), kesilen ormanda kütük.
 - ✅ **Mevsim görselleri:** Çimen, yaprak ve gökyüzü renkleri mevsime göre değişir (sonbaharda sarı-kızıl). Kışın çatı, ağaç ve zemin karla örtülür; kar lekeler hâlinde gelip gider, nehir donuk görünür. Işık mevsime göre değişir.
 - ✅ **Hava (görsel):** Kışın kar, ıslak yıllarda yağmur, sonbaharda düşen yaprak. Hava üç günlük bloklar hâlinde tohumdan belirlenir. Evlerin (soğukta daha çok), ateşli atölyelerin (işçi varken) ve meydanın bacası tüter.
+- ✅ **Görünen iş (M8):** Köylüler ortalıkta dolaşmaz, rollerine göre görev zinciri izler:
+  - Oduncu ormanda balta sallar, kütüğü omzunda depoya taşır. Yakacakçı kapıda odun yarar, demeti depoya götürür.
+  - Toplayıcı eğilip toplar, sepeti başında ambara götürür. Balıkçı iskelede olta tutar. Avcı ormana gidip çuvalla döner.
+  - Çiftçi tarlada çapa vurur; hasat mevsiminde çuvalı ambara taşır. Taş ocağı ve madende kazma sallanır, taş kucakta taşınır.
+  - İnşaatçı (ve boştaki işçi) depodan kütük ya da taş alıp şantiyeye taşır, şantiyenin kenarında çekiç sallar.
+  - Atölye işçisi içeride çalışır, arada malı depoya götürür ve girdi getirir.
+  - Ev halkı ve yaşlılar kuyudan (kuyu yoksa nehirden) kovayla su, depodan erzak, soğuk mevsimde yakacak taşır. Çocuklar evin çevresinde oynar.
+  - Gıda en yakın ambara, mal en yakın depoya gider (yoksa stok alanı ya da meydan).
+  - Bu yalnızca görseldir: üretim yine simülasyonda hesaplanır, tek tek taşıma yoktur (Bölüm 7.4). Denge değişmez.
 - ✅ **Köylü ve hayvan:** Köylüler bacak sallayarak yürür ve yöne döner; kadınlarda etek, saç rengi kişiye göre. Otlakta koyun, inek ve tavuk otlayarak dolaşır (yalnızca görsel; sürü büyüklüğü simülasyondan).
 - ✅ **Grafik kalitesi:** Düşük (gölge ve süs yok, piksel oranı 1), orta (telefon varsayılanı), yüksek (masaüstü varsayılanı). Ayarlar penceresinden değişir, tarayıcıda saklanır.
 - ✅ **Gece/gündüz yok.** Hep gündüz ışığı; okunaklılık öncelikli. Köylüler uyku döngüsü olmadan çalışır; dinlenme ihtiyacı kısa molalarla karşılanır.
@@ -687,6 +696,7 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için (✅ Ekonomi → Tahminler, M4
 - Öğretici ayrı bir eğitim haritası değil, yeni oyunda beliren ve durumdan kendiliğinden ilerleyen 13 adımlık bir rehber kartı; varsayılan açık (Bölüm 18.1).
 - PWA ek paket olmadan, kendi service worker'ımızla. Yeni sürüm oyun ortasında devreye girmez (Bölüm 21).
 - Kalite otomatik yalnızca aşağı iner ve yalnızca oyuncu kaliteyi kendisi seçmediyse (Bölüm 21).
+- Köylüler artık görünür iş yapar (alet sallama, depoya taşıma, şantiyeye malzeme, kuyudan su). Kullanıcı isteği; GDD 7.4'teki "tam lojistik yok" kararı korunarak yalnızca görsel yapıldı (Bölüm 19).
 - Yayın yeri: **GitHub Pages** (https://ysfplvc.github.io/surgun/). Depo herkese açık (github.com/ysfplvc/surgun); commit e-postası GitHub'ın gizli noreply adresine çevrildi. main dalına her gönderimde GitHub Actions test eder, derler ve yayınlar.
 
 ## 24. Açık sorular
