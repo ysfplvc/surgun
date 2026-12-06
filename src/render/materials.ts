@@ -19,6 +19,7 @@ export const SEASONAL = {
   /** Ot tutamları ve çalılar. */
   tuft: lambert(0x6a9a40, { snow: true, wind: { amp: 0.25, base: 0.0, speed: 2.2 } }),
 };
+for (const m of Object.values(SEASONAL)) m.userData.seasonal = true;
 
 export const M = {
   plaster: lambert(0xe6d6b0),
@@ -71,6 +72,21 @@ export const M = {
   scaffold: lambert(0xc9a26e),
   foundation: lambert(0x9b7b55, { snow: true }),
   bed: lambert(0x7a6a50),
+  // Ayrıntılı modeller (görsel geliştirme)
+  shingle: lambert(0x8f7656, { snow: true }),
+  shingleDark: lambert(0x7d664b, { snow: true }),
+  moss: lambert(0x7f7f50, { snow: true }),
+  rope: lambert(0xb89c68),
+  burlap: lambert(0xc4ab7c, { snow: true }),
+  wicker: lambert(0xb48a52, { snow: true }),
+  berry: lambert(0x6b2348),
+  mushroom: lambert(0xc9a77a),
+  herb: lambert(0x6f8a3c),
+  fish: lambert(0xa7b2b8),
+  hide: lambert(0xb48858),
+  gravel: lambert(0x9c9384, { snow: true }),
+  rock: lambert(0x9a958a, { snow: true }),
+  rockDark: lambert(0x7b776e, { snow: true }),
   glow: basic(0xff8a3a),
   fire: basic(0xffa040),
   flame: basic(0xff6a1a),

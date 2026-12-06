@@ -334,6 +334,34 @@ Doğal sonuç:
 
 **Aşamalar:** (1) konum, yol bulma ve görev döngüsü (yapıldı); (2) inşaat malzeme taşıma (yapıldı); (3) üretim ve depo envanterleri (yapıldı); (4) hane kilerleri, acil ihtiyaçlar (yapıldı); (5) hasat ve sürü ürününün taşınması, bot hasat ayarı (yapıldı). Hastanın şifacıya gitmesi de yapıldı (Bölüm 10). Eski kayıtlar dönüştürülmez: yayındaki oyunu yalnızca kullanıcı oynuyor ve her güncellemede baştan başlıyor.
 
+### 7.8 Yaşayan vadi (M10)
+
+Kullanıcının prototip günlüğüyle karşılaştırma sonrası istekleri (2026-12-06). Mısır ve patates **eklenmeyecek**.
+
+**Aşama 1 — enerji, pazar alışverişi, giysi/alet alımı, domuz**
+- **Enerji (0–100):** Dinlenme artık şansa (vardiya sonunda 1/4) değil ihtiyaca bağlı. Çalışırken yavaş, yük taşırken hızlı düşer; kışın giysisizlik, açlık, hastalık ve yaşlılık düşüşü hızlandırır. Evde dinlenirken dolar; iyi ev, dolu kiler, meyhane ve hamam dolumu hızlandırır. Eşiğin (≈25) altında eve gider, dolunca (≈90) işe döner; düşük enerji verimi düşürür. Köylü kartında ve iş takibinde görünür.
+- **Pazar alışverişi:** Pazarın kendi stoğu (tezgâh) olur. Pazarcı depodan yiyecek, yakacak, giysi ve alet getirip tezgâhı hedefe kadar doldurur. Yarıçapındaki aileler kilerini pazardan doldurur: yol kısalır, pazar her gıda grubunu getirdiği için çeşitlilik ve mutluluk artar. **Pazar yoksa ya da tezgâh boşsa aile depodan almaya devam eder** (kullanıcı kararı). Pazarın düz +%5 verim etkisi kalkar.
+- **Giysi ve alet:** Kendiliğinden stoktan düşmez; eskiyince köylü gidip yenisini **pazardan ya da depodan kendisi alır** (kullanıcı kararı).
+- **Domuz:** meranın dördüncü hayvanı; çok et ve post, süt/yün yok. Tavuktan pahalı, inekten hızlı ürer.
+
+**Aşama 2 — harita nesneleri ve emirler**
+- **Taş yığınları:** haritada dağınık, sınırlı taşlı yığınlar; madensiz toplanır, biten yığın kaybolur. Taş ocağı sınırsız kaynak olarak kalır.
+- **Toplanacak yiyecekler:** böğürtlen çalısı (yaz), mantar (sonbahar, orman), yabani elma ağacı (yaz sonu–sonbahar). Toplayıcı soyut çalışmaz; tek tek bunlara yürüyüp toplar. Toplanan bitki o mevsim boş kalır, ertesi yıl yine verir.
+- **Şifalı otlar:** çayır kenarlarında ilkbahar–yaz yabani ot öbekleri; şifacı kendisi toplar (toplayıcının yan ürünü olarak ot gelmesi kalkar).
+- **Topla / kes emri:** oyuncu haritada alan çizer; alandaki ağaçlar kesilir (haritadan kalkar), taş yığını, çalı ve mantar toplanır. İşi boştaki işçiler yapar; ürün yığına, oradan depoya gider. Emir iptal edilebilir.
+
+**Aşama 3 — yabani hayvanlar ve balık**
+- Ormanda **geyik, tavşan ve yaban domuzu** sürüleri simülasyonda gerçekten vardır (konum, sayı, üreme). Avcı en yakın sürüye yürüyüp avlar: tavşan az et; geyik et + post; yaban domuzu çok et + post. Aşırı av sürüyü yok eder; sürü yer değiştirebilir. Yaban domuzu saldırmaz (çatışma yok).
+- Nehirde **balık sürüleri** yüzer ve sıçrar; balıkçı iskelesi yakınındaki sürüyü avlar, sürü azalırsa av düşer.
+
+**Aşama 4 — hareket ve arayüz**
+- **Patikalar:** her karonun yürünme izi tutulur; sık yürünen çimen toprak patikaya döner ve **küçük hız kazancı** verir (≈%10–15; yol %30). Kullanılmayan patika birkaç ayda çimene döner. İz kayda girer, seyrek tutulur.
+- **El arabası:** baştan herkeste (kullanıcı kararı). Taşıyıcılar ve inşaatçılar el arabasıyla daha çok yük taşır; yükte yavaşlama yolda azdır.
+- **İçinden geçmeme:** ağaç, kaya, çalı ve bina karoları yol bulmada engeldir. Köylüler birbirine çarpınca görüntüde yana kayarak kaçar (simülasyonu değiştirmez; kalabalık hesabı telefonda pahalı).
+- **Canlı iş takibi:** tüm yetişkinler listesi (ad, meslek, şu an, sıradaki iş, enerji), mesleğe göre süzme, dokununca takip; üstte iş yoğunluğu yüzdesi (çalışan / yolda / dinlenen / boşta).
+
+Her aşamanın sonunda denge koşusu yapılır ve bu bölüm güncellenir.
+
 ---
 
 ## 8. Gıda ve beslenme
@@ -579,13 +607,13 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için (✅ Ekonomi → Tahminler, M4
 ## 18. Kamera, kontroller ve arayüz
 
 - ✅ **Görünüm:** 3D, **izometrik ortografik kamera**.
-- 💡 **Kamera:** 90° adımlarla döner, yakınlaştırma 3 kademe + serbest. Mobilde düşük bir eğim ayarı da olabilir.
+- ✅ **Kamera (oyuncu ayarı):** Ayarlar → Kamera'dan üç kip seçilir, tarayıcıda saklanır (`render/camera-config.ts`): **Sabit** (tek açı, döndürme düğmeleri gizlenir), **90° dönüş** (varsayılan; Q/E ve ↺ ↻) ve **Serbest 360°** (iki parmağı çevirerek döndürme, iki parmakla yukarı-aşağı kaydırarak 20°–70° arası eğme; masaüstünde sağ/orta tuşla sürükleme, Q/E basılı tutulunca sürekli dönüş, düğmeler 45° çevirir). Sabit ve 90° kipine geçince kamera izometrik açıya döner. Gök görünmez; mevsim ve havaya göre ışık, sis ve arka plan rengi değişir.
 - 💡 **Dokunmatik:**
   - Tek parmak sürükle: kaydır.
   - İki parmak: yakınlaştır ve döndür.
   - Dokun: seç.
   - Uzun bas: bilgi.
-- ✅ **Masaüstü:** WASD/oklar, fare tekerleği, Q/E ile döndürme. Kısayollar: B inşa, J işler, K köy, G ekonomi, N bildirimler, Y yol, Esc menü/kapat.
+- ✅ **Masaüstü:** WASD/oklar, fare tekerleği Q/E ile döndürme (Ayarlar'daki kipe göre). Kısayollar: B inşa, J işler, K köy, G ekonomi, N bildirimler, Y yol, Esc menü/kapat.
 - ✅ **İki düzen, tek kod:** Ekran 900 px'ten darsa telefon düzeni (alt sekme çubuğu ekrana yayılır, paneller alttan çekmece olarak açılır, aynı anda tek şey görünür). Genişse masaüstü düzeni (paneller sağa yaslanır, bina kartı solda, köy günlüğü sol altta; harita ile yan yana kullanılır). Yatay telefonda (yükseklik 500 px'ten az) üst çubuk ve kaynak çipleri tek satıra iner, alt çubuk küçülüp ortaya toplanır, paneller sağdan açılır.
 - ✅ **Üst çubuk tek düzende (M7):** Kaynak çipleri hiçbir ekranda yana kaydırılmaz; hepsi aynı anda görünür. Masaüstünde çip simge + etiket + değer + ayrıntı satırıyla tek sırada durur. Telefonda (dikey ve yatay) çipler eşit genişlikte tek sıraya dizilir: simge üstte, değer altta; etiket ve ayrıntı satırı gizlenir, dokununca ilgili panel açılır. Tarih ve hız düğmeleri her düzende en üst sırada. Geniş masaüstünde (1400 px ve üstü) çipler tarih ile hız düğmelerinin arasına, aynı satıra çıkar; üst çubuk tek satırdır.
 - ✅ **Alt çubuk tek satır:** altı panel düğmesi ve Menü (7 düğme) her ekranda tek satırdadır. İnşaat yerleştirme çubuğu alt çubuğun önünde ve üstünde durur; onay düğmesi hiçbir zaman örtülmez.
@@ -615,6 +643,7 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için (✅ Ekonomi → Tahminler, M4
 - ✅ Grafikler mekanikler oturduktan sonra (M7) geliştirildi.
 - ✅ **Stil:** Sıcak renkli, okunaklı low-poly ortaçağ; düz gölgeli (köşeli) yüzeyler, ortak bir renk paleti (render/materials.ts).
 - ✅ **Modeller kodla üretilir (M7 kararı):** İndirilen paket yok. 42 binanın hepsi Three.js ile basit parçalardan (kutu, beşik çatı, koni, silindir) kurulur ve malzemeye göre birleştirilir. Telif sorunu yok, indirme boyutu küçük, renkler tek paletten. Dönen değirmen, alevler gibi hareketli parçalar ayrı kalır.
+- ✅ **Ayrıntılı modeller (görsel geliştirme, 2026-12):** Binalar `render/architecture.ts`'teki ayrıntılı parçalardan yeniden kuruluyor: düzensiz taşlı temel, payandalı ahşap iskelet, katmanlı saz çatı (kat sıraları, gölgeli alt kenar, saman püskülleri, sırtta kütük ve çapraz çubuklar), pancurlu pencere, tahta kapı, saz çatılı sundurma, taş baca ve çevre eşyaları (odun yığını, fıçı, kovalı bank). Bir binanın tüm opak parçaları köşe rengiyle **tek ağa** birleşir (bina başına tek çizim çağrısı; kar köşe başına `aSnow` ile); parçalar binanın kimliğine göre hafif açık/koyu boyanır ve bazı ayrıntılar (baca yeri, eşyalar, sıva tonu) binadan binaya değişir. İlk yeniden yapılan: ahşap ev (~5.700 üçgen; görsel paketindeki çizim referans alındı). Ardından kamp kademesinin 15 binası (`render/camp-models.ts`): kanvas çadır ve ocak, örgü-sıva toplayıcı kulübesi, kütük avcı ve ormancı kulübeleri, suya uzanan kazıklı balıkçı iskelesi ve sandal, oduncu sundurması, yakacak atölyesi, basamaklı taş ocağı ve vinç, çitli depolama alanı, taş ayaklı ambar, yan sundurmalı depo, makaralı kuyu, taş duvarlı mezarlık, inşaatçı atölyesi ve taş döşemeli meydan. Yeni parçalar: ahşap pedavra çatı, tahta ve kütük duvar, tek eğimli sundurma çatısı, kaba çit, kuru taş duvar, sandık/çuval/sepet, el arabası (bina başına ~1.500–9.700 üçgen). Mevsimle boyanan malzemeler (çimen, yaprak) birleşik ağa girmez, rengi mevsimle değişmeye devam eder. Geliştirme vitrini: `models.html` (yalnızca geliştirme sunucusunda).
 - ✅ **İnşaat ve yangın görseli:** Şantiye ahşap iskele içinde ilerlemeye göre yükselir (yükseltmede de iskele kurulur). Yanan bina kömürleşir, üstünde alev ve yoğun duman olur.
 - ✅ **Arazi:** Nehir yatağı çukur, su parıldar ve dalgalanır. Vadiyi seyrek ormanlı tepeler çevreler. Ağaçlar iğne yapraklı ve yapraklı iki türdür, rüzgârda sallanır. Çimende ot tutamı ve çiçek (bahar-yaz), kesilen ormanda kütük.
 - ✅ **Mevsim görselleri:** Çimen, yaprak ve gökyüzü renkleri mevsime göre değişir (sonbaharda sarı-kızıl). Kışın çatı, ağaç ve zemin karla örtülür; kar lekeler hâlinde gelip gider, nehir donuk görünür. Işık mevsime göre değişir.
@@ -689,6 +718,7 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için (✅ Ekonomi → Tahminler, M4
 | **M7 — Grafik ve ses** | Kodla üretilen low-poly modeller, mevsim ve hava görselleri, ışık, sentezlenmiş ses ve müzik, ayarlar | Telefonda 30+ FPS, tüm binalar ve mevsimler okunaklı |
 | **M8 — Cila ve yayın** | PWA, performans, öğretici rehber, yayın, köylü kartı ve takip | İlk halka açık sürüm |
 | **M9 — Yaşayan köylüler** | Köylü konumu ve görevi durumda, yol bulma, elle taşıma, depo envanterleri, malzemeli inşaat, hane stokları (Bölüm 7.7) | Görünen her iş üretimin kendisi; denge denetimleri geçiyor; eski kayıtlar açılıyor |
+| **M10 — Yaşayan vadi** | Enerji, pazar alışverişi, domuz, taş yığını ve toplanacak bitkiler, topla/kes emri, yabani hayvan ve balık sürüleri, patikalar, el arabası, çarpışma, canlı iş takibi, sabit kamera (Bölüm 7.8) | Toplayıcı, avcı ve balıkçı haritadaki gerçek nesnelerle çalışıyor; denge denetimleri geçiyor |
 
 ---
 
@@ -786,6 +816,19 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için (✅ Ekonomi → Tahminler, M4
 - M9 aşama 2: inşaat malzemesi köylülerce taşınır; şantiye gelen malzeme oranında ilerler. Malzeme yerleştirmede ayrılmaya devam eder (ekonomi ve botlar aynı kalır, yıkımda iade doğru olur). İnşaat yaklaşık 3 kat yavaşladı; yürüme biraz hızlandırıldı (Bölüm 7.7).
 - Masaüstü: alt çubuk 7 düğmeyle tek satır (Menü ikinci satıra düşüp onay düğmesini örtüyordu), geniş ekranda üst çubuk tek satır (Bölüm 18).
 - Yayın yeri: **GitHub Pages** (https://ysfplvc.github.io/surgun/). Depo herkese açık (github.com/ysfplvc/surgun); commit e-postası GitHub'ın gizli noreply adresine çevrildi. main dalına her gönderimde GitHub Actions test eder, derler ve yayınlar.
+
+**2026-12-06 (M10 kararları, prototip günlüğüyle karşılaştırmadan sonra):**
+- M10 "Yaşayan vadi" açıldı (Bölüm 7.8): enerji, pazar alışverişi, domuz, taş yığınları, böğürtlen/mantar/yabani elma, şifalı ot öbekleri, topla/kes emri, geyik/tavşan/yaban domuzu ve balık sürüleri (avcı ve balıkçı bunları avlar), patikalar, el arabası, çarpışma, canlı iş takibi.
+- **Mısır ve patates eklenmeyecek.**
+- Pazar yoksa aileler kilerini depodan doldurmaya devam eder. Giysi ve aleti köylü pazardan ya da depodan kendisi alır.
+- El arabası baştan herkeste. Patikalar küçük hız kazancı verir.
+- Kamera tek açıda sabit (geri alınabilir ayar); aynı gün yerini oyuncu ayarına bıraktı (aşağıda). Gök görünmez; mevsim ve havaya göre ışık değişimi yeterli.
+- Köylüler birbirinin içinden geçmez: çözüm görüntüde (simülasyonu etkilemez); nesneler yol bulmada engeldir.
+
+**2026-12-06 (görsel geliştirme):**
+- Görsel paketindeki 2D çizimleri oyuna koyma denemesi geri alındı; **modeller kodla kurulan 3D olarak kalır** ve olabildiğince geliştirilir (kullanıcı kararı). Paket yalnızca referans; git'e girmez.
+- Kamera döndürmesi oyuncu ayarı oldu: sabit, 90° (varsayılan) ve serbest 360° + eğme (Bölüm 18). M10'daki "kamera sabit" kararının yerini aldı.
+- Bina parçaları köşe rengiyle tek ağa birleşir; ayrıntı artarken çizim çağrısı azalır (Bölüm 19). Adım adım ilerlenir: ilk bina ahşap ev.
 
 ## 24. Açık sorular
 

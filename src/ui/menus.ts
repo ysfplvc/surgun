@@ -2,6 +2,7 @@ import type { Difficulty } from '../data/difficulty';
 import { t } from '../i18n';
 import { monthDef } from '../sim/calendar';
 import type { AudioSettings } from '../audio/engine';
+import { CAMERA_MODES, type CameraMode } from '../render/camera-config';
 import { QUALITIES, type Quality } from '../render/quality';
 import { AUTO_SLOTS, MANUAL_SLOTS, type SaveMeta, type SlotId } from '../save/storage';
 import { button, el } from './dom';
@@ -184,6 +185,8 @@ export interface SettingsActions {
   setAudio(s: Partial<AudioSettings>): void;
   quality(): Quality;
   setQuality(q: Quality): void;
+  cameraMode(): CameraMode;
+  setCameraMode(m: CameraMode): void;
   showFps(): boolean;
   setShowFps(on: boolean): void;
   back(): void;
@@ -223,6 +226,15 @@ export class SettingsPanel extends Overlay {
       b.classList.toggle('active', level === q);
       qualityRow.append(b);
     }
+    const cameraRow = el('div', 'chip-row');
+    for (const mode of CAMERA_MODES) {
+      const b = button(t(`settings.camera.${mode}`), () => {
+        this.actions.setCameraMode(mode);
+        this.render();
+      }, 'btn seg');
+      b.classList.toggle('active', mode === this.actions.cameraMode());
+      cameraRow.append(b);
+    }
     this.body.replaceChildren(
       el('div', 'panel-section', t('settings.sound')),
       this.slider('settings.music', a.music, (v) => this.actions.setAudio({ music: v })),
@@ -242,6 +254,9 @@ export class SettingsPanel extends Overlay {
         b.classList.toggle('active', on);
         return b;
       })(),
+      el('div', 'panel-section', t('settings.camera')),
+      cameraRow,
+      el('p', 'menu-hint', t('settings.cameraHint')),
       button(t('ui.back'), () => this.actions.back(), 'btn btn-lg btn-wide'),
     );
   }

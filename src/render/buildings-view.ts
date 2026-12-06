@@ -5,6 +5,24 @@ import { inBounds, tileIndex, type WorldMap } from '../sim/map';
 import { buildingRect, type Rect } from '../sim/placement';
 import type { Building, GameState } from '../sim/state';
 import { tileToWorldX, tileToWorldZ } from './coords';
+import { woodenHouse } from './architecture';
+import {
+  builderHut,
+  campTent,
+  cemetery,
+  firewoodSplitter,
+  fishingDock,
+  foresterLodge,
+  gathererHut,
+  granary,
+  hunterCabin,
+  quarry,
+  stockpile,
+  storehouse,
+  townSquare,
+  well,
+  woodcutterCamp,
+} from './camp-models';
 import { disposeGroup, GEO, ModelBuilder } from './kit';
 import { M, SEASONAL } from './materials';
 
@@ -168,104 +186,55 @@ function modelFor(type: BuildingType, r: Rect, bd: Building, map: WorldMap, b: B
   const d = r.h;
   switch (type) {
     case 'town_square': {
-      plaza(b, w - 0.2, d - 0.2);
-      // Ateş çukuru
-      b.add(GEO.cyl, M.stone, [1.0, 0.22, 1.0], [0, 0.05, 0]);
-      b.add(GEO.cyl, M.charred, [0.75, 0.05, 0.75], [0, 0.25, 0]);
+      townSquare(b, bd.id);
       const flame = new THREE.Mesh(GEO.cone, M.fire);
-      flame.scale.set(0.45, 0.6, 0.45);
-      flame.position.set(0, 0.28, 0);
+      flame.scale.set(0.5, 0.7, 0.5);
+      flame.position.set(0, 0.1, 0);
       flame.userData.anim = 'flame';
       flame.userData.sharedGeometry = true;
       b.addObject(flame);
       b.addSmoke(0, 1.0, 0);
-      for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * Math.PI * 2 + 0.4;
-        b.add(GEO.log, M.wood, [0.9, 0.22, 0.22], [Math.cos(a) * 1.25, 0.05, Math.sin(a) * 1.25], -a + Math.PI / 2);
-      }
-      // Köşede direk ve sancak
-      b.add(GEO.box, M.woodDark, [0.08, 2.4, 0.08], [w * 0.38, 0, -d * 0.38]);
-      b.add(GEO.box, M.canvasRed, [0.5, 0.35, 0.03], [w * 0.38 + 0.27, 1.95, -d * 0.38]);
       break;
     }
     case 'tent':
-      b.add(GEO.prism, M.canvas, [w * 0.75, 1.1, d * 0.8], [0, 0, 0], Math.PI / 2);
-      b.add(GEO.box, M.woodDark, [0.05, 1.2, 0.05], [0, 0, d * 0.4]);
-      b.add(GEO.box, M.woodDark, [0.05, 1.2, 0.05], [0, 0, -d * 0.4]);
-      b.add(GEO.box, M.door, [0.3, 0.5, 0.02], [0, 0, d * 0.41]);
-      b.add(GEO.cyl, M.stone, [0.3, 0.1, 0.3], [w * 0.38, 0, d * 0.38]);
+      campTent(b, bd.id);
       break;
     case 'house':
-      cottage(b, { w: w * 0.84, d: d * 0.72, wallH: 0.95, roofH: 0.85, roof: M.thatch, frame: true, chimney: [w * 0.22, -d * 0.12] });
-      logPile(b, -w * 0.38, -d * 0.36, 3, 0.5, Math.PI / 2);
+      // Model 3×2 için tasarlandı; döndürülmüş evde (2×3) giriş +x'e bakar.
+      if (d > w) b.rotateAll(Math.PI / 2);
+      woodenHouse(b, bd.id);
+      b.rotateAll(0);
       break;
     case 'stone_house':
       cottage(b, { w: w * 0.86, d: d * 0.76, wallH: 1.25, roofH: 0.95, wall: M.stone, roof: M.slate, plinth: 0.18, chimney: [w * 0.28, 0] });
       b.add(GEO.box, M.stoneDark, [w * 0.88, 0.08, d * 0.78], [0, 0.62, 0]);
       break;
     case 'gatherer_hut':
-      cottage(b, { w: w * 0.62, d: d * 0.62, wallH: 0.7, roofH: 0.8, roof: M.thatch, wall: M.plasterWarm, windows: false, x: -w * 0.08, z: -d * 0.08 });
-      for (let i = 0; i < 3; i++) b.add(GEO.cyl, M.wood, [0.32, 0.22, 0.32], [w * 0.3 - i * 0.3, 0, d * 0.38]);
-      b.add(GEO.ico, M.apple, [0.2, 0.12, 0.2], [w * 0.3, 0.2, d * 0.38]);
-      b.add(GEO.ico, M.vegGreen, [0.2, 0.12, 0.2], [w * 0.0, 0.2, d * 0.38]);
+      gathererHut(b, bd.id);
       break;
     case 'hunter_cabin':
-      cottage(b, { w: w * 0.7, d: d * 0.62, wallH: 0.8, roofH: 0.75, wall: M.plank, roof: M.roofTileDark, windows: false, x: -w * 0.05, z: -d * 0.1 });
-      // Kurutma çerçevesi ve post
-      b.add(GEO.box, M.woodDark, [0.06, 0.9, 0.06], [w * 0.15, 0, d * 0.4]);
-      b.add(GEO.box, M.woodDark, [0.06, 0.9, 0.06], [w * 0.42, 0, d * 0.4]);
-      b.add(GEO.box, M.woodDark, [0.36, 0.05, 0.05], [w * 0.285, 0.85, d * 0.4]);
-      b.add(GEO.box, M.leather, [0.26, 0.42, 0.03], [w * 0.285, 0.4, d * 0.4]);
+      hunterCabin(b, bd.id);
       break;
     case 'fishing_dock': {
-      cottage(b, { w: Math.min(w, d) * 0.62, d: Math.min(w, d) * 0.55, wallH: 0.75, roofH: 0.65, wall: M.plank, roof: M.thatch, windows: false });
+      // Model suyu +z'de varsayar; suya bakan kenara döndürülür.
       const dir = waterSide(map, r);
-      const len = 2.4;
-      const px = dir.x * (w / 2 + len / 2 - 0.3);
-      const pz = dir.z * (d / 2 + len / 2 - 0.3);
-      b.add(GEO.box, M.plank, [dir.x ? len : 0.8, 0.08, dir.x ? 0.8 : len], [px, 0.08, pz]);
-      for (const t of [0.15, 0.85]) {
-        for (const s of [-1, 1]) {
-          const ox = dir.x ? dir.x * (w / 2 - 0.3 + len * t) : s * 0.35;
-          const oz = dir.x ? s * 0.35 : dir.z * (d / 2 - 0.3 + len * t);
-          b.add(GEO.cyl6, M.woodDark, [0.1, 0.6, 0.1], [ox, -0.45, oz]);
-        }
-      }
-      // Kurutma rafı ve ağ
-      b.add(GEO.box, M.woodDark, [0.05, 0.7, 0.05], [-w * 0.35, 0, d * 0.35]);
-      b.add(GEO.box, M.canvas, [0.04, 0.4, 0.5], [-w * 0.35, 0.25, d * 0.35 - 0.25]);
-      barrel(b, w * 0.3, d * 0.3, 0.28);
+      const angle = Math.atan2(dir.x, dir.z);
+      b.rotateAll(angle);
+      fishingDock(b, dir.x ? d : w, dir.x ? w : d, bd.id);
+      b.rotateAll(0);
       break;
     }
     case 'woodcutter_camp':
-      cottage(b, { w: w * 0.55, d: d * 0.5, wallH: 0.7, roofH: 0.6, wall: M.plank, roof: M.thatchDark, windows: false, x: -w * 0.18, z: -d * 0.2 });
-      logPile(b, w * 0.18, d * 0.3, 6, 1.0);
-      b.add(GEO.cyl, M.wood, [0.36, 0.3, 0.36], [w * 0.32, 0, -d * 0.25]);
-      b.add(GEO.box, M.iron, [0.18, 0.06, 0.04], [w * 0.32, 0.34, -d * 0.25], 0.5);
+      woodcutterCamp(b, bd.id);
       break;
     case 'firewood_splitter':
-      plaza(b, w * 0.8, d * 0.8, M.foundation);
-      for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) b.add(GEO.box, M.woodDark, [0.08, 1.05, 0.08], [x * w * 0.36, 0, z * d * 0.36]);
-      b.add(GEO.prism, M.thatch, [w * 0.9, 0.45, d * 0.9], [0, 1.0, 0]);
-      b.add(GEO.cyl, M.wood, [0.42, 0.34, 0.42], [-w * 0.15, 0.05, 0.1]);
-      // Yakacak istifi
-      for (let i = 0; i < 3; i++) b.add(GEO.box, M.wood, [0.8, 0.2, 0.3], [w * 0.15, 0.05 + i * 0.2, -d * 0.2]);
-      b.add(GEO.box, M.lumber, [0.78, 0.04, 0.28], [w * 0.15, 0.66, -d * 0.2]);
+      firewoodSplitter(b, bd.id);
       break;
     case 'quarry':
-      plaza(b, w - 0.4, d - 0.4, M.stoneDark);
-      b.add(GEO.dodeca, M.stone, [1.2, 0.9, 1.2], [w * 0.15, 0, d * 0.1]);
-      b.add(GEO.dodeca, M.stone, [0.6, 0.5, 0.6], [-w * 0.25, 0, d * 0.25]);
-      for (let i = 0; i < 4; i++) b.add(GEO.box, M.stone, [0.32, 0.3, 0.32], [-w * 0.3 + (i % 2) * 0.36, Math.floor(i / 2) * 0.3, -d * 0.25], 0.1 * i);
-      // Vinç
-      b.add(GEO.box, M.woodDark, [0.1, 1.8, 0.1], [w * 0.32, 0, -d * 0.32]);
-      b.add(GEO.box, M.woodDark, [0.08, 0.08, 1.2], [w * 0.32, 1.72, -d * 0.1], 0, 0.3);
+      quarry(b, bd.id);
       break;
     case 'granary':
-      for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) b.add(GEO.cyl, M.stone, [0.32, 0.4, 0.32], [x * w * 0.3, 0, z * d * 0.3]);
-      b.add(GEO.box, M.plank, [w * 0.85, 0.1, d * 0.85], [0, 0.4, 0]);
-      cottage(b, { w: w * 0.78, d: d * 0.72, wallH: 1.4, roofH: 1.1, wall: M.plank, roof: M.thatch, y: 0.5, plinth: 0, frame: true });
-      b.add(GEO.box, M.woodDark, [0.6, 0.06, 0.4], [0, 0.42, d * 0.5]);
+      granary(b, bd.id);
       break;
     case 'field':
       fieldModel(b, w, d, bd);
@@ -304,9 +273,7 @@ function modelFor(type: BuildingType, r: Rect, bd: Building, map: WorldMap, b: B
       b.addSmoke(-w * 0.28, 0.45, d * 0.32);
       break;
     case 'forester_lodge':
-      cottage(b, { w: w * 0.6, d: d * 0.55, wallH: 0.75, roofH: 0.7, wall: M.plank, roof: M.thatchDark, windows: false, z: -d * 0.15 });
-      for (let i = 0; i < 4; i++) b.add(GEO.cone, SEASONAL.needles, [0.24, 0.45, 0.24], [-w * 0.36 + i * 0.24, 0.05, d * 0.36]);
-      b.add(GEO.box, M.soil, [w * 0.9, 0.05, 0.4], [0, 0, d * 0.36]);
+      foresterLodge(b, bd.id);
       break;
     case 'iron_mine':
       b.add(GEO.dodeca, M.stoneDark, [w * 1.0, 1.3, d * 0.9], [0, 0, -d * 0.1]);
@@ -359,31 +326,15 @@ function modelFor(type: BuildingType, r: Rect, bd: Building, map: WorldMap, b: B
       b.add(GEO.box, M.cloth, [0.42, 0.36, 0.03], [w * 0.28, 0.25, d * 0.37]);
       b.add(GEO.box, M.canvasRed, [0.05, 0.4, 0.3], [-w * 0.43, 0.6, 0]);
       break;
-    case 'stockpile': {
-      plaza(b, w - 0.2, d - 0.2, M.foundation);
-      fence(b, w - 0.3, d - 0.3, 1.4, 0.35);
-      logPile(b, -w * 0.2, -d * 0.18, 6, 1.1, Math.PI / 2);
-      b.add(GEO.pyramid, M.stone, [0.9, 0.5, 0.9], [w * 0.22, 0, -d * 0.15]);
-      crate(b, w * 0.18, d * 0.22, 0.45);
-      crate(b, -w * 0.15, d * 0.24, 0.4, 0, 0.3);
-      crate(b, -w * 0.15, d * 0.24, 0.32, 0.4, 0.1);
-      barrel(b, w * 0.32, d * 0.3, 0.3);
+    case 'stockpile':
+      stockpile(b, bd.id);
       break;
-    }
     case 'storehouse':
-      cottage(b, { w: w * 0.88, d: d * 0.78, wallH: 1.35, roofH: 1.05, wall: M.plank, roof: M.roofTile, frame: true, windows: false });
-      b.add(GEO.box, M.door, [0.8, 0.9, 0.06], [0, 0.1, d * 0.39 + 0.01]);
-      crate(b, w * 0.36, d * 0.45, 0.35);
-      barrel(b, -w * 0.36, d * 0.45, 0.3);
+      storehouse(b, bd.id);
       break;
     // ---------- M5: hizmet binaları ----------
     case 'well':
-      b.add(GEO.cyl, M.stone, [1.05, 0.55, 1.05]);
-      b.add(GEO.cyl, M.water, [0.8, 0.02, 0.8], [0, 0.5, 0]);
-      for (const x of [-0.48, 0.48]) b.add(GEO.box, M.woodDark, [0.08, 1.25, 0.08], [x, 0.3, 0]);
-      b.add(GEO.log, M.wood, [1.0, 0.1, 0.1], [0, 1.05, 0]);
-      b.add(GEO.prism, M.roofTile, [1.25, 0.45, 0.9], [0, 1.45, 0]);
-      b.add(GEO.cyl, M.barrel, [0.2, 0.2, 0.2], [0.1, 0.65, 0]);
+      well(b, bd.id);
       break;
     case 'healer_hut':
       cottage(b, { w: w * 0.68, d: d * 0.6, wallH: 0.8, roofH: 0.8, roof: M.thatch, wall: M.whitewash, frame: true, z: -d * 0.1, chimney: [-w * 0.2, -d * 0.2] });
@@ -403,17 +354,7 @@ function modelFor(type: BuildingType, r: Rect, bd: Building, map: WorldMap, b: B
       break;
     }
     case 'cemetery':
-      b.add(GEO.box, SEASONAL.grass, [w - 0.3, 0.04, d - 0.3]);
-      fence(b, w - 0.3, d - 0.3, 0.75, 0.35);
-      for (let i = 0; i < 3; i++) {
-        for (let j = 0; j < 2; j++) {
-          const x = -w * 0.25 + i * w * 0.25;
-          const z = -d * 0.15 + j * d * 0.32;
-          b.add(GEO.box, M.grave, [0.28, 0.4, 0.08], [x, 0, z]);
-          b.add(GEO.box, M.soilFallow, [0.3, 0.06, 0.5], [x, 0, z + 0.3]);
-        }
-      }
-      tree(b, w * 0.36, -d * 0.36, 0.8);
+      cemetery(b, bd.id);
       break;
     case 'brewery':
       cottage(b, { w: w * 0.78, d: d * 0.62, wallH: 0.95, roofH: 0.8, roof: M.roofTile, wall: M.plasterWarm, frame: true, z: -d * 0.12, chimney: [-w * 0.25, -d * 0.12] });
@@ -439,11 +380,7 @@ function modelFor(type: BuildingType, r: Rect, bd: Building, map: WorldMap, b: B
       break;
     // ---------- M6 ----------
     case 'builder_hut':
-      cottage(b, { w: w * 0.6, d: d * 0.55, wallH: 0.75, roofH: 0.65, wall: M.plank, roof: M.thatch, windows: false, x: -w * 0.15, z: -d * 0.15 });
-      for (let i = 0; i < 3; i++) b.add(GEO.box, M.lumber, [0.9, 0.08, 0.5], [w * 0.15, i * 0.08, d * 0.35]);
-      b.add(GEO.box, M.stone, [0.3, 0.25, 0.3], [-w * 0.35, 0, d * 0.38]);
-      b.add(GEO.box, M.woodDark, [0.05, 1.5, 0.05], [w * 0.4, 0, -d * 0.4]);
-      b.add(GEO.box, M.woodDark, [0.6, 0.05, 0.05], [w * 0.25, 1.45, -d * 0.4]);
+      builderHut(b, bd.id);
       break;
     case 'market': {
       plaza(b, w - 0.2, d - 0.2);
@@ -723,6 +660,7 @@ export class BuildingsView {
   private create(bd: Building, sig: string): Entry {
     const r = buildingRect(bd);
     const mb = new ModelBuilder();
+    mb.seed = bd.id;
     modelFor(bd.type, r, bd, this.map, mb);
     const burning = bd.complete && bd.burning > 0;
     if (burning) mb.remap((m) => (m instanceof THREE.MeshBasicMaterial ? m : M.charred));
@@ -795,4 +733,15 @@ function signature(b: Building): string {
   const field = f ? `${f.crop}|${f.stage}|${Math.round(f.sownTiles / 4)}|${Math.round(f.harvestedTiles / 4)}` : '';
   const grown = b.type === 'orchard' ? Math.round(b.stock * 5) : '';
   return `${b.type}|${b.x}|${b.y}|${b.w}|${b.h}|${b.rot}|${progress}|${field}|${b.burning > 0 ? 'fire' : ''}|${grown}|${b.upgrade ? 'up' : ''}`;
+}
+
+/**
+ * Tek bir binanın tamamlanmış modeli (geliştirme vitrini `models.html` için).
+ * Bina merkezde, yerde durur.
+ */
+export function previewModel(bd: Building, map: WorldMap): THREE.Group {
+  const mb = new ModelBuilder();
+  mb.seed = bd.id;
+  modelFor(bd.type, buildingRect(bd), bd, map, mb);
+  return mb.build();
 }

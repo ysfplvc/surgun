@@ -7,6 +7,7 @@ import { TICKS_PER_DAY } from '../data/calendar';
 import { SPEEDS, type GameState, type Speed } from '../sim/state';
 import { storageUse } from '../sim/storage';
 import type { Alert } from '../sim/forecast';
+import { loadCameraMode } from '../render/camera-config';
 import { button, el } from './dom';
 import type { PanelId } from './panel';
 
@@ -30,6 +31,7 @@ export class Hud {
   private readonly progressBar = el('div');
   private readonly speedButtons = new Map<Speed, HTMLButtonElement>();
   private lastDateText = '';
+  private readonly rotateButtons: HTMLButtonElement[] = [];
 
   constructor(root: HTMLElement, actions: HudActions) {
     this.actions = actions;
@@ -67,8 +69,10 @@ export class Hud {
       const btn = el('button', 'btn', label);
       btn.title = title;
       btn.addEventListener('click', onClick);
+      if (label === '↺' || label === '↻') this.rotateButtons.push(btn);
       cam.append(btn);
     }
+    this.setCameraRotation(loadCameraMode() !== 'fixed');
 
     this.banner = button('', () => actions.openPanel('alerts'), 'alert-banner');
     this.banner.hidden = true;
@@ -76,6 +80,12 @@ export class Hud {
   }
 
   private readonly banner: HTMLButtonElement;
+
+  /** Kamera döndürme düğmeleri yalnızca döndürme açıkken görünür (Ayarlar → Kamera). */
+  setCameraRotation(on: boolean): void {
+    for (const b of this.rotateButtons) b.hidden = !on;
+  }
+
   private readonly actions: HudActions;
 
   /** Kritik uyarı şeridi: ilk kritik uyarı ve toplam sayısı. */

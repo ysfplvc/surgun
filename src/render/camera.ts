@@ -1,13 +1,23 @@
 import * as THREE from 'three';
+import {
+  CAMERA_ELEVATION,
+  CAMERA_ELEVATION_MAX,
+  CAMERA_ELEVATION_MIN,
+  CAMERA_YAW,
+  loadCameraMode,
+  type CameraMode,
+} from './camera-config';
 
 /**
  * İzometrik ortografik kamera (GDD Bölüm 18).
- *  - 45° + k·90° yönlerinde durur; Q/E veya düğmelerle 90° döner (yumuşak geçişle).
- *  - Tek parmak / fare sürükleme: kaydırma. İki parmak: yakınlaştırma.
+ *  - Döndürme kipi ayarlardan seçilir (`camera-config.ts`):
+ *    sabit; 90° adım (Q/E veya düğmeler, yumuşak geçişle); serbest (360° dönüş ve eğme).
+ *  - Tek parmak / fare sürükleme: kaydırma. İki parmak: yakınlaştırma; serbest kipte
+ *    iki parmağı çevirmek döndürür, birlikte yukarı-aşağı kaydırmak eğer.
+ *    Masaüstünde serbest kipte sağ (veya orta) tuşla sürükleme döndürür ve eğer; Q/E basılı tutulunca döner.
  *  - Fare tekerleği: yakınlaştırma. WASD / oklar: kaydırma.
  */
 
-const ELEVATION = Math.atan(1 / Math.SQRT2); // ≈35,26° — klasik izometrik açı
 const CAMERA_DISTANCE = 120;
 const MIN_VIEW_HEIGHT = 10;
 const MAX_VIEW_HEIGHT = 90;
@@ -17,9 +27,15 @@ export class IsoCamera {
   readonly camera: THREE.OrthographicCamera;
 
   private target = new THREE.Vector3(0, 0, 0);
-  private yawIndex = 0; // 0..3 → 45°, 135°, 225°, 315°
-  private yaw = Math.PI / 4;
-  private targetYaw = Math.PI / 4;
+  private yaw = CAMERA_YAW;
+  private targetYaw = CAMERA_YAW;
+  private elevation = CAMERA_ELEVATION;
+  private targetElevation = CAMERA_ELEVATION;
+  private mode: CameraMode = loadCameraMode();
+  /** İki parmağın arasındaki açı ve orta noktanın yüksekliği (serbest kipte döndürme/eğme). */
+  private lastTwist: { angle: number; midY: number } | null = null;
+  /** Fareyle döndürme (sağ/orta tuş). */
+  private orbitPointer: number | null = null;
   private viewHeight = DEFAULT_VIEW_HEIGHT;
   private aspect = 1;
 
@@ -49,9 +65,26 @@ export class IsoCamera {
     this.applyProjection();
   }
 
+  get cameraMode(): CameraMode {
+    return this.mode;
+  }
+
+  /** Döndürme kipini değiştirir. Sabit ve 90° kipinde kamera izometrik açıya döner. */
+  setMode(mode: CameraMode): void {
+    this.mode = mode;
+    this.targetElevation = CAMERA_ELEVATION;
+    if (mode === 'fixed') {
+      // En yakın "başlangıç yönüne" (45° + k·360°) döner.
+      this.targetYaw = CAMERA_YAW + Math.round((this.targetYaw - CAMERA_YAW) / (Math.PI * 2)) * Math.PI * 2;
+    } else if (mode === 'step') {
+      this.targetYaw = CAMERA_YAW + Math.round((this.targetYaw - CAMERA_YAW) / (Math.PI / 2)) * (Math.PI / 2);
+    }
+  }
+
+  /** Düğme / Q-E: 90° kipinde 90°, serbest kipte 45° döner. */
   rotate(direction: 1 | -1): void {
-    this.yawIndex = (this.yawIndex + direction + 4) % 4;
-    this.targetYaw += (direction * Math.PI) / 2;
+    if (this.mode === 'fixed') return;
+    this.targetYaw += (direction * Math.PI) / (this.mode === 'step' ? 2 : 4);
   }
 
   zoomBy(factor: number): void {
@@ -73,13 +106,21 @@ export class IsoCamera {
   reset(): void {
     this.target.copy(this.home);
     this.viewHeight = DEFAULT_VIEW_HEIGHT;
+    this.targetElevation = CAMERA_ELEVATION;
     this.applyProjection();
   }
 
   /** Her karede çağrılır: dönüş animasyonu ve klavye kaydırması. */
   update(dt: number): void {
+    // Serbest kipte Q/E basılı tutulunca sürekli döner.
+    if (this.mode === 'free') {
+      if (this.keys.has('KeyQ')) this.targetYaw -= dt * 1.6;
+      if (this.keys.has('KeyE')) this.targetYaw += dt * 1.6;
+    }
     this.yaw += (this.targetYaw - this.yaw) * Math.min(1, dt * 10);
     if (Math.abs(this.targetYaw - this.yaw) < 1e-4) this.yaw = this.targetYaw;
+    this.elevation += (this.targetElevation - this.elevation) * Math.min(1, dt * 10);
+    if (Math.abs(this.targetElevation - this.elevation) < 1e-4) this.elevation = this.targetElevation;
 
     const speed = this.viewHeight * 0.9 * dt;
     let dx = 0;
@@ -93,10 +134,10 @@ export class IsoCamera {
       this.onUserPan?.();
     }
 
-    const horizontal = Math.cos(ELEVATION) * CAMERA_DISTANCE;
+    const horizontal = Math.cos(this.elevation) * CAMERA_DISTANCE;
     this.camera.position.set(
       this.target.x + Math.sin(this.yaw) * horizontal,
-      this.target.y + Math.sin(ELEVATION) * CAMERA_DISTANCE,
+      this.target.y + Math.sin(this.elevation) * CAMERA_DISTANCE,
       this.target.z + Math.cos(this.yaw) * horizontal,
     );
     this.camera.lookAt(this.target);
@@ -137,24 +178,46 @@ export class IsoCamera {
   private panPixels(dxPx: number, dyPx: number): void {
     const unitsPerPixel = this.viewHeight / Math.max(1, this.dom.clientHeight);
     // Yer düzlemi ekranda sin(yükseklik açısı) oranında basık görünür.
-    this.panWorld(-dxPx * unitsPerPixel, -dyPx * unitsPerPixel / Math.sin(ELEVATION));
+    this.panWorld(-dxPx * unitsPerPixel, -dyPx * unitsPerPixel / Math.sin(this.elevation));
   }
 
   private attachInput(): void {
     const el = this.dom;
     el.style.touchAction = 'none';
 
+    el.addEventListener('contextmenu', (e) => {
+      if (this.mode === 'free') e.preventDefault();
+    });
+
     el.addEventListener('pointerdown', (e) => {
-      el.setPointerCapture(e.pointerId);
+      try {
+        el.setPointerCapture(e.pointerId);
+      } catch {
+        // yapay (betikle üretilmiş) olaylarda yakalama yapılamaz
+      }
+      // Serbest kipte farenin sağ/orta tuşu: döndür ve eğ (kaydırma ve dokunma sayılmaz).
+      if (e.pointerType === 'mouse' && (e.button === 1 || e.button === 2) && this.mode === 'free') {
+        this.orbitPointer = e.pointerId;
+        this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        return;
+      }
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (this.pointers.size === 1) this.tapStart = { x: e.clientX, y: e.clientY, time: performance.now(), moved: 0, multi: false };
       else if (this.tapStart) this.tapStart.multi = true;
-      if (this.pointers.size === 2) this.lastPinchDistance = this.pinchDistance();
+      if (this.pointers.size === 2) {
+        this.lastPinchDistance = this.pinchDistance();
+        this.lastTwist = this.twist();
+      }
     });
 
     el.addEventListener('pointermove', (e) => {
       const prev = this.pointers.get(e.pointerId);
       if (!prev) return;
+      if (e.pointerId === this.orbitPointer) {
+        this.orbit(e.clientX - prev.x, e.clientY - prev.y);
+        this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        return;
+      }
       if (this.pointers.size === 1) {
         this.panPixels(e.clientX - prev.x, e.clientY - prev.y);
         if (this.tapStart) this.tapStart.moved += Math.hypot(e.clientX - prev.x, e.clientY - prev.y);
@@ -165,10 +228,25 @@ export class IsoCamera {
         const dist = this.pinchDistance();
         if (this.lastPinchDistance > 0 && dist > 0) this.zoomBy(this.lastPinchDistance / dist);
         this.lastPinchDistance = dist;
+        const tw = this.twist();
+        if (this.mode === 'free' && tw && this.lastTwist) {
+          let da = tw.angle - this.lastTwist.angle;
+          if (da > Math.PI) da -= Math.PI * 2;
+          if (da < -Math.PI) da += Math.PI * 2;
+          this.targetYaw -= da;
+          this.yaw = this.targetYaw;
+          this.tilt(tw.midY - this.lastTwist.midY);
+        }
+        this.lastTwist = tw;
       }
     });
 
     const release = (e: PointerEvent) => {
+      if (e.pointerId === this.orbitPointer) {
+        this.orbitPointer = null;
+        this.pointers.delete(e.pointerId);
+        return;
+      }
       const t = this.tapStart;
       if (e.type === 'pointerup' && t && this.pointers.size === 1 && !t.multi && t.moved < 10 && performance.now() - t.time < 450) {
         this.onTap?.(e.clientX, e.clientY);
@@ -176,6 +254,7 @@ export class IsoCamera {
       if (this.pointers.size <= 1) this.tapStart = null;
       this.pointers.delete(e.pointerId);
       this.lastPinchDistance = this.pointers.size === 2 ? this.pinchDistance() : 0;
+      this.lastTwist = this.pointers.size === 2 ? this.twist() : null;
     };
     el.addEventListener('pointerup', release);
     el.addEventListener('pointercancel', release);
@@ -191,12 +270,31 @@ export class IsoCamera {
 
     window.addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement) return;
-      if (e.code === 'KeyQ') this.rotate(-1);
-      else if (e.code === 'KeyE') this.rotate(1);
-      else this.keys.add(e.code);
+      if ((e.code === 'KeyQ' || e.code === 'KeyE') && this.mode !== 'free') {
+        if (!e.repeat) this.rotate(e.code === 'KeyQ' ? -1 : 1);
+      } else this.keys.add(e.code);
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => this.keys.clear());
+  }
+
+  /** Serbest kip: fareyle döndürme (yatay) ve eğme (dikey). */
+  private orbit(dxPx: number, dyPx: number): void {
+    this.targetYaw -= dxPx * 0.008;
+    this.yaw = this.targetYaw;
+    this.tilt(dyPx);
+  }
+
+  /** Aşağı sürükleme kamerayı yukarı kaldırır (yere daha dik bakar). */
+  private tilt(dyPx: number): void {
+    this.targetElevation = THREE.MathUtils.clamp(this.targetElevation + dyPx * 0.005, CAMERA_ELEVATION_MIN, CAMERA_ELEVATION_MAX);
+    this.elevation = this.targetElevation;
+  }
+
+  private twist(): { angle: number; midY: number } | null {
+    const [a, b] = [...this.pointers.values()];
+    if (!a || !b) return null;
+    return { angle: Math.atan2(b.y - a.y, b.x - a.x), midY: (a.y + b.y) / 2 };
   }
 
   private pinchDistance(): number {

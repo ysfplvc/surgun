@@ -32,6 +32,8 @@ export interface MaterialOptions {
   transparent?: boolean;
   opacity?: number;
   emissive?: number;
+  /** Kar yalnızca `aSnow` köşe değeri 1 olan parçalara yağar (birleştirilmiş bina modeli). */
+  snowMask?: boolean;
 }
 
 const patched = new WeakSet<THREE.Material>();
@@ -39,6 +41,7 @@ const patched = new WeakSet<THREE.Material>();
 /** Lambert malzemesine kar ve rüzgâr eklentilerini ekler. */
 export function patchMaterial(mat: THREE.MeshLambertMaterial, opts: MaterialOptions): void {
   if (!opts.snow && !opts.wind) return;
+  const mask = !!opts.snowMask;
   if (patched.has(mat)) return;
   patched.add(mat);
   const wind = opts.wind;
@@ -47,7 +50,7 @@ export function patchMaterial(mat: THREE.MeshLambertMaterial, opts: MaterialOpti
     shader.uniforms.uSnow = shared.snow;
     shader.uniforms.uWind = shared.wind;
     const head = 'uniform float uTime;\nuniform float uSnow;\nuniform float uWind;\nvarying float vSnowUp;\n';
-    let vs = head + shader.vertexShader;
+    let vs = head + (mask ? 'attribute float aSnow;\n' : '') + shader.vertexShader;
     if (opts.snow) {
       vs = vs.replace(
         '#include <beginnormal_vertex>',
@@ -56,7 +59,7 @@ export function patchMaterial(mat: THREE.MeshLambertMaterial, opts: MaterialOpti
         #ifdef USE_INSTANCING
           snowN = mat3(instanceMatrix) * snowN;
         #endif
-        vSnowUp = normalize(mat3(modelMatrix) * snowN).y;`,
+        vSnowUp = normalize(mat3(modelMatrix) * snowN).y${mask ? ' * aSnow' : ''};`,
       );
     } else {
       vs = vs.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvSnowUp = 0.0;');
@@ -88,7 +91,7 @@ export function patchMaterial(mat: THREE.MeshLambertMaterial, opts: MaterialOpti
     }
     shader.fragmentShader = fs;
   };
-  mat.customProgramCacheKey = () => `kit|${opts.snow ? 1 : 0}|${wind ? `${wind.amp}|${wind.base}|${wind.speed ?? 1.4}` : 0}`;
+  mat.customProgramCacheKey = () => `kit|${opts.snow ? 1 : 0}|${mask ? 1 : 0}|${wind ? `${wind.amp}|${wind.base}|${wind.speed ?? 1.4}` : 0}`;
 }
 
 export function lambert(color: number, opts: MaterialOptions = {}): THREE.MeshLambertMaterial {
@@ -100,8 +103,16 @@ export function lambert(color: number, opts: MaterialOptions = {}): THREE.MeshLa
     emissive: opts.emissive ?? 0x000000,
   });
   patchMaterial(mat, opts);
+  mat.userData.snow = !!opts.snow;
+  mat.userData.wind = !!opts.wind;
   return mat;
 }
+
+/**
+ * Birleştirilmiş bina modellerinin tek malzemesi: renk köşelerde, kar köşe başına (aSnow).
+ * Bina başına tek çizim çağrısı kalır; parça sayısı artsa da telefon yorulmaz.
+ */
+export const VERTEX_COLOR_MATERIAL = lambert(0xffffff, { vertexColors: true, snow: true, snowMask: true });
 
 // ---------- Geometriler ----------
 
@@ -175,11 +186,13 @@ export class ModelBuilder {
   private readonly m = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
   private readonly e = new THREE.Euler();
+  private frame: THREE.Matrix4 | null = null;
 
   add(geo: THREE.BufferGeometry, mat: THREE.Material, [sx, sy, sz]: Vec3, [x, y, z]: Vec3 = [0, 0, 0], rotY = 0, rotX = 0, rotZ = 0): this {
     this.e.set(rotX, rotY, rotZ);
     this.q.setFromEuler(this.e);
     this.m.compose(new THREE.Vector3(x, y, z), this.q, new THREE.Vector3(sx, sy, sz));
+    if (this.frame) this.m.premultiply(this.frame);
     const g = geo.clone().applyMatrix4(this.m);
     let list = this.parts.get(mat);
     if (!list) this.parts.set(mat, (list = []));
@@ -193,8 +206,19 @@ export class ModelBuilder {
     return this;
   }
 
+  /**
+   * Bundan sonra eklenen parçaları (ve duman noktalarını) dikey eksende döndürür:
+   * tek yönde tasarlanmış modeli 90° döndürülmüş taban izine oturtmak için.
+   */
+  rotateAll(rotY: number): this {
+    this.frame = rotY === 0 ? null : new THREE.Matrix4().makeRotationY(rotY);
+    return this;
+  }
+
   addSmoke(x: number, y: number, z: number): this {
-    this.smoke.push(new THREE.Vector3(x, y, z));
+    const p = new THREE.Vector3(x, y, z);
+    if (this.frame) p.applyMatrix4(this.frame);
+    this.smoke.push(p);
     return this;
   }
 
@@ -210,9 +234,52 @@ export class ModelBuilder {
     }
   }
 
+  /**
+   * Parçaların renk dalgalanması (0 = yok). Her parça ±variation/2 oranında açık/koyu boyanır;
+   * aynı binada hep aynı sonucu vermesi için `seed` ile belirlenir.
+   */
+  variation = 0.08;
+  seed = 1;
+
+  /** Köşe rengiyle tek malzemede birleştirilebilir mi (ışıklı, opak, rüzgârsız, köşe rengi yok)? */
+  private static mergeable(mat: THREE.Material): mat is THREE.MeshLambertMaterial {
+    // Mevsimle boyanan malzemeler (SEASONAL) birleşirse rengi köşeye donar; ayrı kalır.
+    return mat instanceof THREE.MeshLambertMaterial && !mat.transparent && !mat.vertexColors && !mat.userData.wind && !mat.userData.seasonal;
+  }
+
   build(shadows = true): THREE.Group {
     const g = new THREE.Group();
+    // Birleştirilebilen parçalar: renk köşeye yazılır, hepsi tek ağ olur.
+    const merged: THREE.BufferGeometry[] = [];
+    let k = 0;
+    const color = new THREE.Color();
     for (const [mat, list] of this.parts) {
+      if (!ModelBuilder.mergeable(mat)) continue;
+      const snow = mat.userData.snow ? 1 : 0;
+      for (const geo of list) {
+        const n = geo.getAttribute('position').count;
+        const h = Math.sin((this.seed * 97.13 + k++ * 12.9898) * 43758.5453);
+        const shade = 1 + (h - Math.floor(h) - 0.5) * this.variation;
+        color.copy(mat.color).multiplyScalar(shade);
+        const cols = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) cols.set([color.r, color.g, color.b], i * 3);
+        geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+        geo.setAttribute('aSnow', new THREE.Float32BufferAttribute(new Float32Array(n).fill(snow), 1));
+        merged.push(geo);
+      }
+    }
+    if (merged.length > 0) {
+      const geo = merged.length === 1 ? merged[0]! : mergeGeometries(merged, false);
+      if (merged.length > 1) merged.forEach((x) => x.dispose());
+      if (geo) {
+        const mesh = new THREE.Mesh(geo, VERTEX_COLOR_MATERIAL);
+        mesh.castShadow = shadows;
+        mesh.receiveShadow = true;
+        g.add(mesh);
+      }
+    }
+    for (const [mat, list] of this.parts) {
+      if (ModelBuilder.mergeable(mat)) continue;
       const geo = list.length === 1 ? list[0]! : mergeGeometries(list, false);
       if (list.length > 1) list.forEach((x) => x.dispose());
       if (!geo) continue;

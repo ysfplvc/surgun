@@ -6,6 +6,7 @@ import { TICKS_PER_MONTH } from './data/calendar';
 import type { Difficulty } from './data/difficulty';
 import { t } from './i18n';
 import { GameRenderer } from './render/renderer';
+import { saveCameraMode } from './render/camera-config';
 import { QUALITIES, qualityChosen, saveQuality, type Quality } from './render/quality';
 import { GameAudio } from './audio/game-audio';
 import {
@@ -259,6 +260,12 @@ export class App {
       setQuality: (q: Quality) => {
         this.renderer.setQuality(q);
         saveQuality(q);
+      },
+      cameraMode: () => this.renderer.isoCamera.cameraMode,
+      setCameraMode: (mode) => {
+        this.renderer.isoCamera.setMode(mode);
+        saveCameraMode(mode);
+        this.hud.setCameraRotation(mode !== 'fixed');
       },
       showFps: () => this.perf.showing,
       setShowFps: (on) => this.perf.setShowing(on),
