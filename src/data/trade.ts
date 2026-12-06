@@ -19,6 +19,7 @@ export const TRADE_VALUE: Record<ResourceId, number> = {
   stone: 1.5,
   flour: 1.3,
   iron_ore: 2,
+  coal: 1.5,
   iron: 6,
   hide: 2,
   leather: 4,

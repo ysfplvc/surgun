@@ -15,6 +15,7 @@ export type MaterialId =
   | 'stone'
   | 'flour'
   | 'iron_ore'
+  | 'coal'
   | 'iron'
   | 'hide'
   | 'leather'
@@ -76,6 +77,7 @@ export const MATERIALS: Record<MaterialId, { nameKey: string; kind: MaterialKind
   stone: { nameKey: 'res.stone', kind: 'building' },
   flour: { nameKey: 'res.flour', kind: 'intermediate' },
   iron_ore: { nameKey: 'res.iron_ore', kind: 'intermediate' },
+  coal: { nameKey: 'res.coal', kind: 'intermediate' },
   iron: { nameKey: 'res.iron', kind: 'intermediate' },
   hide: { nameKey: 'res.hide', kind: 'intermediate' },
   leather: { nameKey: 'res.leather', kind: 'intermediate' },

@@ -14,6 +14,7 @@ import { costOf, maxWorkersOf, placementProblem } from './placement';
 import { bridgeCost, planRoad, roadLine } from './roads';
 import { findBuilding } from './queries';
 import type { GameState } from './state';
+import { siteRefund } from './systems/construction';
 import { applyDecision, applyTrade, merchantArrives, offerMigrants, validChoice, type DecisionChoice } from './systems/events';
 import type { Bundle } from './trade';
 
@@ -30,8 +31,8 @@ export function canAfford(state: GameState, type: BuildingType, site?: Pick<Site
 }
 
 /**
- * Verilen yerde bina inşaatını başlatır. Malzeme hemen düşülür
- * (M3'te taşıyıcılar getirecek). Yer uygun değilse sebebi döner.
+ * Verilen yerde bina inşaatını başlatır. Malzeme hemen stoktan ayrılır; köylüler
+ * şantiyeye taşıdıkça inşaat ilerler (M9 aşama 2). Yer uygun değilse sebebi döner.
  */
 export function placeBuilding(state: GameState, type: BuildingType, site: Site): CommandResult {
   const def = BUILDINGS[type];
@@ -63,11 +64,11 @@ export function demolishBuilding(state: GameState, buildingId: number): CommandR
   if (!b) return { ok: false, reason: 'cmd.noSuchBuilding' };
   const def = BUILDINGS[b.type];
   if (!def.category) return { ok: false, reason: 'cmd.cannotDemolish' };
-  if (!b.complete) {
-    const cost = costOf(b.type, b);
-    for (const k of Object.keys(cost) as MaterialId[]) state.resources[k] += cost[k] ?? 0;
+  // Şantiyedeki ve depoda ayrılan malzeme geri döner; yoldaki yük varınca stoğa döner (agents.ts).
+  if (!b.complete || b.upgrade) {
+    const refund = siteRefund(state, b);
+    for (const k of Object.keys(refund) as MaterialId[]) state.resources[k] += refund[k] ?? 0;
   }
-  if (b.upgrade) refundUpgrade(state, b.upgrade.to);
   for (const h of state.households) if (h.homeId === b.id) h.homeId = null;
   for (const c of state.citizens) if (c.jobBuildingId === b.id) c.jobBuildingId = null;
   state.buildings = state.buildings.filter((x) => x.id !== b.id);
@@ -189,11 +190,6 @@ export function tradeWithMerchant(state: GameState, give: Bundle, take: Bundle):
 /** Bu bina hangi türe yükseltilebilir? (ahşap ev → taş ev) */
 export function upgradeTarget(type: BuildingType): BuildingType | null {
   return BUILDING_TYPES.find((t) => BUILDINGS[t].upgrade?.from === type) ?? null;
-}
-
-function refundUpgrade(state: GameState, to: BuildingType): void {
-  const cost = BUILDINGS[to].upgrade?.cost ?? {};
-  for (const k of Object.keys(cost) as MaterialId[]) state.resources[k] += cost[k] ?? 0;
 }
 
 /** Yükseltme yapılabilir mi? Yapılamıyorsa sebebi. */

@@ -17,6 +17,7 @@ import { GEO, lambert, shared } from './kit';
 const FIRE_WORKSHOPS: ReadonlySet<BuildingType> = new Set<BuildingType>([
   'bakery',
   'smelter',
+  'charcoal_kiln',
   'blacksmith',
   'brewery',
   'smokehouse',

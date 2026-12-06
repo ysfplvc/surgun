@@ -4,7 +4,7 @@ import { granaryProtected } from '../storage';
 
 /**
  * Ay başı bozulma (GDD 7.5). Ambar kapasitesi kadar gıda yarı hızla bozulur.
- * Ambar, en çabuk bozulan gıdalara öncelik verir.
+ * Ambar, en çabuk bozulan gıdalara öncelik verir. Hane kilerleri de ambar hızında bozulur.
  */
 export function monthlySpoilage(state: GameState): void {
   let granaryLeft = granaryProtected(state);
@@ -18,5 +18,29 @@ export function monthlySpoilage(state: GameState): void {
     const lost = protectedAmount * def.spoilGranary + (amount - protectedAmount) * def.spoilOpen;
     state.resources[id] = amount - lost;
     state.stats.foodSpoiled += lost;
+  }
+  // İş yerlerindeki yığınlar açıktadır: açık hızda bozulur (M9 aşama 5).
+  for (const b of state.buildings) {
+    const p = b.pile;
+    if (!p) continue;
+    for (const id of FOOD_IDS) {
+      const amount = p[id] ?? 0;
+      if (amount <= 0) continue;
+      const lost = amount * FOODS[id].spoilOpen;
+      p[id] = amount - lost;
+      state.stats.foodSpoiled += lost;
+    }
+  }
+  // Ev kilerleri serin ve küçüktür: ambar hızında bozulur (M9 aşama 4).
+  for (const h of state.households) {
+    const p = h.pantry;
+    if (!p) continue;
+    for (const id of FOOD_IDS) {
+      const amount = p[id] ?? 0;
+      if (amount <= 0) continue;
+      const lost = amount * FOODS[id].spoilGranary;
+      p[id] = amount - lost;
+      state.stats.foodSpoiled += lost;
+    }
   }
 }

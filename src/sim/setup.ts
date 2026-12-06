@@ -1,7 +1,9 @@
 import { BUILDINGS } from '../data/buildings';
 import { START_FAMILIES, START_SETUPS, type Difficulty } from '../data/difficulty';
 import { FAMILY_NAMES, FEMALE_NAMES, MALE_NAMES } from '../data/names';
-import { RESOURCE_IDS, type ResourceId } from '../data/resources';
+import { FOOD_IDS, FOODS, RESOURCE_IDS, type ResourceId } from '../data/resources';
+import { PANTRY_DAYS } from '../data/agents';
+import { householdFoodNeed } from './systems/consumption';
 import { SAVE_VERSION } from '../save/version';
 import { CLOTHES_LIFE_DAYS, TOOL_LIFE_DAYS } from '../data/economy';
 import { AGE_WORK } from '../data/population';
@@ -161,6 +163,22 @@ export function createInitialState(seed: number, difficulty: Difficulty = 'norma
     if (state.tick - c.birthTick >= yearsToTicks(AGE_WORK)) {
       c.tool = Math.round(200 + nextFloat(state.rng) * (TOOL_LIFE_DAYS - 200));
     }
+  }
+
+  // Sürgünler ilk ayın erzağını yanlarında getirir: kilerler dolu başlar (M9 aşama 4).
+  let stock = 0;
+  for (const id of FOOD_IDS) stock += state.resources[id] * FOODS[id].nutrition;
+  for (const h of state.households) {
+    const want = householdFoodNeed(state, h) * PANTRY_DAYS;
+    const share = stock > 0 ? Math.min(1, want / stock) : 0;
+    const pantry = (h.pantry ??= {});
+    for (const id of FOOD_IDS) {
+      const n = state.resources[id] * share;
+      if (n <= 0) continue;
+      pantry[id] = n;
+      state.resources[id] -= n;
+    }
+    stock -= Math.min(stock, want);
   }
 
   rollYearWeather(state);

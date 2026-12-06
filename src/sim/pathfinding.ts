@@ -64,16 +64,25 @@ class Heap {
     return top;
   }
   private swap(a: number, b: number): void {
-    [this.f[a], this.f[b]] = [this.f[b]!, this.f[a]!];
-    [this.node[a], this.node[b]] = [this.node[b]!, this.node[a]!];
+    const f = this.f[a]!;
+    this.f[a] = this.f[b]!;
+    this.f[b] = f;
+    const n = this.node[a]!;
+    this.node[a] = this.node[b]!;
+    this.node[b] = n;
   }
 }
 
-/** Kabul edilebilir sezgisel: en hızlı (yol üstü) yürüyüşle kuş uçuşu mesafe. */
+/**
+ * Sezgisel: çimende yürüyüşle kuş uçuşu (octile) mesafe. Yol karoları daha ucuz olduğu için
+ * tam kabul edilebilir değildir (bulunan yol en kötü durumda %30, pratikte çok az uzun
+ * olabilir), ama yolla bölünen tahmin aramayı çok geniş alana yayıyordu (M9'da köylü
+ * hareketiyle arama sayısı arttı). Sonuç yine deterministiktir.
+ */
 function heuristic(x: number, y: number, tx: number, ty: number): number {
   const dx = Math.abs(x - tx);
   const dy = Math.abs(y - ty);
-  return (Math.max(dx, dy) + (SQRT2 - 1) * Math.min(dx, dy)) / ROAD_SPEED;
+  return Math.max(dx, dy) + (SQRT2 - 1) * Math.min(dx, dy);
 }
 
 /**

@@ -37,6 +37,7 @@ const STEPS: readonly Step[] = [
   { id: 'field', nav: 'build', done: (s) => has(s, 'field') },
   { id: 'farmers', nav: 'jobs', done: (s) => s.buildings.some((b) => b.type === 'field' && b.complete && b.desiredWorkers > 0) },
   { id: 'granary', nav: 'build', done: (s) => has(s, 'granary') },
+  { id: 'carry' },
   { id: 'economy', nav: 'economy', done: (_s, c) => c.opened.has('economy') },
   { id: 'winter', nav: 'alerts' },
   { id: 'progress', nav: 'progress', done: (_s, c) => c.opened.has('progress') },

@@ -1,19 +1,20 @@
 import { BUILDINGS } from '../../data/buildings';
 import { MIN_TRAVEL_FACTOR, WALK_TILES_PER_DAY } from '../../data/economy';
 import { JOBS } from '../../data/jobs';
+import { MAP_SIZE } from '../../data/map';
 import { getMap } from '../map';
 import { pathCost } from '../pathfinding';
-import { doorTile, layoutGrids, villageCenter } from '../placement';
+import { doorTile, layoutGrids, villageCenter, walkKey } from '../placement';
 import type { Building, Citizen, GameState } from '../state';
 
 /**
- * Lojistik (GDD 6, 7.4, 13): yürüme mesafesi verimi düşürür.
+ * Lojistik (GDD 6, 7.4, 13): yürüme maliyetleri.
  *
- * Köylünün günü sınırlıdır (WALK_TILES_PER_DAY). Evden işe gidip gelmek ve
- * ürünü en yakın depoya taşımak bu süreden yer; kalan süre üretime gider.
- *   verim çarpanı = 1 − (2·ev→iş + 2·seferler·iş→depo) / günlük yürüyüş
- * Yollar mesafeyi kısaltır (ROAD_SPEED). Ulaşılamayan iş yeri (nehrin öte
- * yakası, köprü yok) çalışamaz.
+ * M9 aşama 3'ten beri mesafenin bedeli gerçek yürüyüştür (köylüler sim/systems/agents.ts
+ * içinde yürür, taşır; emek iş başında geçen zamandan gelir). Buradaki eski verim formülü
+ *   çarpan = 1 − (2·ev→iş + 2·seferler·iş→depo) / günlük yürüyüş
+ * artık üretimi etkilemez: yalnızca "uzun yol" mutsuzluğu ve ulaşılamayan iş yeri uyarısı
+ * için kullanılır. walkCost köylü hareketinin de kullandığı ortak maliyet önbelleğidir.
  *
  * Mesafeler A* ile bulunur ve yerleşim değişene kadar önbellekte tutulur.
  * Önbellek durumun parçası değildir: aynı durum her zaman aynı sonucu verir.
@@ -28,6 +29,19 @@ interface Cache {
 }
 
 const caches = new WeakMap<GameState, Cache>();
+
+/** Karo çifti → yürüme maliyeti (simetrik; köylü hareketi de kullanır). Yürünebilirlik izine bağlı. */
+const tileCaches = new WeakMap<GameState, { key: string; tiles: Map<number, number | null> }>();
+
+function tileCache(state: GameState): Map<number, number | null> {
+  const key = walkKey(state);
+  let c = tileCaches.get(state);
+  if (!c || c.key !== key) {
+    c = { key, tiles: new Map() };
+    tileCaches.set(state, c);
+  }
+  return c.tiles;
+}
 
 // Bina tamamlanınca da layoutVersion artar (yeni depo mesafeleri değiştirir).
 function cacheFor(state: GameState): Cache {
@@ -45,10 +59,26 @@ function door(state: GameState, b: Building): Tile | null {
   return doorTile(b, getMap(state), layoutGrids(state));
 }
 
-function cost(state: GameState, from: Tile, to: Tile): number | null {
+/**
+ * İki karo arasındaki yürüme maliyeti, yerleşim sürümüne göre önbellekli. Simetriktir:
+ * aynı çift için tek arama yapılır (uçlar kapı gibi yürünebilir karolardır).
+ * null = ulaşılamaz.
+ */
+export function walkCost(state: GameState, from: Tile, to: Tile): number | null {
   if (from.x === to.x && from.y === to.y) return 0;
-  return pathCost(getMap(state), layoutGrids(state), from, to, MAX_EXPANDED);
+  const tiles = tileCache(state);
+  const ia = from.y * MAP_SIZE + from.x;
+  const ib = to.y * MAP_SIZE + to.x;
+  const key = ia < ib ? ia * MAP_SIZE * MAP_SIZE + ib : ib * MAP_SIZE * MAP_SIZE + ia;
+  const hit = tiles.get(key);
+  if (hit !== undefined) return hit;
+  const [a, b] = ia < ib ? [from, to] : [to, from];
+  const d = pathCost(getMap(state), layoutGrids(state), a, b, MAX_EXPANDED);
+  tiles.set(key, d);
+  return d;
 }
+
+const cost = walkCost;
 
 /** İki bina (ya da meydan) arasındaki yürüme mesafesi. null = ulaşılamaz. */
 function distanceBetween(state: GameState, from: Building | null, to: Building): number | null {
@@ -105,13 +135,6 @@ export function travelFactor(state: GameState, home: Building | null, job: Build
     walked += 2 * trips * d;
   }
   return factor(walked);
-}
-
-/** Şantiyenin malzeme taşıma çarpanı: malzeme en yakın depodan gelir. */
-export function constructionFactor(state: GameState, site: Building): number {
-  const d = storageDistance(state, site);
-  if (d === null) return 0;
-  return factor(4 * d);
 }
 
 /** Köylünün oturduğu konut binası. */

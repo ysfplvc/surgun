@@ -70,6 +70,7 @@ describe('M4: tahminler ve uyarılar', () => {
   it('gıda bitince kritik uyarı, azalınca uyarı verir', () => {
     const s = createInitialState(21);
     for (const id of FOOD_IDS) s.resources[id] = 0;
+    for (const h of s.households) h.pantry = {};
     const alerts = activeAlerts(s);
     expect(alerts[0]!.level).toBe('critical');
     expect(alerts.some((a) => a.key === 'alert.foodCritical')).toBe(true);

@@ -207,10 +207,10 @@ Her köylü ayrı bir varlık olarak simüle edilir. Mobil hedef 500 köylü, ma
 | Ham gıda | Buğday, arpa, sebze (lahana, şalgam), meyve, mantar, yabani et, balık, süt, yumurta, bal |
 | İşlenmiş gıda | Un, ekmek, tütsülenmiş et/balık, peynir, bira |
 | Yapı malzemesi | Kütük, kereste, taş, kil, tuğla |
-| Yakacak | Yakacak odun, kömür (ileride) |
+| Yakacak | Yakacak odun, kömür (yalnızca sanayi: izabe ocağı) |
 | Metal | Demir cevheri, demir külçe |
 | Tekstil | Post, deri, yün, keten, kumaş |
-| Eşya | Alet, giysi, şifalı bitki, mum (ileride) |
+| Eşya | Alet, giysi, şifalı bitki |
 
 ### 7.2 Örnek üretim zincirleri
 - Buğday → (değirmen) un → (fırın + yakacak) ekmek
@@ -219,10 +219,12 @@ Her köylü ayrı bir varlık olarak simüle edilir. Mobil hedef 500 köylü, ma
 - Kütük → (bıçkıhane) kereste
 - Av / çiftlik hayvanı → et + post → (dabbağ) deri → (terzi) giysi
 - Koyun → yün → (dokumacı) kumaş → (terzi) giysi
-- Demir cevheri → (izabe ocağı + yakacak) külçe → (demirci + kütük) alet
+- Kütük → (kömür ocağı) kömür
+- Demir cevheri → (izabe ocağı + kömür) külçe → (demirci + kütük) alet
 - Kil → (fırın + yakacak) tuğla
 
-- ✅ **M6 malları:** arpa (ara ürün; bira ve hayvan yemi), yün, kumaş, kereste, kil, tuğla, süt, yumurta, peynir, tütsülenmiş et, gümüş (para; depoda yer tutmaz). Keten, mantar, bal, un ve kömür henüz yok.
+- ✅ **M6 malları:** arpa (ara ürün; bira ve hayvan yemi), yün, kumaş, kereste, kil, tuğla, süt, yumurta, peynir, tütsülenmiş et, gümüş (para; depoda yer tutmaz). Keten, mantar ve bal henüz yok.
+- ✅ **Kömür:** Kömür ocağı (köy kademesi, 2 kömürcü) günde işçi başına 1,5 kütükten 1 kömür yapar. İzabe ocağı yalnızca kömürle yanar: 0,8 cevher + 0,4 kömür → 0,4 demir (yakacak odunla demir erimez). Kömür evde yakılmaz; başka atölyeler (tuğla, fırın, bira, tütsü) yakacak odun kullanmaya devam eder. Mum yok.
 - ✅ **M6 tarifleri (günlük, işçi başına):** kil kazıcı 1,2 kil; tuğlacı 1 kil + 0,25 yakacak → 1 tuğla; bıçkıcı 1,2 kütük → 1,2 kereste; dokumacı 0,4 yün → 0,4 kumaş; tütsücü 3 et (ya da balık) + 0,3 yakacak → 3 tütsülenmiş; peynirci 4 süt → 4 peynir; biracı 5 arpa (ya da buğday) + 0,3 yakacak → 5 bira; terzi deri yerine 0,25 kumaş da kullanabilir; bahçıvan mevsimine göre ~3 meyve (bahçe 3 yılda olgunlaşır).
 
 ### 7.3 Kaynak korunumu kuralı
@@ -234,7 +236,8 @@ Her köylü ayrı bir varlık olarak simüle edilir. Mobil hedef 500 köylü, ma
 - 💡 **Envanter modeli: Banished tarzı "küresel ama yerleşik".**
   - Kaynaklar fiziksel depolarda (stok alanı, ambar, depo) durur ve kapasite sınırlıdır.
   - Herkes her depodaki malı kullanabilir, ama **yürüme mesafesi** gerçektir. Uzak depo, zaman kaybı demektir.
-  - ✅ Bu model seçildi: Hem gerçekçi hem yönetilebilir. Her malın tek tek taşındığı tam lojistik yapılmayacak.
+  - ~~Her malın tek tek taşındığı tam lojistik yapılmayacak.~~ (M3–M8 böyleydi.)
+  - ✅ **M9'da değişti:** köylüler gerçek ajan olur, mallar elde taşınır ve her deponun kendi envanteri olur (Bölüm 7.7). Yürüme mesafesi artık formülle değil, yürüyerek ödenir.
 - **Depo türleri:**
   - **Açık stok alanı:** Ucuz. Yiyecek burada hızlı bozulur.
   - **Ambar:** Yiyecek için; bozulmayı yarıya indirir.
@@ -263,6 +266,73 @@ Doğal sonuç:
 - ✅ **Giysi:** Herkesin giysisi 720 gün dayanır (çocuklar %30 yavaş eskitir). Giysisiz köylü kışın ısınan evde de üşür (soğuk hasarının %30'u); evi soğuksa ya da evsizse hasar +%50 artar.
 - ✅ **Başlangıç:** Sürgünler eskimiş alet ve giysilerle gelir (kalan ömür rastgele). Stok: Kolay 12/12, Normal 6/6, Zor 2 alet / 0 giysi.
 - ✅ **Binalar bakım istemez** (şimdilik). Denge testlerinde malzeme bolluğu görülürse ayarlardan açılabilen bir seçenek olarak eklenebilir.
+
+### 7.7 Yaşayan köylüler (M9)
+✅ Kullanıcı kararı: ekranda görünen her köylü simülasyondaki köylünün kendisidir (Banished, Foundation, Manor Lords gibi). Görünen iş ile üretim aynı şeydir.
+
+**İlk adım (M8 sonu, yapıldı):** haritada köylüye dokununca köylü kartı açılır: şu an ne yaptığı, karşılanmayan ihtiyaçları (yiyecek, ev, şifacı, giysi, alet, eğlence), işi, ailesi. "Takip et" kamerayı köylüye bağlar; üstte ad ve iş yazan bir şerit çıkar, kamerayı elle kaydırmak veya ✕ takibi bırakır. Bu aşamada iş hâlâ görseldir.
+
+**Tam model (M9):**
+- **Konum ve görev durumda.** Her köylünün nerede olduğu, nereye yürüdüğü ve o anki görevi `GameState`'tedir (düz veri). Yürüme süresi simülasyonda, deterministik yol maliyetinden hesaplanır (yollar hızlıdır). Ekrandaki karo karo yol görseldir.
+- **Görev döngüsü.** Her köylü sırayla bir görev seçer: acil ihtiyaç (aç → yiyecek al, üşüyor → eve odun, hasta → şifacı), sonra işi, sonra ev işleri, sonra boş vakit. Gece/gündüz döngüsü yoktur (Bölüm 19); dinlenme ihtiyacı evde kısa molalarla karşılanır.
+- **Üretim işçi oradayken olur.** Bir bina yalnızca işçisi içindeyken veya iş alanındayken üretir. Üretim önce binanın küçük çıktı yığınına gider; işçi yığın dolunca veya iş bitince yükü (kişi başı taşıma sınırıyla) en yakın uygun depoya götürür. Girdi gerekiyorsa işçi depodan alır.
+- **Her deponun kendi envanteri.** Köy toplamı depoların toplamıdır; arayüz toplamı gösterir, bina kartı o deponun içeriğini.
+- **İnşaat malzeme ister.** Bina yerleştirilince malzeme düşülmez; şantiye "gerekli malzeme" listesi tutar. Taşıyıcılar (inşaatçılar ve boştaki köylüler) malzemeyi depodan şantiyeye getirir. İnşaatçı ancak şantiyede gerekli malzeme varken ve kendisi oradayken ilerletir. İptal edilen şantiyedeki malzeme yerinde kalır, sonra depoya taşınır.
+- **Hane ihtiyaçları evde.** Her evin küçük bir yiyecek ve odun stoğu olur; hane bireyleri depodan alıp eve taşır. Köylü evinde yer, ev odunu yakarak ısınır. Ev stoğu biterse köylü acil göreve geçer.
+- **Denge.** Yürüme verimi formülü (`logistics.ts`) kalkar; aynı etki gerçek yürüyüş süresinden gelir. Depo yerleşimi, yol ve ev-iş mesafesi doğrudan önemli hâle gelir. Tüm sayılar `src/data/`'da kalır; denge koşucusu ve botlar yeni modelle yeniden ayarlanır (Bölüm 17).
+- **Performans.** Hedef 250 köylü. Yol bulma önbellekli (yerleşim sürümüne göre), görev seçimi günde birkaç kez, hareket her tick'te ucuz bir adım. Botlar ve koşucu aynı sistemi kullanır, 100 yıllık koşu süresi ölçülür.
+- **Kayıt.** Oyun yayında olduğu için `SAVE_VERSION` artar ve eski kayıt dönüştürülür: köylüler evlerine konur, depolar köy toplamını kapasiteye göre paylaşır, yarım şantiyelere eksik malzeme listesi yazılır.
+
+**Aşama 1 (yapıldı):** görev döngüsü simülasyonda (`sim/systems/agents.ts`, her tick). Her köylünün `Citizen.agent`'ı vardır: nereden çıktığı, şu anki ayak (nereye, ne iş, ne taşıyor, binaya giriyor mu), çıkış/varış/kalış tick'leri ve sıradaki ayaklar. Görev zincirleri rol başınadır (oduncu ormanda keser ve kütüğü depoya taşır, çiftçi tarlada kazar, inşaatçı depodan malzeme alıp şantiyede çakar, ev halkı su ve erzak taşır, çocuklar oynar).
+- Yürüme süresi = yol maliyeti / hız (`data/agents.ts`; yük taşırken yavaş). Maliyet bina kapıları arasında A* ile bulunur ve lojistikle ortak önbellekte tutulur; kapıdan çalışma noktasına kalan kısa mesafe kuş uçuşu eklenir. Çalışma noktaları her bina için birkaç sabit karodur.
+- Render karo yolunu kendisi bulur ve köylüyü bu yolda, simülasyonun verdiği varış zamanına sığacak hızla yürütür; tick'ler arası akıcı olsun diye zamanı yumuşatır.
+- Rastgelelik `GameState.rng`'den değil, durumsuz bir özetten (`hashFloat`) gelir; bu aşamada köylü hareketi ekonomiyi etkilemez (test edilir). Eski kayıtlarda köylülere görev ilk adımda verilir.
+- Bedeli: tek köyün 40 yıllık koşusu ~%45 yavaşladı (tam denge koşusu 4×8×100 yıl ≈ 6 dk). Eski lojistik formülü kalkınca (aşama 3) bir kısmı geri gelir.
+
+**Aşama 2 (yapıldı):** malzemeli inşaat.
+- Malzeme yerleştirmede stoktan **ayrılır** (yıkımda geri döner), ama şantiyeye köylüler taşır: depodan bir yük (`CARRY_LOAD` = 20 birim) alıp şantiyeye götürürler. Şantiye `Building.delivered`'da gelen malzemeyi tutar; yoldaki yük köylünün elindedir (`Agent.load`).
+- Şantiye **ancak gelen malzeme oranında** ilerleyebilir: malzemenin yarısı gelmişse işin en fazla yarısı yapılır. Eski yürüme çarpanı (`constructionFactor`) kaldırıldı; mesafenin bedeli artık gerçek taşıma süresidir.
+- Korunum: toplam maliyet = şantiyede + yolda + depoda ayrılmış. Taşıyıcı ölürse yükü kendiliğinden ayrılmış paya döner; yıkılan şantiyeye giden yük varınca stoğa döner.
+- Taşıyanlar: boştaki işçiler, inşaatçılar ve kışın çiftçiler. Malzemesi eksik en eski 3 şantiyeye dağılırlar; yükü bırakınca hemen yeni sefere çıkarlar. Bütün malzeme gelince şantiyede çakarlar.
+- Bina kartı gelen malzemeyi gösterir ("Gelen malzeme: 🪵12/20 🪨0/6 · 2 yük yolda").
+- Yürüme hızı 0,18 karo/tick'e (yükle 0,15) çıkarıldı. İnşaat eskisine göre yaklaşık 3 kat uzun sürer (ev medyanı 8 → 24 gün; 1x'te yaklaşık 50 sn), bu da Banished'a yakın bir tempo. Denge denetimleri geçti.
+- (Aşama 3'te değişti: çakma emeği artık şantiyede bulunmaktan gelir.)
+
+**Aşama 3 (yapıldı):** üretim, taşıma ve depo envanterleri.
+- **Emek iş başında geçen zamandan gelir.** Köylü iş yerinde (ormanda, ocakta, atölyede) geçirdiği her tick'te verimi kadar emeği binasına yazar. Gün başında dünün birikimi emeğe çevrilir: işçi zamanının `PRESENCE_FULL` (%30) kadarını iş başında geçirirse tam verimle çalışmış sayılır. Vardiyalar birkaç gün sürdüğü için binanın emeği günlük değerin kayan ortalamasıdır (son ~10 gün) ve işçilerin tam veriminden fazla olamaz. Eski yürüme formülü (`travelFactor`) emekten çıktı; yalnızca "uzun yol" mutsuzluğu için bilgi olarak kalır.
+- Ürün taşımayan işçiler (hizmetler, tarla, mera, ormancı) taşıma yolu olmadığı için daha çok iş başındadır; onlar için eşik %22'dir. Sonuçta ortalama emek eski yürüme formülüne yakındır (doğadan toplayan ve hizmetler ~%85–95); çok mal işleyen atölyeler depo uzaksa belirgin biçimde düşer (değirmen, izabe ~%45–55). Atölyenin yanına depo kurmak gerçekten işe yarar.
+- **Ürün iş yerinde birikir.** Üretim önce binanın yığınına (`Building.pile`) gider. İşçi yük dolacaksa (yükün %75'i ya da az üreten atölyede 3 vardiyanın ürünü) vardiyadan sonra yığını en yakın, yeri olan depoya taşır; yığın bir yükü aştıysa vardiyadan önce de taşır. Yığın 2 yükü bulunca üretim durur. Bir yük: gıda 80, mal 30 birim (şantiye malzemesi 20).
+- **Atölye girdisi depodan gelir.** Atölyenin kendi girdi stoğu vardır (`Building.input`); 10 günlük ihtiyacın altına inince işçi en yakın, o maldan bulunduran depodan bir yük getirir. Ana girdi yoksa seçenek girdi getirilir.
+- **Her deponun kendi envanteri vardır** (`Building.inv`); köy toplamı `GameState.resources`, depoların toplamıdır. Taşınan mal belirli bir depoya girer ve belirli bir depodan çıkar. Yemek, aşınma, takas gibi sistemler toplamı değiştirir; envanterler toplama uydurulur (azalan miktar depolardan orantılı düşer, artan miktar yeri olan depolara girer). Depo doluysa yük yığına geri döner.
+- **Şantiye, orada çalışanların emeğiyle ilerler.** Şantiyede (yük bırakırken de) geçen her tick emek sayılır; inşaatçılar `BUILDER_EFFICIENCY` katıyla. Kimse yoksa şantiye ilerlemez. Kışın çiftçiler de şantiyeye gider.
+- **Boştaki köylüler yığın taşır.** Şantiye yoksa işi olmayan köylüler en dolu yığınları (en az 0,3 yük) depoya götürür; işçisi gitmiş binanın yığını da böyle boşalır.
+- Bot, lord bir mal istediğinde o malı üreten binaya (oduncu, taş ocağı, yakacak, kereste, tuğla, bira) ek işçi koyar.
+- Hız: A* sezgiseli düz kuş uçuşu mesafeye çevrildi (yolla bölünmüş tahmin aramayı çok genişletiyordu; bulunan yol en çok %30, pratikte çok az uzun olabilir). Yol maliyeti önbelleği yerleşim sürümüne değil yürünebilirlik izine bağlı (bina tamamlanınca silinmez). 100 yıllık büyük köy ~20 sn.
+- Elinde yük olan köylü ölür ya da köyü terk ederse yük stoğa döner; şantiye yükü şantiyenin ayrılmış payına döner.
+- Dinlenme artık ayak sayısına değil olasılığa bağlıdır (çalışanlar her turda 1/4, boştakiler 1/8). Av ve balıkta kalış süresi normal vardiyaya indi.
+- Bina kartı: depoda o deponun içeriği; atölyede girdi ve taşınmayı bekleyen ürün; işçilerin zamanının ne kadarının iş başında geçtiği.
+- Henüz aşama 3'te olmayanlar: tarla hasadı ve sürü ürünleri doğrudan depoya girer; şantiye malzemesi hâlâ yerleştirmede stoktan ayrılır (aşama 4–5).
+
+**Aşama 4 (yapıldı):** hane kilerleri ve acil ihtiyaçlar.
+- **Her hanenin kileri vardır** (`Household.pantry`). Evi olan aile önce kilerinden yer ve yakar. Kiler yetmezse eksiği köy deposundan aceleyle karşılar (`PANTRY_FALLBACK` = tamamı); bedeli "Kiler boş" mutsuzluğudur (eksiğin oranıyla, en çok −8). %80 denendi: depo doluyken bile açlık ölümleri çıktı. Evsiz aileler ortak stoktan yer.
+- **Kileri ev halkı doldurur.** Köylü depodan bir yük alıp eve taşır (gıda 80, yakacak 30 birim). Hedef 30 günlük ihtiyaçtır, gıdada en az bir dolu yük: yürüyüş uzun sürdüğü için seferler az ve dolu olmalı. Gıda, kilerde en az bulunan gruptan, köyde en çok bulunanı seçilir. Yakacak önümüzdeki soğuğa göredir; sonbahar ve kışta en az bir yük alınır, ilkbaharda odun evlerde birikmez.
+- **Kim taşır:** işi olmayanlar ve yaşlılar ev işi olarak (eksik bir yükün %60'ını bulunca); işçiler eve dinlenmeye giderken depoya uğrayarak. Kiler 4 günlüğün altına inerse aileden bir işçi işini bırakıp depoya koşar (acil görev); köyde getirmeye değecek kadar yoksa gitmez. Odun için acil sefer yalnızca kışın. Aynı haneye yolda bir yük varsa başka üye çıkmaz.
+- Sürgünler ilk ayın erzağını yanlarında getirir: kilerler dolu başlar. Kilerdeki gıda ambar hızında bozulur. Hane dağılınca kilerindekiler köy stoğuna döner; yetim çocuklar kileri yanlarında götürür; köyü terk eden aile kilerini de götürür.
+- Arayüz: üst çubuktaki ve ekonomi panelindeki gıda (ve "kaç ay yeter") kilerleri de sayar. Ev kartı her ailenin kilerini gösterir.
+- Bedeli: işçilerin zamanının ortalama ~%4–8'i (kışın daha çok) kiler yoluna gider; depoyu evlerin yakınına kurmak bu kaybı azaltır. Botlar gıda stoğunu kilerlerle birlikte sayar.
+- Denge (100 yıl, 4 bot × 8 tohum): 14 denetimin hepsi geçer; makul ve açgözlü bot hiçbir tohumda yok olmaz (makul nüfus medyanı 150, açgözlü 166). İlk koşuda makul bot bir tohumda (48514) yok oluyordu; sebep kiler değil hasattı: bot tarla başına en çok 2 işçi veriyordu, 8×8 tarlanın hasadı tam 60 gün sürüyordu ve hasat ortasında işçi olgun tarladan nadas tarlaya kayıyordu, ürün her yıl tarlada çürüyordu. Bot artık ekim ve hasat aylarında işi kalan tarlalara kalan güne yetecek kadar işçi verir (tarla kapasitesine kadar), işi olmayan tarlaların çiftçileri onlara geçer; gerçek oyuncunun yapacağı şey. Denenip geri alınanlar: hasatta çiftçilerin kiler seferine çıkmaması, botun yalnızca depoya bakması, düşük stokta daha sert tepki.
+
+**Aşama 5 (yapıldı):** hasat ve sürü ürünü taşınır.
+- **Hasat tarla kenarında birikir.** Hasat edilen ürün ambara değil tarlanın yığınına gider; çiftçiler vardiyadan sonra (yük dolacaksa) ambara taşır, boştaki köylüler de yardım eder. Yığın 4 yükü (320 birim; 8×8 tarla ~12 yük verir) bulunca hasat durur, ürün tarlada bekler ve Kasım'da çürür. Ambarın tarlalara yakın olması önem kazanır. Hasat bitince tarla kenarında kalan ürün hemen taşınır.
+- Hasat mevsiminde çiftçi ürün taşıyan işçi sayılır (tam emek eşiği %30); ekim ve büyüme mevsiminde taşıma yoktur (%22).
+- **Sürü ürünü merada birikir.** Süt, yün, yumurta ve kesilen hayvanın eti ve postu meranın yığınına gider; çoban depoya taşır. Yığın doluysa (2 yük) günlük ürün boşa gider.
+- **Bahçıvan kendi ürününü taşır** (aşama 3'te meyve yığına gidiyor ama yalnızca boştakiler taşıyordu).
+- **İş yerlerindeki yığınlarda bekleyen yiyecek açıkta bozulur** (açık hız).
+- Bot: ekim ve hasat aylarında işi kalan tarlalara kalan güne yetecek kadar çiftçi verir (bkz. aşama 4 denge notu).
+- Denge (100 yıl, 4 bot × 8 tohum): 14 denetimin hepsi geçer; makul ve açgözlü bot hiçbir tohumda yok olmaz (nüfus medyanı 153 / 149). Açlık ve soğuk ölümleri %0,5'ten %4'e çıktı (sınır %5), ortalama ömür 55,3 yıl (sınır 55): ikisi de sınıra yakın.
+- Şantiye malzemesi yerleştirmede ayrılmaya devam eder (aşama 2 kararı). Kayıt sürümü 1'de kalır (CLAUDE.md kural 4).
+
+**Aşamalar:** (1) konum, yol bulma ve görev döngüsü (yapıldı); (2) inşaat malzeme taşıma (yapıldı); (3) üretim ve depo envanterleri (yapıldı); (4) hane kilerleri, acil ihtiyaçlar (yapıldı); (5) hasat ve sürü ürününün taşınması, bot hasat ayarı (yapıldı). Hastanın şifacıya gitmesi de yapıldı (Bölüm 10). Eski kayıtlar dönüştürülmez: yayındaki oyunu yalnızca kullanıcı oynuyor ve her güncellemede baştan başlıyor.
 
 ---
 
@@ -313,6 +383,7 @@ Doğal sonuç:
   - **Karantina:** Göçmenleri reddetmek ya da tüccar karakolunu geçici kapatmak.
 - Bulaşıcı hastalık aynı ev içinde ve kalabalık iş yerlerinde yayılır.
 - ✅ **M5 uygulaması:** Öksürük soğuk aylarda kişi başına (ayın soğukluğuyla), ishal 25+ nüfusta hane başına (kalabalıkla artar, kuyu yarıçapında %85 azalır) kendiliğinden çıkar. Salgın yalnızca tüccar ve göçmenle gelir; köy içinde de yayılır, hastayı yatağa düşürür. Şifacı günde 8 hastaya bakar, hasta başı günde 0,1 şifalı ot harcar; bakılan hasta %35 hasar alır ve 1,6 kat hızlı iyileşir. İyileşen bağışıklık kazanır (öksürük 1, ishal 2, salgın 30 yıl). Şifalı ot toplayıcılardan (az), keşişten ve aktardan gelir.
+- ✅ **M9: hasta şifacıya yürür.** Hastalanan köylü (yatağa düşen dahil) en yakın, işçisi olan şifacı kulübesine gider, içeride muayene olur (~1 gün); yürüyebilen hasta sonra işine döner, yatağa düşen evde yatar. Şifacı ancak muayene olmuş hastaya bakar ve ot harcar; kulübe uzaksa bakım geç başlar. Köylü kartında "Şifacıya gidiyor / Şifacıda muayene oluyor" görünür.
 
 ---
 
@@ -384,7 +455,7 @@ Doğal sonuç:
 
 ### 12.3 Kademe 2 — Kasaba
 - Taş ev, bıçkıhane, tuğla fırını
-- Maden, izabe ocağı, dokumacı
+- Maden, kömür ocağı, izabe ocağı, dokumacı
 - Bira evi, meyhane, tütsühane, peynirhane
 - Tüccar karakolu
 - Kilise, manastır (bilgi üretimi)
@@ -463,7 +534,7 @@ Sürgün edilen aileler, vadinin bağlı olduğu bir lordun topraklarına yerle�
 | Olay | Sıklık | Önlem |
 |---|---|---|
 | Sert kış | Yaz sonunda duyurulur | Yakacak, taş ev, giysi |
-| Kuraklık | İlkbaharda belirtisi görülür | Ürün çeşitliliği, sulama (ileride), stok |
+| Kuraklık | İlkbaharda belirtisi görülür | Ürün çeşitliliği, stok |
 | Salgın | Nadir | Kuyu, şifacı, karantina |
 | Yangın | Kalabalık ahşap yapılarda | Kuyu, aralıklı yerleşim |
 | Kurtlar | Otlak hayvanlarına saldırır | Çit, çoban |
@@ -516,7 +587,8 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için (✅ Ekonomi → Tahminler, M4
   - Uzun bas: bilgi.
 - ✅ **Masaüstü:** WASD/oklar, fare tekerleği, Q/E ile döndürme. Kısayollar: B inşa, J işler, K köy, G ekonomi, N bildirimler, Y yol, Esc menü/kapat.
 - ✅ **İki düzen, tek kod:** Ekran 900 px'ten darsa telefon düzeni (alt sekme çubuğu ekrana yayılır, paneller alttan çekmece olarak açılır, aynı anda tek şey görünür). Genişse masaüstü düzeni (paneller sağa yaslanır, bina kartı solda, köy günlüğü sol altta; harita ile yan yana kullanılır). Yatay telefonda (yükseklik 500 px'ten az) üst çubuk ve kaynak çipleri tek satıra iner, alt çubuk küçülüp ortaya toplanır, paneller sağdan açılır.
-- ✅ **Üst çubuk tek düzende (M7):** Kaynak çipleri hiçbir ekranda yana kaydırılmaz; hepsi aynı anda görünür. Masaüstünde çip simge + etiket + değer + ayrıntı satırıyla tek sırada durur. Telefonda (dikey ve yatay) çipler eşit genişlikte tek sıraya dizilir: simge üstte, değer altta; etiket ve ayrıntı satırı gizlenir, dokununca ilgili panel açılır. Tarih ve hız düğmeleri her düzende en üst sırada.
+- ✅ **Üst çubuk tek düzende (M7):** Kaynak çipleri hiçbir ekranda yana kaydırılmaz; hepsi aynı anda görünür. Masaüstünde çip simge + etiket + değer + ayrıntı satırıyla tek sırada durur. Telefonda (dikey ve yatay) çipler eşit genişlikte tek sıraya dizilir: simge üstte, değer altta; etiket ve ayrıntı satırı gizlenir, dokununca ilgili panel açılır. Tarih ve hız düğmeleri her düzende en üst sırada. Geniş masaüstünde (1400 px ve üstü) çipler tarih ile hız düğmelerinin arasına, aynı satıra çıkar; üst çubuk tek satırdır.
+- ✅ **Alt çubuk tek satır:** altı panel düğmesi ve Menü (7 düğme) her ekranda tek satırdadır. İnşaat yerleştirme çubuğu alt çubuğun önünde ve üstünde durur; onay düğmesi hiçbir zaman örtülmez.
 - 💡 **Arayüz** prototipin parşömen stilini korur:
   - **Üst çubuk:** Tarih/mevsim, hız, kritik kaynaklar, uyarı zili.
   - ✅ **Alt menü:** İnşa, İşler (meslek başına − / + ile işçi isteği), Köy (özet, yaş piramidi, köylü listesi), Ekonomi (stoklar ve 12 aylık değişim, tahminler, grafikler), Bildirimler, Menü. Teknoloji M6'da eklenecek.
@@ -615,7 +687,8 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için (✅ Ekonomi → Tahminler, M4
 | **M5 — Hayatın dokusu** | Hastalık, mutluluk, şapel/meyhane, göç, olaylar, ticaret | 3 saatlik oyun testi ilginç geçiyor |
 | **M6 — İlerleme** | Kademeler, teknoloji ağacı, ev yükseltme, uzun vadeli hedef | 20 saatlik kayıtta hedef kalıyor |
 | **M7 — Grafik ve ses** | Kodla üretilen low-poly modeller, mevsim ve hava görselleri, ışık, sentezlenmiş ses ve müzik, ayarlar | Telefonda 30+ FPS, tüm binalar ve mevsimler okunaklı |
-| **M8 — Cila ve yayın** | PWA, performans, öğretici rehber, yayın | İlk halka açık sürüm |
+| **M8 — Cila ve yayın** | PWA, performans, öğretici rehber, yayın, köylü kartı ve takip | İlk halka açık sürüm |
+| **M9 — Yaşayan köylüler** | Köylü konumu ve görevi durumda, yol bulma, elle taşıma, depo envanterleri, malzemeli inşaat, hane stokları (Bölüm 7.7) | Görünen her iş üretimin kendisi; denge denetimleri geçiyor; eski kayıtlar açılıyor |
 
 ---
 
@@ -697,6 +770,21 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için (✅ Ekonomi → Tahminler, M4
 - PWA ek paket olmadan, kendi service worker'ımızla. Yeni sürüm oyun ortasında devreye girmez (Bölüm 21).
 - Kalite otomatik yalnızca aşağı iner ve yalnızca oyuncu kaliteyi kendisi seçmediyse (Bölüm 21).
 - Köylüler artık görünür iş yapar (alet sallama, depoya taşıma, şantiyeye malzeme, kuyudan su). Kullanıcı isteği; GDD 7.4'teki "tam lojistik yok" kararı korunarak yalnızca görsel yapıldı (Bölüm 19).
+- Köylüye dokununca kart (şu an ne yapıyor, ihtiyaçlar) ve "Takip et" kamerası eklendi (Bölüm 7.7).
+- M9 aşama 1: köylülerin görev döngüsü render'dan simülasyona taşındı. Hareket ekonomiyi henüz etkilemez ve `GameState.rng`'yi kullanmaz; yürüme maliyeti kapılar arası A* + kuş uçuşu kalanla hesaplanır (Bölüm 7.7). Kayıt sürümü artmadı: alan isteğe bağlı, eski kayıtta ilk adımda doldurulur.
+- **Tam lojistik kararı değişti:** köylüler gerçek ajan olacak; mallar elde taşınacak, depoların ayrı envanteri olacak, inşaat malzeme gelmeden ilerlemeyecek (Bölüm 7.4, 7.7, M9). Kullanıcı isteği: "görünen insanlar gerçekten orada yaşayan kimseler" olmalı.
+- M9 aşama 3: emek iş başında geçen zamandan gelir; ürün iş yerindeki yığından depoya taşınır, atölye girdisi depodan getirilir; her deponun kendi envanteri var; şantiye orada çalışanlarla ilerler. Boştaki köylüler yığın taşır. Hasat ve sürü ürünü şimdilik doğrudan depoya girer. A* sezgiseli hız için kuş uçuşuna çevrildi (Bölüm 7.7).
+- M9 aşama 4: her hanenin kileri var; aile önce kilerinden yer ve yakar, kiler boşsa eksiği köy deposundan karşılar ve mutsuz olur. Ev halkı depodan eve dolu yükler taşır; işçiler dinlenmeye giderken depoya uğrar, kiler 4 günlüğün altına inerse acil sefere çıkar. Gıda göstergesi kilerleri de sayar (Bölüm 7.7).
+- M9 aşama 5: hasat tarla kenarında, sürü ürünü merada birikir; çiftçi ve çoban depoya taşır, yığın dolunca hasat durur. Bahçıvan kendi ürününü taşır; yığınlardaki yiyecek açıkta bozulur (Bölüm 7.7).
+- Kömür eklendi: kömür ocağı kütükten kömür yapar, izabe ocağı yalnızca kömürle yanar. Kömür yalnızca sanayide kullanılır; evde yakılmaz. **Mum olmayacak.** **Tarla, bahçe ve hayvan sulaması olmayacak:** bunlar kendiliğinden olur (kullanıcı kararı, gereksiz ayrıntı istenmiyor).
+- M9: hasta köylü şifacı kulübesine yürüyüp muayene olur; şifacı ancak muayene olan hastaya bakar (Bölüm 10). Muayeneden sonra evde uzun yatmak (5–8 gün) kışın öksürükte iş gücünü çökertti; yalnızca yatağa düşen yatar.
+- İşçisi olmayan binanın yığını azsa da (1 birimden) boştaki köylülerce taşınır; önceden 9 birimin altı sonsuza dek kalıyordu (deri tabakhanede takılıyordu).
+- Denge botu: yakacak stoğuna kilerleri ve yoldaki yükü de sayar (yalnızca depoya bakınca kışa doğru herkesi oduna verip giysi zincirini aç bırakıyordu; aşama 4'ten beri artan soğuk ölümlerinin sebebi). Atölye kararında o atölyenin kendi yığınını saymaz; giysi zincirini hedefin iki katına kadar sürekli çalıştırır. Denge: 14 denetimin hepsi geçer, açlık + soğuk ölümleri %0,5, giysisiz %1,8.
+- Kayıt dönüştürme yazılmaz: yayındaki oyunu yalnızca kullanıcı oynuyor ve her güncellemeden sonra baştan başlıyor. Kayıt sürümü 1'de kalır.
+- Öğretici rehber M9'a göre güncellendi: malzeme taşıma, hasatta ek çiftçi, ambarı tarlalara yakın kurma, "Her şey elde taşınır" adımı, şifacı ve kömür ocağı.
+- Denge botu: ekim ve hasat aylarında işi kalan tarlalara kalan güne yetecek kadar çiftçi verir (tarla başına 2 sınırı bu aylarda kalkar). Zayıf vadide yok oluşun sebebi tarlada çürüyen hasattı; gerçek oyuncu bunu iş gücünü kaydırarak çözer (Bölüm 7.7).
+- M9 aşama 2: inşaat malzemesi köylülerce taşınır; şantiye gelen malzeme oranında ilerler. Malzeme yerleştirmede ayrılmaya devam eder (ekonomi ve botlar aynı kalır, yıkımda iade doğru olur). İnşaat yaklaşık 3 kat yavaşladı; yürüme biraz hızlandırıldı (Bölüm 7.7).
+- Masaüstü: alt çubuk 7 düğmeyle tek satır (Menü ikinci satıra düşüp onay düğmesini örtüyordu), geniş ekranda üst çubuk tek satır (Bölüm 18).
 - Yayın yeri: **GitHub Pages** (https://ysfplvc.github.io/surgun/). Depo herkese açık (github.com/ysfplvc/surgun); commit e-postası GitHub'ın gizli noreply adresine çevrildi. main dalına her gönderimde GitHub Actions test eder, derler ve yayınlar.
 
 ## 24. Açık sorular

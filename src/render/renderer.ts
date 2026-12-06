@@ -253,6 +253,44 @@ export class GameRenderer {
     return null;
   }
 
+  /**
+   * Ekrandaki noktaya en yakın köylü (dokunma için cömert bir yarıçapla).
+   * Binaya girmiş köylüler seçilmez.
+   */
+  pickCitizen(clientX: number, clientY: number, radiusPx = 26): number | null {
+    if (!this.world) return null;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const v = new THREE.Vector3();
+    let best: number | null = null;
+    let bestD = radiusPx * radiusPx;
+    for (const a of this.world.citizens.visibleAgents()) {
+      v.set(a.x, 0.3, a.z).project(this.isoCamera.camera);
+      const sx = rect.left + ((v.x + 1) / 2) * rect.width;
+      const sy = rect.top + ((1 - v.y) / 2) * rect.height;
+      const d = (sx - clientX) ** 2 + (sy - clientY) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        best = a.id;
+      }
+    }
+    return best;
+  }
+
+  /** Seçili köylünün ayağının altında halka. */
+  selectCitizen(id: number | null): void {
+    if (this.world) this.world.citizens.selectedId = id;
+  }
+
+  /** Takip kamerası: köylünün bulunduğu yere yumuşakça kayar. Köylü görünmüyorsa false. */
+  followCitizen(id: number, dt: number): boolean {
+    const p = this.world?.citizens.positionOf(id);
+    if (!p) return false;
+    const f = this.isoCamera.focus;
+    const k = Math.min(1, dt * 4);
+    this.isoCamera.panTo(f.x + (p.x - f.x) * k, f.z + (p.z - f.z) * k);
+    return true;
+  }
+
   /** Ekrandaki noktanın altındaki karo. */
   pickTile(clientX: number, clientY: number): { x: number; y: number } | null {
     this.aim(clientX, clientY);

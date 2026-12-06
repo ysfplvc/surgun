@@ -24,6 +24,7 @@ export type BuildingType =
   | 'quarry'
   | 'iron_mine'
   | 'smelter'
+  | 'charcoal_kiln'
   | 'blacksmith'
   | 'tannery'
   | 'tailor'
@@ -258,6 +259,16 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     size: { w: 2, h: 2 },
     category: 'crafts',
     job: 'smelter',
+    maxWorkers: 2,
+  },
+  charcoal_kiln: {
+    nameKey: 'building.charcoal_kiln',
+    tier: 1,
+    cost: { logs: 12, stone: 8 },
+    buildWork: 15,
+    size: { w: 2, h: 2 },
+    category: 'crafts',
+    job: 'collier',
     maxWorkers: 2,
   },
   blacksmith: {

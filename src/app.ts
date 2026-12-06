@@ -39,6 +39,8 @@ import {
 import { activeAlerts, type Alert } from './sim/forecast';
 import type { Site } from './sim/entities';
 import { buildingAt, footprintOf, maxWorkersOf, placementProblem } from './sim/placement';
+import { findCitizen } from './sim/queries';
+import { agentActivity } from './sim/systems/agents';
 import { planRoad, roadLine } from './sim/roads';
 import { createInitialState, FixedStepClock, runTicks } from './sim/simulation';
 import type { GameState, Speed } from './sim/state';
@@ -56,6 +58,7 @@ import { BuildingCard } from './ui/building-card';
 import { BUILDING_ICONS, BuildMenu, costText, materialsText, PlacementBar } from './ui/build-menu';
 import { toast } from './ui/dom';
 import { Hud } from './ui/hud';
+import { FollowPill } from './ui/follow-pill';
 import { Tutorial } from './ui/tutorial';
 import { PerfMonitor } from './ui/perf-monitor';
 import { GameMenu, MainMenu, SavePanel, SettingsPanel } from './ui/menus';
@@ -117,12 +120,17 @@ export class App {
   private readonly tutorial: Tutorial;
   private readonly perf: PerfMonitor;
   private readonly decisionDialog: DecisionDialog;
+  private readonly followPill: FollowPill;
+  /** Kameranın izlediği köylü. */
+  private followId: number | null = null;
 
   constructor(canvasHost: HTMLElement, uiRoot: HTMLElement) {
     this.state = createInitialState(randomSeed());
     this.renderer = new GameRenderer(canvasHost);
     this.renderer.setWorld(this.state);
     this.renderer.isoCamera.onTap = (x, y) => this.onTap(x, y);
+    this.renderer.isoCamera.onUserPan = () => this.stopFollow();
+    this.followPill = new FollowPill(uiRoot, () => this.stopFollow());
 
     this.hud = new Hud(uiRoot, {
       setSpeed: (s) => (this.speed = s),
@@ -142,6 +150,9 @@ export class App {
         this.renderer.focusTile(x, y);
         if (MOBILE_QUERY.matches) this.openPanel(null);
       },
+      activity: (id) => this.citizenActivity(id),
+      selectCitizen: (id) => this.renderer.selectCitizen(id ?? this.followId),
+      follow: (id) => this.startFollow(id),
       close,
     });
     this.alertsPanel = new AlertsPanel(uiRoot, {
@@ -306,6 +317,7 @@ export class App {
       this.checkAutosave();
     }
     if (this.placing) this.updatePlacement();
+    if (this.followId !== null) this.updateFollow(dt);
     this.renderer.render(this.state, dt, speed);
     this.updateAudio(speed);
     if (this.playing) {
@@ -352,6 +364,7 @@ export class App {
     this.lastSeasonKey = seasonKey(state);
     this.stopPlacing();
     this.selectBuilding(null);
+    this.stopFollow();
     this.renderer.setWorld(state);
     this.audio.reset(state);
     this.tutorial.begin(state, fresh);
@@ -550,6 +563,15 @@ export class App {
 
   private onTap(clientX: number, clientY: number): void {
     if (!this.playing) return;
+    if (!this.placing) {
+      // Binanın üstündeki köylü ancak tam üstüne dokunulursa seçilir; yoksa bina seçilir.
+      const onBuilding = this.renderer.pickBuilding(clientX, clientY) !== null;
+      const citizen = this.renderer.pickCitizen(clientX, clientY, onBuilding ? 12 : 26);
+      if (citizen !== null) {
+        this.selectCitizen(citizen);
+        return;
+      }
+    }
     const tile = this.renderer.pickTile(clientX, clientY);
     if (!tile) return;
     const p = this.placing;
@@ -569,6 +591,46 @@ export class App {
       return;
     }
     this.selectBuilding(this.renderer.pickBuilding(clientX, clientY) ?? buildingAt(this.state, tile.x, tile.y)?.id ?? null);
+  }
+
+  private citizenActivity(id: number): { key: string; place?: string } | null {
+    const c = findCitizen(this.state, id);
+    return c ? agentActivity(this.state, c) : null;
+  }
+
+  /** Haritada dokunulan köylünün kartını açar. */
+  private selectCitizen(id: number): void {
+    this.selectBuilding(null);
+    if (this.followId !== null && this.followId !== id) this.stopFollow();
+    this.openPanel('village');
+    this.villagePanel.showCitizen(id);
+  }
+
+  private startFollow(id: number): void {
+    this.followId = id;
+    this.renderer.selectCitizen(id);
+    this.selectBuilding(null);
+    if (MOBILE_QUERY.matches) this.openPanel(null);
+  }
+
+  private stopFollow(): void {
+    if (this.followId === null) return;
+    this.followId = null;
+    this.followPill.hide();
+    if (this.openPanelId !== 'village') this.renderer.selectCitizen(null);
+  }
+
+  private updateFollow(dt: number): void {
+    const id = this.followId!;
+    const c = findCitizen(this.state, id);
+    if (!c || !this.renderer.followCitizen(id, dt)) {
+      this.stopFollow();
+      toast(t('follow.lost'));
+      return;
+    }
+    const a = agentActivity(this.state, c);
+    const what = a ? (a.place ? `${t(a.key)} · ${t(a.place)}` : t(a.key)) : '';
+    this.followPill.show(`${c.firstName} ${c.familyName}`, what, () => this.selectCitizen(id));
   }
 
   private selectBuilding(id: number | null): void {

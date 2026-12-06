@@ -40,6 +40,8 @@ export interface HappinessContext {
   /** Köylü kimliği → bugünkü yürüme verimi (yalnızca çalışanlar). */
   travel: Map<number, number>;
   population: number;
+  /** Hane kimliği → kilerin dünkü eksik oranı. */
+  shortfall: Map<number, number>;
 }
 
 export function happinessContext(
@@ -57,6 +59,7 @@ export function happinessContext(
     occupancy: occupancyByHome(state),
     travel,
     population: state.citizens.length,
+    shortfall: new Map(state.households.map((h) => [h.id, h.shortfall ?? 0])),
   };
 }
 
@@ -79,6 +82,8 @@ export function happinessFactors(state: GameState, c: Citizen, ctx: HappinessCon
     const cap = BUILDINGS[home.type].housing?.capacity ?? 1;
     if ((ctx.occupancy.get(home.id) ?? 0) > cap) add('happy.crowded', HAPPINESS.crowded);
     if (ctx.coldHomes.has(home.id)) add('happy.cold', HAPPINESS.cold);
+    const short = c.householdId !== null ? ctx.shortfall.get(c.householdId) ?? 0 : 0;
+    if (short > 0) add('happy.emptyPantry', HAPPINESS.emptyPantry * Math.min(1, short));
     if (ctx.coverage.chapel.has(home.id)) add('happy.chapel', HAPPINESS.chapel);
     if (ctx.coverage.tavern.has(home.id)) add('happy.tavern', HAPPINESS.tavern);
     if (home.type === 'stone_house') add('happy.stoneHouse', HAPPINESS.stoneHouse);

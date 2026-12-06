@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CARRY_LOAD_FOOD, PILE_LOADS } from '../src/data/agents';
 import { TICKS_PER_DAY, TICKS_PER_MONTH } from '../src/data/calendar';
 import {
   BRIDGE_COST,
@@ -21,7 +22,7 @@ import { costOf, findSite, layoutGrids, maxWorkersOf, placementProblem } from '.
 import { planRoad, roadLine } from '../src/sim/roads';
 import { createInitialState, runTicks } from '../src/sim/simulation';
 import type { GameState } from '../src/sim/state';
-import { storageUse, store } from '../src/sim/storage';
+import { depositAt, storageUse, store, storeBuildings } from '../src/sim/storage';
 import { dailyConsumption } from '../src/sim/systems/consumption';
 import { monthlyFarming } from '../src/sim/systems/farming';
 import { travelFactor } from '../src/sim/systems/logistics';
@@ -61,17 +62,21 @@ function riverCrossing(s: GameState): { y: number; landBefore: number; landAfter
 }
 
 describe('depolama (GDD 7.4)', () => {
-  it('depo doluysa üretim durur, var olan stok silinmez', () => {
+  it('depo doluysa ürün giremez; iş yerindeki yığın dolunca üretim durur, stok silinmez', () => {
     const s = createInitialState(1);
     emptyResources(s);
     const cap = storageUse(s).capacity;
     const total = cap.general + cap.food + cap.goods;
     s.resources.wheat = total; // her yer dolu
+    const store = storeBuildings(s)[0]!;
+    expect(depositAt(s, store, 'fruit', 10)).toBe(0);
     const hut = s.buildings.find((b) => b.type === 'gatherer_hut')!;
+    const full = PILE_LOADS * CARRY_LOAD_FOOD;
+    hut.pile = { fruit: full };
     runProduction(s, { month: 4, effort: new Map([[hut.id, 3]]), laborEffort: 0 });
+    expect(hut.pile.fruit).toBe(full);
     expect(s.resources.fruit).toBe(0);
     expect(s.resources.wheat).toBe(total);
-    expect(s.stats.storageBlocked).toBeGreaterThan(0);
   });
 
   it('ambar yalnızca gıda, depo yalnızca mal alır; genel alan ikisine de yeter', () => {
@@ -217,14 +222,15 @@ describe('ekmek', () => {
   it('fırıncı un ve yakacak olmadan ekmek yapamaz (kaynak korunumu)', () => {
     const s = createInitialState(8);
     emptyResources(s);
-    s.resources.flour = 100;
     const bakery = createBuilding(s, 'bakery', true, findSite(s, 'bakery')!);
+    bakery.input = { flour: 100 };
     runProduction(s, { month: 4, effort: new Map([[bakery.id, 1]]), laborEffort: 0 });
-    expect(s.resources.bread).toBe(0);
-    s.resources.firewood = 100;
+    expect(bakery.pile?.bread ?? 0).toBe(0);
+    bakery.input.firewood = 100;
     runProduction(s, { month: 4, effort: new Map([[bakery.id, 1]]), laborEffort: 0 });
-    expect(s.resources.bread).toBeGreaterThan(0);
-    expect(s.resources.flour + s.resources.bread).toBeCloseTo(100);
+    const bread = bakery.pile?.bread ?? 0;
+    expect(bread).toBeGreaterThan(0);
+    expect((bakery.input.flour ?? 0) + bread).toBeCloseTo(100);
   });
 });
 

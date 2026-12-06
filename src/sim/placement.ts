@@ -64,6 +64,31 @@ export function layoutGrids(state: GameState): Grids {
   return grids;
 }
 
+const walkKeys = new WeakMap<Grids, string>();
+
+/**
+ * Yürünebilirlik izi: engel ve yol karolarının özeti. Bina tamamlanınca ya da ev
+ * yükseltilince yerleşim sürümü artar ama yürünebilirlik değişmez (şantiye de engeldir);
+ * yol maliyeti önbellekleri bu ize bağlanır ki boşuna silinmesin.
+ */
+export function walkKey(state: GameState): string {
+  const grids = layoutGrids(state);
+  let key = walkKeys.get(grids);
+  if (key === undefined) {
+    let h1 = 0x811c9dc5;
+    let h2 = 0x01000193;
+    for (let i = 0; i < grids.blocking.length; i++) {
+      const v = (grids.blocking[i] !== 0 ? 1 : 0) | (grids.road[i] ? 2 : 0);
+      if (v === 0) continue;
+      h1 = Math.imul(h1 ^ (i * 4 + v), 0x01000193);
+      h2 = Math.imul(h2 ^ (i * 7 + v * 13), 0x5bd1e995) + 0x7f4a7c15;
+    }
+    key = (h1 >>> 0).toString(36) + ':' + (h2 >>> 0).toString(36);
+    walkKeys.set(grids, key);
+  }
+  return key;
+}
+
 /** Her karoda duran binanın kimliği (0 = boş). */
 export function occupancyGrid(state: GameState): Int32Array {
   return layoutGrids(state).occupancy;

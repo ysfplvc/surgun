@@ -2,27 +2,37 @@ import { BUILDINGS } from '../../data/buildings';
 import { JOBS } from '../../data/jobs';
 import { isFood, type ResourceId } from '../../data/resources';
 import { YEAR_TYPES } from '../../data/weather';
-import type { GameState } from '../state';
-import { roomFor, store } from '../storage';
+import { PILE_LOADS } from '../../data/agents';
+import type { Building, GameState } from '../state';
+import { loadOf } from './agents';
 import { cutWood, deplete, naturalFactor, plantTrees } from './nature';
 import { techJobBonus, techOutputBonus } from '../progress';
 
 type Recipe = Partial<Record<ResourceId, number>>;
 
-/** Bu tarifle en fazla kaç "iş birimi" yapılabilir (girdi stoğuna göre)? */
-function recipeLimit(state: GameState, recipe: Recipe, reserved?: Recipe, reservedScale = 0): number {
+/** Bu tarifle en fazla kaç "iş birimi" yapılabilir (atölyedeki girdiye göre)? */
+function recipeLimit(stock: Recipe, recipe: Recipe, reserved?: Recipe, reservedScale = 0): number {
   let limit = Infinity;
   for (const [res, perDay] of Object.entries(recipe) as [ResourceId, number][]) {
-    const have = state.resources[res] - (reserved?.[res] ?? 0) * reservedScale;
+    const have = (stock[res] ?? 0) - (reserved?.[res] ?? 0) * reservedScale;
     if (perDay > 0) limit = Math.min(limit, Math.max(0, have) / perDay);
   }
   return limit;
 }
 
-function consume(state: GameState, recipe: Recipe, scale: number): void {
+function consume(stock: Recipe, recipe: Recipe, scale: number): void {
   for (const [res, perDay] of Object.entries(recipe) as [ResourceId, number][]) {
-    state.resources[res] = Math.max(0, state.resources[res] - perDay * scale);
+    const v = (stock[res] ?? 0) - perDay * scale;
+    if (v > 1e-9) stock[res] = v;
+    else delete stock[res];
   }
+}
+
+/** Ürünü iş yerindeki yığına koyar (köylüler depoya taşır, M9 aşama 3). */
+export function toPile(b: Building, res: ResourceId, n: number): void {
+  if (n <= 0) return;
+  const pile = (b.pile ??= {});
+  pile[res] = (pile[res] ?? 0) + n;
 }
 
 /**
@@ -40,7 +50,8 @@ export interface WorkDay {
 /**
  * Çiftçi dışındaki üretim binalarını çalıştırır.
  *  - Girdi yetmezse yetecek kadar üretir (kaynak korunumu).
- *  - Depoda yer yoksa üretim o kadar azalır (GDD 7.4); girdi boşa harcanmaz.
+ *  - Girdi atölyenin kendi stoğundan (b.input) gelir; köylüler depodan getirir (M9 aşama 3).
+ *  - Ürün iş yerindeki yığına (b.pile) gider, köylüler depoya taşır; yığın dolunca üretim durur.
  *  - Doğadan toplayanlar haritadaki stoğa bağlıdır (orman, av, balık).
  */
 export function runProduction(state: GameState, day: WorkDay): void {
@@ -69,19 +80,19 @@ export function runProduction(state: GameState, day: WorkDay): void {
     // Girdi sınırı: ana tarif yetmezse kalanı seçenek tarifle (M6: terzi kumaş, tütsücü balık...).
     let mainScale = 0;
     let altScale = 0;
+    const stock: Recipe = job.input ? (b.input ??= {}) : {};
     if (job.input) {
-      mainScale = Math.min(scale, recipeLimit(state, job.input));
-      if (job.altInput && mainScale < scale) altScale = Math.min(scale - mainScale, recipeLimit(state, job.altInput, job.input, mainScale));
+      mainScale = Math.min(scale, recipeLimit(stock, job.input));
+      if (job.altInput && mainScale < scale) altScale = Math.min(scale - mainScale, recipeLimit(stock, job.altInput, job.input, mainScale));
       scale = mainScale + altScale;
     }
-    // Depo sınırı: ana ürünün sığacağı kadar üret. Yan ürün (avcının postu)
-    // sığmazsa atılır, işi durdurmaz.
+    // Yığın sınırı: iş yerindeki yığın doluysa (taşıyan yok, depolar dolu) üretim durur.
+    // Yan ürün (avcının postu) yığını durdurmaz.
     const [main, mainPerDay] = (Object.entries(job.output) as [ResourceId, number][])[0] ?? [];
     if (main && mainPerDay && mainPerDay > 0) {
-      const room = roomFor(state, main);
+      const room = Math.max(0, PILE_LOADS * loadOf(main) - (b.pile?.[main] ?? 0));
       const perDay = mainPerDay * techOutputBonus(state, main);
       if (perDay * scale > room) {
-        state.stats.storageBlocked += perDay * scale - room;
         const keep = room / perDay / Math.max(1e-12, scale);
         scale *= keep;
         mainScale *= keep;
@@ -98,11 +109,12 @@ export function runProduction(state: GameState, day: WorkDay): void {
       if (scale <= 1e-9) continue;
     }
 
-    if (job.input) consume(state, job.input, mainScale);
-    if (job.altInput && altScale > 0) consume(state, job.altInput, altScale);
+    if (job.input) consume(stock, job.input, mainScale);
+    if (job.altInput && altScale > 0) consume(stock, job.altInput, altScale);
     let caught = 0;
     for (const [res, perDay] of Object.entries(job.output) as [ResourceId, number][]) {
-      const put = store(state, res, perDay * scale * techOutputBonus(state, res));
+      const put = perDay * scale * techOutputBonus(state, res);
+      toPile(b, res, put);
       if (isFood(res)) caught += put;
     }
     if (job.source === 'game' || job.source === 'fish') deplete(state, b, caught);

@@ -38,6 +38,7 @@ const WORK_SOUNDS: Partial<Record<BuildingType, WorkSound>> = {
   forester_lodge: 'chop',
   blacksmith: 'clang',
   smelter: 'clang',
+  charcoal_kiln: 'chop',
   quarry: 'knock',
   iron_mine: 'knock',
   clay_pit: 'knock',

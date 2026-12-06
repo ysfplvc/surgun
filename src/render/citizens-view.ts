@@ -1,73 +1,44 @@
 import * as THREE from 'three';
-import { BUILDINGS, type BuildingType } from '../data/buildings';
-import { MAP_SIZE, TERRAIN } from '../data/map';
-import { AGE_CHILD, AGE_WORK } from '../data/population';
-import { dateFromTick } from '../sim/calendar';
-import { inBounds, tileIndex, type WorldMap } from '../sim/map';
+import { TICKS_PER_REAL_SECOND_AT_1X } from '../data/calendar';
+import { ROAD_SPEED } from '../data/economy';
+import { MAP_SIZE } from '../data/map';
+import { AGE_WORK } from '../data/population';
+import { type WorldMap } from '../sim/map';
 import { findPath, type Tile } from '../sim/pathfinding';
-import { buildingRect, doorTile, isWalkable, layoutGrids, villageCenter, type Grids } from '../sim/placement';
+import { layoutGrids, type Grids } from '../sim/placement';
 import { ageOf } from '../sim/queries';
-import type { Building, Citizen, GameState } from '../sim/state';
-import { canWork } from '../sim/systems/workforce';
+import type { Act, AgentLeg, AgentPoint, Carry, GameState } from '../sim/state';
 import { tileToWorldX, tileToWorldZ } from './coords';
 import { coloredMerge, GEO } from './kit';
 
 /**
- * Köylülerin görünen yaşamı (M7, iş görünümü M8).
+ * Köylülerin görünen yaşamı (M7; M9'dan beri simülasyondaki köylülerin kendisi).
  *
- * Köylüler rollerine göre görev zinciri izler: oduncu ormanda balta sallar ve kütüğü
- * depoya taşır, çiftçi tarlada çapa vurur, inşaatçı depodan malzeme alıp şantiyede
- * çekiç sallar, ev halkı kuyudan su ve depodan erzak taşır, çocuklar evin çevresinde oynar.
- *
- * Bu YALNIZCA görseldir (GDD 7.4: malların tek tek taşındığı tam lojistik yok). Üretim
- * simülasyonda hesaplanır; yürüme mesafesinin üretime etkisi `sim/systems/logistics.ts`'te.
- * Görsel rastgelelik Math.random ile yapılır; simülasyonu etkilemez.
+ * Köylünün nereye gittiği, ne zaman varacağı, orada ne yaptığı ve ne taşıdığı
+ * simülasyondadır (`Citizen.agent`, sim/systems/agents.ts). Burada yalnızca çizilir:
+ * yolculuk için ekrandaki karo yolu A* ile bulunur ve köylü bu yolu, simülasyonun
+ * verdiği çıkış-varış süresine sığacak hızla yürür. Render durumu değiştirmez.
  */
 
-const WALK_SPEED = 1.4; // karo / saniye (1x hızda)
-/** Yük taşırken biraz daha yavaş. */
-const CARRY_SPEED = 1.1;
 const MAX_PATHS_PER_FRAME = 8;
 const CAPACITY = 2048;
 
-/** Elde/sırtta taşınan yük. */
-type Carry = 'log' | 'sack' | 'stone' | 'bucket' | 'basket' | 'bundle';
-/** Varınca yapılan iş (alet ve gövde hareketi). */
-type Act = 'chop' | 'hammer' | 'dig' | 'mine' | 'gather' | 'fish' | 'none';
-
-interface Leg {
-  tile: Tile;
-  /** Varınca kalma süresi (oyun saniyesi). */
-  stay: number;
-  /** Varınca binaya girip görünmez olsun mu. */
-  hide: boolean;
-  /** Bu yolu yürürken taşınan yük. */
-  carry?: Carry;
-  /** Varınca yapılan iş. */
-  act?: Act;
-}
-
-type Phase = 'idle' | 'walking' | 'staying';
-
-interface Agent {
+/** Bir köylünün ekrandaki hâli (simülasyondan türetilir, durumda saklanmaz). */
+interface View {
   id: number;
   x: number;
   z: number;
-  path: Tile[];
-  pathIndex: number;
-  phase: Phase;
-  stayLeft: number;
   hidden: boolean;
-  /** Sıradaki ayaklar (görev zinciri). */
-  legs: Leg[];
-  /** Şu anki ayak (yürünen ya da varılıp kalınan). */
-  leg: Leg | null;
-  /** Ev ile iş arasında gidip gelme sırası. */
-  cycle: number;
+  walking: boolean;
+  working: boolean;
+  leg: AgentLeg | null;
+  /** Yolu bulunmuş yolculuğun çıkış tick'i (-1: yok). */
+  pathFor: number;
+  path: Tile[] | null;
+  /** Yol düğümlerine kadar biriken yürüme maliyeti. */
+  cum: number[];
   bob: number;
-  /** İş hareketinin evresi (alet sallama). */
   work: number;
-  /** Baktığı yön (radyan, y ekseni çevresinde). */
   heading: number;
 }
 
@@ -79,8 +50,6 @@ const HAIR = [0x3a2a1e, 0x5a3c22, 0x8a6a3a, 0x2a2420, 0xb08850];
 const HIP = 0.24;
 /** Aletin tutulduğu omuz noktası (gövde koordinatı; model +x yönüne bakar). */
 const SHOULDER = new THREE.Vector3(0.02, 0.3, 0.14);
-
-const STORAGE_TYPES: readonly BuildingType[] = ['town_square', 'stockpile', 'granary', 'storehouse'];
 
 // ---------- Geometriler ----------
 
@@ -126,7 +95,7 @@ const WOOD = 0x8a6038;
 const IRON = 0x7a7e84;
 
 /** Aletler omuzdan aşağı sarkacak biçimde kurulur (sap -y yönünde, uç öne bakar). */
-const TOOL_GEOMETRY: Record<Exclude<Act, 'none' | 'gather'>, () => THREE.BufferGeometry> = {
+const TOOL_GEOMETRY: Record<Exclude<Act, 'gather'>, () => THREE.BufferGeometry> = {
   chop: () =>
     coloredMerge([
       { geo: GEO.box, color: WOOD, s: [0.03, 0.36, 0.03], p: [0, -0.32, 0] },
@@ -187,7 +156,7 @@ const CARRY_GEOMETRY: Record<Carry, () => THREE.BufferGeometry> = {
 
 export class CitizensView {
   readonly group = new THREE.Group();
-  private readonly agents = new Map<number, Agent>();
+  private readonly agents = new Map<number, View>();
   private readonly bodies: THREE.InstancedMesh;
   private readonly skirts: THREE.InstancedMesh;
   private readonly heads: THREE.InstancedMesh;
@@ -201,13 +170,17 @@ export class CitizensView {
     blocking: new Int32Array(MAP_SIZE * MAP_SIZE),
     road: new Uint8Array(MAP_SIZE * MAP_SIZE),
   };
-  private buildingsKey = '';
+  private layoutVersion = -1;
+  private seed = -1;
   private pathBudget = 0;
-  /** Bu karede kullanılan durum özetleri. */
-  private byId = new Map<number, Building>();
-  private homeOf = new Map<number, number | null>();
-  private autumn = false;
-  private cold = false;
+  /** Yumuşatılmış simülasyon zamanı (tick, kesirli): tick'ler arasında akıcı yürüyüş için. */
+  private now = 0;
+  /** Seçili köylü (ayağının altında halka). */
+  selectedId: number | null = null;
+  private readonly ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.22, 0.32, 20).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.9, depthWrite: false }),
+  );
 
   constructor(private readonly map: WorldMap) {
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -230,337 +203,134 @@ export class CitizensView {
       m.frustumCulled = false;
       this.group.add(m);
     }
+    this.ring.visible = false;
+    this.ring.renderOrder = 2;
+    this.group.add(this.ring);
+  }
+
+  // ---------- Seçim ve köylü kartı ----------
+
+  /** Görünen (binaya girmemiş) köylülerin dünya konumları. */
+  visibleAgents(): { id: number; x: number; z: number }[] {
+    const out: { id: number; x: number; z: number }[] = [];
+    for (const a of this.agents.values()) if (!a.hidden) out.push({ id: a.id, x: tileToWorldX(a.x), z: tileToWorldZ(a.z) });
+    return out;
+  }
+
+  /** Köylünün dünya konumu (binadaysa kapısında). */
+  positionOf(id: number): { x: number; z: number; hidden: boolean } | null {
+    const a = this.agents.get(id);
+    return a ? { x: tileToWorldX(a.x), z: tileToWorldZ(a.z), hidden: a.hidden } : null;
   }
 
   /** `dt`: gerçek saniye; `speed`: oyun hızı (0 = duraklatıldı). */
   update(state: GameState, dt: number, speed: number): void {
-    const key = state.buildings.map((b) => `${b.id}:${b.x}:${b.y}:${b.rot}`).join(',');
-    if (key !== this.buildingsKey) {
-      this.buildingsKey = key;
+    if (state.layoutVersion !== this.layoutVersion || state.seed !== this.seed) {
+      this.layoutVersion = state.layoutVersion;
+      this.seed = state.seed;
       this.grids = layoutGrids(state);
+      // Yerleşim değişti: yollar yeniden bulunur.
+      for (const a of this.agents.values()) a.pathFor = -1;
     }
     this.pathBudget = MAX_PATHS_PER_FRAME;
+    // Saat tick'leri kesikli ilerletir; aradaki zamanı tahmin edip [tick, tick+1] içinde tutarız.
+    this.now += dt * speed * TICKS_PER_REAL_SECOND_AT_1X;
+    if (this.now < state.tick - 2 || this.now > state.tick + 2) this.now = state.tick;
+    this.now = Math.min(Math.max(this.now, state.tick), state.tick + 1);
     const gameDt = dt * speed;
-    const d = dateFromTick(state.tick);
-    this.autumn = d.season === 'autumn';
-    this.cold = d.season === 'winter' || d.season === 'autumn';
 
-    this.byId = new Map(state.buildings.map((b) => [b.id, b]));
-    this.homeOf = new Map(state.households.map((h) => [h.id, h.homeId]));
     const seen = new Set<number>();
     for (const c of state.citizens) {
-      if (ageOf(state, c) < AGE_CHILD) continue; // bebekler evde
+      const ag = c.agent;
+      if (!ag) continue; // bebekler evde
       seen.add(c.id);
-      let a = this.agents.get(c.id);
-      if (!a) {
-        const start = this.homeTile(state, c);
-        a = {
+      let v = this.agents.get(c.id);
+      if (!v) {
+        v = {
           id: c.id,
-          x: start.x + 0.5,
-          z: start.y + 0.5,
-          path: [],
-          pathIndex: 0,
-          phase: 'idle',
-          stayLeft: Math.random() * 3,
+          x: ag.from.x + 0.5,
+          z: ag.from.y + 0.5,
           hidden: false,
-          legs: [],
+          walking: false,
+          working: false,
           leg: null,
-          cycle: Math.floor(Math.random() * 4),
+          pathFor: -1,
+          path: null,
+          cum: [],
           bob: Math.random() * 10,
           work: Math.random() * 10,
           heading: Math.random() * Math.PI * 2,
         };
-        this.agents.set(c.id, a);
+        this.agents.set(c.id, v);
       }
-      if (gameDt > 0) this.step(state, a, c, gameDt);
+      this.place(v, ag.from, ag.leg, ag.depart, ag.arrive, gameDt);
     }
     for (const id of this.agents.keys()) if (!seen.has(id)) this.agents.delete(id);
     this.draw(state);
   }
 
-  private step(state: GameState, a: Agent, c: Citizen, dt: number): void {
-    if (a.phase === 'staying') {
-      a.stayLeft -= dt;
-      if (a.leg?.act && a.leg.act !== 'none') a.work += dt;
-      if (a.stayLeft <= 0) {
-        a.phase = 'idle';
-        a.hidden = false;
+  /** Köylüyü simülasyondaki yolculuğuna göre konumlandırır. */
+  private place(v: View, from: AgentPoint, leg: AgentLeg | null, depart: number, arrive: number, gameDt: number): void {
+    v.leg = leg;
+    if (!leg || this.now >= arrive || arrive <= depart) {
+      const at = leg ? leg.to : from;
+      const tx = at.x + 0.5;
+      const tz = at.y + 0.5;
+      // Yolun sonuna yumuşak oturma (yol ile kalış arasında sıçrama olmasın).
+      const k = Math.min(1, gameDt * 6);
+      v.x += (tx - v.x) * k;
+      v.z += (tz - v.z) * k;
+      if (Math.hypot(tx - v.x, tz - v.z) < 0.02 || gameDt === 0) {
+        v.x = tx;
+        v.z = tz;
       }
+      v.walking = false;
+      v.hidden = !!leg?.hide;
+      v.working = !!leg?.act && !v.hidden;
+      if (v.working) v.work += gameDt;
       return;
     }
-    if (a.phase === 'idle') {
-      if (a.legs.length === 0) a.legs = this.plan(state, a, c);
-      if (this.pathBudget <= 0) return;
+    v.hidden = false;
+    v.working = false;
+    v.walking = true;
+    v.bob += gameDt * 12;
+    if (v.pathFor !== depart && this.pathBudget > 0) {
       this.pathBudget--;
-      const leg = a.legs.shift()!;
-      a.leg = leg;
-      const from = { x: Math.floor(a.x), y: Math.floor(a.z) };
-      const path = findPath(this.map, this.grids, from, leg.tile, 6000);
-      a.stayLeft = leg.stay;
-      if (!path || path.length < 2) {
-        a.phase = 'staying';
-        a.hidden = leg.hide;
-        return;
-      }
-      a.path = path;
-      a.pathIndex = 1;
-      a.phase = 'walking';
-      return;
+      v.pathFor = depart;
+      v.path = findPath(this.map, this.grids, from, leg.to, 6000);
+      v.cum = v.path ? cumulative(v.path, this.grids) : [];
     }
-    // Yürüyüş
-    let move = (a.leg?.carry ? CARRY_SPEED : WALK_SPEED) * dt;
-    a.bob += dt * 12;
-    while (move > 0 && a.pathIndex < a.path.length) {
-      const t = a.path[a.pathIndex]!;
-      const tx = t.x + 0.5;
-      const tz = t.y + 0.5;
-      const dx = tx - a.x;
-      const dz = tz - a.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist > 1e-4) this.turnTo(a, Math.atan2(-dz, dx), dt);
-      if (dist <= move) {
-        a.x = tx;
-        a.z = tz;
-        move -= dist;
-        a.pathIndex++;
-      } else {
-        a.x += (dx / dist) * move;
-        a.z += (dz / dist) * move;
-        move = 0;
-      }
+    const p = Math.min(1, Math.max(0, (this.now - depart) / (arrive - depart)));
+    let nx: number;
+    let nz: number;
+    const path = v.pathFor === depart ? v.path : null;
+    if (path && path.length >= 2) {
+      const total = v.cum[v.cum.length - 1]!;
+      const want = p * total;
+      let i = 1;
+      while (i < path.length - 1 && v.cum[i]! < want) i++;
+      const a = path[i - 1]!;
+      const b = path[i]!;
+      const seg = v.cum[i]! - v.cum[i - 1]!;
+      const f = seg > 0 ? (want - v.cum[i - 1]!) / seg : 1;
+      nx = a.x + 0.5 + (b.x - a.x) * f;
+      nz = a.y + 0.5 + (b.y - a.y) * f;
+    } else {
+      // Yol henüz bulunmadı ya da yok: düz çizgi.
+      nx = from.x + 0.5 + (leg.to.x - from.x) * p;
+      nz = from.y + 0.5 + (leg.to.y - from.y) * p;
     }
-    if (a.pathIndex >= a.path.length) {
-      a.phase = 'staying';
-      a.hidden = a.leg?.hide ?? false;
-    }
+    const dx = nx - v.x;
+    const dz = nz - v.z;
+    if (dx * dx + dz * dz > 1e-6) this.turnTo(v, Math.atan2(-dz, dx), gameDt);
+    v.x = nx;
+    v.z = nz;
   }
 
-  private turnTo(a: Agent, want: number, dt: number): void {
+  private turnTo(a: View, want: number, dt: number): void {
     let diff = want - a.heading;
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));
     a.heading += diff * Math.min(1, dt * 8);
-  }
-
-  // ---------- Görev zincirleri ----------
-
-  /** Köylünün sıradaki görev zinciri (rolüne göre). */
-  private plan(state: GameState, a: Agent, c: Citizen): Leg[] {
-    const home = this.homeTile(state, c);
-    const homeIsBuilding = c.householdId !== null && this.homeOf.get(c.householdId) != null;
-    const age = ageOf(state, c);
-    const rest: Leg = { tile: home, stay: 4 + Math.random() * 4, hide: homeIsBuilding };
-    a.cycle++;
-
-    // Çocuklar evin çevresinde oynar; büyükçe olanlar arada anneyle suya gider.
-    if (age < AGE_WORK) return [{ tile: this.near(home, 5), stay: 1 + Math.random() * 3, hide: false }];
-
-    const job = c.jobBuildingId !== null ? this.byId.get(c.jobBuildingId) : undefined;
-    if (job && job.complete && canWork(state, c)) {
-      // Dört turdan biri ev molası; geri kalanı iş.
-      if (a.cycle % 4 === 0) return [rest];
-      return this.workChain(state, job);
-    }
-
-    if (canWork(state, c)) {
-      // Boştaki işçi inşaata gider: depodan malzeme al, şantiyeye taşı, çekiç salla.
-      const sites = state.buildings.filter((b) => (!b.complete || b.upgrade) && b.burning === 0);
-      if (sites.length > 0) {
-        if (a.cycle % 5 === 0) return [rest];
-        const site = sites[(c.id + Math.floor(a.cycle / 3)) % sites.length]!;
-        return this.buildChain(state, site);
-      }
-      // İş yoksa ev işleri.
-      return this.choreChain(state, c, home, homeIsBuilding);
-    }
-    // Yaşlılar ve hastalar: çoğunlukla evde, arada kapı önünde ya da ev işinde.
-    if (age >= AGE_WORK && !c.illness && a.cycle % 3 === 0) return this.choreChain(state, c, home, homeIsBuilding);
-    return a.cycle % 2 ? [{ tile: this.near(home, 2), stay: 3 + Math.random() * 3, hide: false }] : [{ ...rest, stay: 10 + Math.random() * 6 }];
-  }
-
-  /** İş yerinde çalışma ve ürünü depoya taşıma. */
-  private workChain(state: GameState, job: Building): Leg[] {
-    const r = buildingRect(job);
-    const door = doorTile(job, this.map, this.grids) ?? { x: r.x, y: r.y + r.h };
-    const stay = 8 + Math.random() * 6;
-    const food = BUILDINGS[job.type].category === 'food';
-    const toStore = (carry: Carry): Leg => ({ tile: this.storageNear(state, door, food ? 'food' : 'goods'), stay: 1.2, hide: false, carry });
-    const back = (): Leg => ({ tile: door, stay: 0.5, hide: false });
-
-    switch (job.type) {
-      case 'woodcutter_camp': {
-        const spot = this.forestSpot(job, door) ?? door;
-        return [{ tile: spot, stay, hide: false, act: 'chop' }, toStore('log')];
-      }
-      case 'forester_lodge': {
-        const spot = this.forestSpot(job, door) ?? this.near(door, 4);
-        return [{ tile: spot, stay, hide: false, act: 'dig' }, back()];
-      }
-      case 'gatherer_hut': {
-        const spot = this.forestSpot(job, door) ?? this.near(door, 5);
-        return [{ tile: spot, stay, hide: false, act: 'gather' }, toStore('basket')];
-      }
-      case 'hunter_cabin': {
-        const spot = this.forestSpot(job, door) ?? this.near(door, 6);
-        return [{ tile: spot, stay: stay * 1.3, hide: false }, toStore('sack')];
-      }
-      case 'fishing_dock':
-        return [{ tile: door, stay: stay * 1.4, hide: false, act: 'fish' }, toStore('basket')];
-      case 'field':
-      case 'orchard': {
-        const tile = { x: r.x + Math.floor(Math.random() * r.w), y: r.y + Math.floor(Math.random() * r.h) };
-        const work: Leg = { tile, stay, hide: false, act: job.type === 'field' ? 'dig' : 'gather' };
-        // Hasat mevsiminde ürünü ambara taşır.
-        return this.autumn ? [work, toStore(job.type === 'field' ? 'sack' : 'basket')] : [work];
-      }
-      case 'pasture': {
-        const tile = { x: r.x + Math.floor(Math.random() * r.w), y: r.y + Math.floor(Math.random() * r.h) };
-        return [{ tile, stay, hide: false }];
-      }
-      case 'quarry':
-      case 'iron_mine':
-      case 'clay_pit': {
-        const spot = this.randomTile(door, 6, (_i, x, y) => this.touches(x, y, TERRAIN.rock)) ?? door;
-        return [{ tile: spot, stay, hide: false, act: job.type === 'clay_pit' ? 'dig' : 'mine' }, toStore('stone')];
-      }
-      case 'firewood_splitter':
-        return [{ tile: door, stay, hide: false, act: 'chop' }, toStore('bundle')];
-      case 'builder_hut': {
-        const sites = state.buildings.filter((b) => (!b.complete || b.upgrade) && b.burning === 0);
-        if (sites.length) return this.buildChain(state, sites[Math.floor(Math.random() * sites.length)]!);
-        return [{ tile: door, stay, hide: true }];
-      }
-      default: {
-        // Atölye ve hizmet binaları: içeride çalışır; üretenler arada malı depoya götürür ve girdi getirir.
-        const cat = BUILDINGS[job.type].category;
-        const producer = cat === 'crafts' || cat === 'materials' || cat === 'food';
-        if (!producer || Math.random() < 0.5) return [{ tile: door, stay, hide: true }];
-        return [{ tile: door, stay, hide: true }, toStore('sack'), { tile: door, stay: 0.5, hide: false, carry: 'sack' }];
-      }
-    }
-  }
-
-  /** İnşaat: depodan malzeme al, şantiyeye taşı, şantiyenin kenarında çekiç salla. */
-  private buildChain(state: GameState, site: Building): Leg[] {
-    const r = buildingRect(site);
-    const door = doorTile(site, this.map, this.grids) ?? { x: r.x, y: r.y + r.h };
-    const spot = this.edgeTile(site) ?? door;
-    const store = this.storageNear(state, door, 'goods');
-    const carry: Carry = Math.random() < 0.6 ? 'log' : 'stone';
-    return [
-      { tile: store, stay: 1, hide: false },
-      { tile: spot, stay: 6 + Math.random() * 6, hide: false, carry, act: 'hammer' },
-    ];
-  }
-
-  /** Ev işleri: kuyudan su, depodan erzak, soğukta yakacak. */
-  private choreChain(state: GameState, c: Citizen, home: Tile, homeIsBuilding: boolean): Leg[] {
-    const r = Math.random();
-    const atHome: Leg = { tile: home, stay: 3 + Math.random() * 3, hide: homeIsBuilding };
-    if (r < 0.4) {
-      const water = this.waterNear(state, home);
-      if (water) return [{ tile: water, stay: 1.5, hide: false }, { ...atHome, carry: 'bucket' }];
-    }
-    if (r < 0.75) {
-      const store = this.storageNear(state, home, 'food');
-      return [{ tile: store, stay: 1.2, hide: false }, { ...atHome, carry: c.gender === 'F' ? 'basket' : 'sack' }];
-    }
-    if (this.cold) {
-      const store = this.storageNear(state, home, 'goods');
-      return [{ tile: store, stay: 1, hide: false }, { ...atHome, carry: 'bundle' }];
-    }
-    return [{ tile: this.near(villageCenter(state, this.map), 5), stay: 2 + Math.random() * 3, hide: false }, atHome];
-  }
-
-  // ---------- Yer bulma ----------
-
-  /** En yakın uygun deponun kapısı (gıda için ambar, mal için depo; yoksa genel depo / meydan). */
-  private storageNear(state: GameState, from: Tile, kind: 'food' | 'goods'): Tile {
-    let best: Tile | null = null;
-    let bestScore = Infinity;
-    for (const b of state.buildings) {
-      if (!b.complete || !STORAGE_TYPES.includes(b.type)) continue;
-      const sk = BUILDINGS[b.type].storage?.kind;
-      if (sk && sk !== 'general' && sk !== kind) continue;
-      const r = buildingRect(b);
-      const dist = Math.abs(r.x + r.w / 2 - from.x) + Math.abs(r.y + r.h / 2 - from.y);
-      // Türüne uygun depoyu genel depoya tercih et.
-      const score = dist * (sk === kind ? 0.7 : 1);
-      if (score < bestScore) {
-        const door = doorTile(b, this.map, this.grids);
-        if (!door) continue;
-        best = door;
-        bestScore = score;
-      }
-    }
-    return best ?? this.near(villageCenter(state, this.map), 3);
-  }
-
-  /** Kuyu varsa en yakını, yoksa en yakın nehir kıyısı. */
-  private waterNear(state: GameState, from: Tile): Tile | null {
-    let best: Tile | null = null;
-    let bestDist = Infinity;
-    for (const b of state.buildings) {
-      if (b.type !== 'well' || !b.complete) continue;
-      const door = doorTile(b, this.map, this.grids);
-      if (!door) continue;
-      const dist = Math.abs(door.x - from.x) + Math.abs(door.y - from.y);
-      if (dist < bestDist) {
-        best = door;
-        bestDist = dist;
-      }
-    }
-    if (best) return best;
-    return this.map.distWater[tileIndex(from.x, from.y)]! <= 14
-      ? this.randomTile(from, 14, (_i, x, y) => this.touches(x, y, TERRAIN.water))
-      : null;
-  }
-
-  private forestSpot(job: Building, door: Tile): Tile | null {
-    const rule = BUILDINGS[job.type].placement;
-    const radius = rule && rule.kind === 'nearForest' ? rule.distance + 3 : 8;
-    return this.randomTile(door, radius, (i) => this.map.forest[i] === 1);
-  }
-
-  /** Binanın kenarına bitişik yürünebilir bir karo (şantiyede çalışma yeri). */
-  private edgeTile(b: Building): Tile | null {
-    const r = buildingRect(b);
-    const ring: Tile[] = [];
-    for (let x = r.x - 1; x <= r.x + r.w; x++) ring.push({ x, y: r.y - 1 }, { x, y: r.y + r.h });
-    for (let y = r.y; y < r.y + r.h; y++) ring.push({ x: r.x - 1, y }, { x: r.x + r.w, y });
-    for (let k = 0; k < 8; k++) {
-      const t = ring[Math.floor(Math.random() * ring.length)]!;
-      if (isWalkable(this.map, this.grids, t.x, t.y)) return t;
-    }
-    return null;
-  }
-
-  private homeTile(state: GameState, c: Citizen): Tile {
-    const homeId = c.householdId !== null ? this.homeOf.get(c.householdId) : null;
-    const home = homeId != null ? this.byId.get(homeId) : undefined;
-    const door = home ? doorTile(home, this.map, this.grids) : null;
-    return door ?? this.near(villageCenter(state, this.map), 3);
-  }
-
-  /** Merkezin çevresinde rastgele yürünebilir karo. */
-  private near(center: Tile, radius: number): Tile {
-    return this.randomTile(center, radius, () => true) ?? center;
-  }
-
-  private randomTile(center: Tile, radius: number, ok: (i: number, x: number, y: number) => boolean): Tile | null {
-    for (let k = 0; k < 24; k++) {
-      const x = center.x + Math.round((Math.random() * 2 - 1) * radius);
-      const y = center.y + Math.round((Math.random() * 2 - 1) * radius);
-      if (!isWalkable(this.map, this.grids, x, y)) continue;
-      if (ok(tileIndex(x, y), x, y)) return { x, y };
-    }
-    return null;
-  }
-
-  private touches(x: number, y: number, terrain: number): boolean {
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-      if (inBounds(x + dx, y + dy) && this.map.terrain[tileIndex(x + dx, y + dy)] === terrain) return true;
-    }
-    return false;
   }
 
   // ---------- Çizim ----------
@@ -583,7 +353,7 @@ export class CitizensView {
   }
 
   /** İş hareketi: aletin omuzdan dönüş açısı ve gövdenin öne eğilmesi. */
-  private pose(act: Act | undefined, phase: number): { tool: number; bend: number } {
+  private pose(act: Act | null | undefined, phase: number): { tool: number; bend: number } {
     switch (act) {
       case 'chop':
       case 'mine': {
@@ -623,8 +393,8 @@ export class CitizensView {
       if (!c) continue;
       const child = ageOf(state, c) < AGE_WORK;
       const k = child ? 0.68 : 1;
-      const walking = a.phase === 'walking';
-      const working = a.phase === 'staying' && !!a.leg?.act && a.leg.act !== 'none';
+      const walking = a.walking;
+      const working = a.working;
       const pose = working ? this.pose(a.leg!.act, a.work) : { tool: 0, bend: 0 };
       const bounce = walking ? Math.abs(Math.sin(a.bob)) * 0.035 : 0;
       this.p.set(tileToWorldX(a.x), bounce, tileToWorldZ(a.z));
@@ -667,7 +437,7 @@ export class CitizensView {
         }
       }
       // Yük (yürürken)
-      const carry = walking ? a.leg?.carry : undefined;
+      const carry: Carry | null | undefined = walking ? a.leg?.carry : undefined;
       if (carry && !child) {
         const i = carryCount[carry] ?? 0;
         if (i < CAPACITY) {
@@ -677,6 +447,9 @@ export class CitizensView {
       }
       n++;
     }
+    const sel = this.selectedId !== null ? this.agents.get(this.selectedId) : undefined;
+    this.ring.visible = !!sel && !sel.hidden;
+    if (sel) this.ring.position.set(tileToWorldX(sel.x), 0.03, tileToWorldZ(sel.z));
     for (const m of [this.bodies, this.heads, this.hair, this.legsL, this.legsR]) m.count = n;
     this.skirts.count = nf;
     for (const [kind, mesh] of Object.entries(this.tools)) mesh.count = toolCount[kind] ?? 0;
@@ -686,4 +459,17 @@ export class CitizensView {
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
   }
+}
+
+/** Yol boyunca biriken yürüme maliyeti (pathfinding.ts ile aynı kural: iki uç da yolsa hızlı). */
+function cumulative(path: Tile[], grids: Grids): number[] {
+  const out = [0];
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1]!;
+    const b = path[i]!;
+    const road = grids.road[a.y * MAP_SIZE + a.x] && grids.road[b.y * MAP_SIZE + b.x];
+    const step = (a.x !== b.x && a.y !== b.y ? Math.SQRT2 : 1) / (road ? ROAD_SPEED : 1);
+    out.push(out[i - 1]! + step);
+  }
+  return out;
 }

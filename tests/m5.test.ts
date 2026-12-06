@@ -4,6 +4,7 @@ import { DISEASES, FESTIVAL_MONTHS, HAPPINESS_BASE } from '../src/data/society';
 import { deserialize, serialize } from '../src/save/serialize';
 import { resolveDecision, tradeWithMerchant } from '../src/sim/commands';
 import { createBuilding } from '../src/sim/entities';
+import { findSite } from '../src/sim/placement';
 import { activeAlerts } from '../src/sim/forecast';
 import { createInitialState, runTicks } from '../src/sim/simulation';
 import type { GameState } from '../src/sim/state';
@@ -35,17 +36,20 @@ describe('M5: hastalık', () => {
       const s = createInitialState(9);
       const c = adults(s)[0]!;
       if (healer) {
-        const hut = createBuilding(s, 'healer_hut', true, { x: 1, y: 1, rot: 0 });
+        const hut = createBuilding(s, 'healer_hut', true, findSite(s, 'healer_hut')!);
         hut.desiredWorkers = 1;
         s.resources.herbs = 50;
       }
       infect(s, c, 'plague');
-      runTicks(s, 5 * TICKS_PER_DAY);
-      return { health: c.health, treated: c.illness?.treated ?? false };
+      // M9: hasta önce kulübeye yürür, muayeneden sonra bakılır.
+      runTicks(s, 12 * TICKS_PER_DAY);
+      return { health: c.health, treated: c.illness?.treated ?? false, visited: c.illness?.visited ?? false };
     };
     const without = run(false);
     const withHealer = run(true);
     expect(without.health).toBeLessThan(100);
+    expect(without.visited).toBe(false);
+    expect(withHealer.visited).toBe(true);
     expect(withHealer.treated).toBe(true);
     expect(withHealer.health).toBeGreaterThan(without.health);
   });

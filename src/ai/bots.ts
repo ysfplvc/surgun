@@ -1,5 +1,6 @@
 import { BUILDINGS, type BuildingType } from '../data/buildings';
-import { TICKS_PER_YEAR } from '../data/calendar';
+import { TICKS_PER_DAY, TICKS_PER_YEAR } from '../data/calendar';
+import { HARVEST_MONTHS, HARVEST_WORK_PER_TILE, ROT_MONTH, SOW_MONTHS, SOW_WORK_PER_TILE } from '../data/crops';
 import { JOBS } from '../data/jobs';
 import { FORESTER_RADIUS } from '../data/economy';
 import {
@@ -123,6 +124,8 @@ function decide(state: GameState, p: BotParams): void {
   const fishers = protein - hunters;
 
   staff(state, 'field', farmers, 2);
+  // Ekim ve hasat zamanı işi kalan tarlalara yetecek kadar işçi (oyuncunun yapacağı gibi).
+  if (p.adaptive) budget -= fieldSeason(state, farmers, budget);
   staff(state, 'gatherer_hut', gatherers);
   staff(state, 'fishing_dock', fishers);
   staff(state, 'hunter_cabin', hunters);
@@ -137,20 +140,24 @@ function decide(state: GameState, p: BotParams): void {
   const f = forecast(state);
   const winterNeed = Math.max(1, f.firewoodNeeded);
   const splitterMonth = (JOBS.splitter.output.firewood ?? 0) * 30;
-  const stock = state.resources.firewood;
+  // Evlerin kilerindeki ve yoldaki yakacak da stoktur (M9 aşama 4); yalnızca depoya bakan bot
+  // kışa doğru herkesi oduna verip zanaatı (giysi) aç bırakıyordu.
+  const stock = held(state, 'firewood') + state.households.reduce((t, h) => t + (h.pantry?.firewood ?? 0), 0);
   // Kışa (Aralık) kalan ay; kış içindeysek kışın sonuna kalan ay.
   const month = Math.floor((state.tick % TICKS_PER_YEAR) / (TICKS_PER_YEAR / 12));
   const monthsLeft = month < 9 ? 9 - month : 12 - month;
   const base = Math.ceil(winterNeed / (splitterMonth * 12));
-  const deficit = Math.max(0, winterNeed * 1.15 - stock);
+  // Lord yakacak istiyorsa o da hedefe eklenir (yığından depoya gelişi zaman alır).
+  const lordWood = lordNeed(state, 'firewood');
+  const deficit = Math.max(0, winterNeed * 1.15 + lordWood - stock);
   const splitters =
-    stock > winterNeed * 1.6 ? 0 : Math.min(budget, base + Math.ceil(deficit / (splitterMonth * Math.max(1, monthsLeft))));
+    stock > winterNeed * 1.6 + lordWood ? 0 : Math.min(budget, base + Math.ceil(deficit / (splitterMonth * Math.max(1, monthsLeft))));
   budget -= splitters;
   staff(state, 'firewood_splitter', splitters);
 
   // Kütük stoğu hedefin üstündeyse yalnızca yakacak için gereken kadar kesilir.
   const logs = state.resources.logs;
-  const logsNeeded = splitters * 360 * (logs > LOG_TARGET * 2 ? 0.3 : 1) + (logs < LOG_TARGET ? 300 : 0);
+  const logsNeeded = splitters * 360 * (logs > LOG_TARGET * 2 ? 0.3 : 1) + (logs < LOG_TARGET + lordNeed(state, 'logs') ? 300 : 0);
   // Yürüme ve verim kayıpları için %70 varsayılır.
   const woodcutters = Math.min(budget, Math.ceil(logsNeeded / ((JOBS.woodcutter.output.logs ?? 0) * 340 * 0.7)));
   budget -= woodcutters;
@@ -165,7 +172,8 @@ function decide(state: GameState, p: BotParams): void {
   staff(state, 'forester_lodge', foresters, 1);
 
   // ---------- Taş ----------
-  const quarriers = Math.min(budget, state.resources.stone < STONE_TARGET * 0.5 ? 2 : state.resources.stone < STONE_TARGET ? 1 : 0);
+  const stoneTarget = STONE_TARGET + lordNeed(state, 'stone');
+  const quarriers = Math.min(budget, state.resources.stone < stoneTarget * 0.5 || lordNeed(state, 'stone') > state.resources.stone ? 2 : state.resources.stone < stoneTarget ? 1 : 0);
   budget -= quarriers;
   staff(state, 'quarry', quarriers);
 
@@ -205,16 +213,24 @@ function crafts(state: GameState, budget: number, workforce: number): number {
   // Büyük köyde zanaatkâr sayısı nüfusla artar (her ~100 kişiye bir).
   const scale = Math.max(1, Math.ceil(pop / 100));
 
+  // Ara mallar yolda ya da atölye yığınında da olabilir (M9: elde taşınır): hepsini sayar.
+  // Bir atölyeyi çalıştırıp çalıştırmamaya karar verirken kendi yığınındaki ürün sayılmaz
+  // (işçisini çekersek o ürünü taşıyan da kalmaz).
+  const have = (res: ResourceId, producer?: BuildingType) => held(state, res, producer);
+
   // Alet: maden → izabe → demirci.
   const needTools = r.tools < workforce * TOOL_STOCK_PER_WORKER;
-  assign('iron_mine', needTools && r.iron_ore < 8 * scale ? scale : 0);
-  assign('smelter', needTools && r.iron < 4 * scale && r.iron_ore >= 0.8 ? scale : 0);
-  assign('blacksmith', needTools && r.iron >= 0.2 ? scale : 0);
+  assign('iron_mine', needTools && have('iron_ore', 'iron_mine') < 8 * scale ? scale : 0);
+  assign('charcoal_kiln', needTools && have('coal', 'charcoal_kiln') < 6 * scale && r.logs >= 1.5 ? scale : 0);
+  assign('smelter', needTools && have('iron', 'smelter') < 4 * scale && have('iron_ore') >= 0.8 && have('coal') >= 0.4 ? scale : 0);
+  assign('blacksmith', needTools && have('iron') >= 0.2 ? scale : 0);
 
-  // Giysi: post → deri → giysi.
-  const needClothes = r.clothes < pop * CLOTHES_STOCK_PER_PERSON;
-  assign('tannery', needClothes && r.hide >= 0.4 && r.leather < 4 * scale ? Math.min(scale, Math.ceil(r.hide / 20)) : 0);
-  assign('tailor', needClothes && r.leather >= 0.25 ? Math.min(scale, Math.ceil(r.leather / 2)) : 0);
+  // Giysi: post → deri → giysi. Zincir yavaş (deri ve giysi elde taşınır): bot hedefin iki
+  // katına kadar sürekli çalıştırır, yoksa eksik fark edildiğinde iş işten geçmiş olur.
+  const wantClothes = r.clothes < pop * CLOTHES_STOCK_PER_PERSON * 2;
+  const leather = have('leather');
+  assign('tannery', wantClothes && have('hide') >= 0.4 && have('leather', 'tannery') < 4 * scale ? Math.min(scale, Math.ceil(have('hide') / 20)) : 0);
+  assign('tailor', wantClothes && leather + have('cloth') >= 0.25 ? Math.min(scale, Math.max(1, Math.ceil((leather + have('cloth')) / 2))) : 0);
 
   // Ekmek: buğday → un → ekmek. Ekmek çabuk bozulur: bir aylık tahıl kadar.
   // Koşul sağlanmasa da staff() 0 ile çağrılır; yoksa önceki işçi değirmende kalır.
@@ -225,6 +241,14 @@ function crafts(state: GameState, budget: number, workforce: number): number {
   // Un bozulmaz ama boşa beklemesin: nüfus düşse de eldeki un ekmeğe çevrilir.
   assign('bakery', r.bread < grainPerMonth && r.flour >= 8 ? 1 : 0);
   return used;
+}
+
+/** Köyde bulunan mal: depolar + atölye yığınları ve girdileri + yoldaki yükler. */
+function held(state: GameState, res: ResourceId, skipPilesOf?: BuildingType): number {
+  let n = state.resources[res];
+  for (const b of state.buildings) n += (b.type === skipPilesOf ? 0 : b.pile?.[res] ?? 0) + (b.input?.[res] ?? 0);
+  for (const c of state.citizens) if (c.agent?.load?.res === res && c.agent.load.hh === undefined) n += c.agent.load.n;
+  return n;
 }
 
 /** Hizmet binası türleri ve botun onları kurduğu nüfus eşikleri. */
@@ -280,7 +304,7 @@ function services(state: GameState, budget: number): number {
   assign('chapel', 1);
   assign('healer_hut', sick > 8 ? 2 : sick > 0 && r.herbs >= 0.5 ? 1 : 0);
   const wheatReserve = annualFoodNeed(state) * 0.3;
-  assign('brewery', r.beer < pop * 2 && r.wheat > wheatReserve ? 1 : 0);
+  assign('brewery', r.beer < pop * 2 + lordNeed(state, 'beer') && r.wheat > wheatReserve ? 1 : 0);
   assign('tavern', r.beer > 1 ? 1 : 0);
   return used;
 }
@@ -317,6 +341,12 @@ const TECH_ORDER: TechId[] = [
   'scholarship',
   'cheesemaking',
 ];
+
+/** Süren teslim isteğinde bu maldan daha ne kadar gerekiyor (yoksa 0). */
+function lordNeed(state: GameState, res: string): number {
+  const r = state.progress.request;
+  return r?.kind === 'deliver' && r.resource === res ? Math.max(0, r.amount - r.delivered) : 0;
+}
 
 /** Lord isteğinin yapılabilirliği: stokla karşılanma oranı ya da binanın gücü yetmesi. */
 function lordScore(state: GameState, r: LordRequest | undefined): number {
@@ -399,9 +429,11 @@ function progress(state: GameState, budget: number): number {
     ensure(state, 'sawmill');
     ensure(state, 'clay_pit');
     ensure(state, 'brick_kiln');
-    assign('sawmill', r.lumber < 80 && r.logs > 60 ? 1 : 0);
-    assign('clay_pit', r.clay < 40 && r.bricks < 80 ? 1 : 0);
-    assign('brick_kiln', r.bricks < 80 && r.clay >= 1 ? 1 : 0);
+    const lumberGoal = 80 + lordNeed(state, 'lumber');
+    const brickGoal = 80 + lordNeed(state, 'bricks');
+    assign('sawmill', r.lumber < lumberGoal && r.logs > 60 ? (lumberGoal > 80 ? 2 : 1) : 0);
+    assign('clay_pit', r.clay < 40 && r.bricks < brickGoal ? (brickGoal > 80 ? 2 : 1) : 0);
+    assign('brick_kiln', r.bricks < brickGoal && r.clay >= 1 ? (brickGoal > 80 ? 2 : 1) : 0);
     if (pop >= 100) ensure(state, 'church');
     ensure(state, 'monastery');
     if (pop >= 110) ensure(state, 'bathhouse');
@@ -504,6 +536,53 @@ function relocateWoodcutters(state: GameState): void {
       }
     }
   }
+}
+
+/** Bot, tarla işinin kalan güne bu verimle yayılacağını varsayar (yürüyüş, kiler seferleri). */
+const FIELD_SEASON_EFFICIENCY = 0.7;
+
+/**
+ * Ekim ve hasat aylarında işi kalan tarlalara kalan güne yetecek kadar işçi verir; işi
+ * olmayan (nadas ya da ekilmiş) tarlaların çiftçileri bu tarlalara geçer. Bütçeden
+ * fazladan kullanılan işçi sayısını döndürür.
+ */
+function fieldSeason(state: GameState, farmers: number, budget: number): number {
+  const month = Math.floor((state.tick % TICKS_PER_YEAR) / (TICKS_PER_YEAR / 12));
+  const sowing = SOW_MONTHS.includes(month);
+  const harvest = HARVEST_MONTHS.includes(month);
+  if (!sowing && !harvest) return 0;
+  const lastMonth = sowing ? Math.max(...SOW_MONTHS) : ROT_MONTH - 1;
+  const monthDays = TICKS_PER_YEAR / 12 / TICKS_PER_DAY;
+  const dayOfMonth = Math.floor((state.tick % (TICKS_PER_YEAR / 12)) / TICKS_PER_DAY);
+  const daysLeft = Math.max(5, (lastMonth - month + 1) * monthDays - dayOfMonth);
+  const fields = state.buildings.filter((b) => b.field && b.complete);
+  const need = new Map<number, number>();
+  for (const b of fields) {
+    const f = b.field!;
+    const work = sowing
+      ? f.stage === 'fallow' ? (fieldTiles(b) - f.sownTiles) * SOW_WORK_PER_TILE : 0
+      : f.stage !== 'fallow' ? (f.sownTiles - f.harvestedTiles) * HARVEST_WORK_PER_TILE : 0;
+    if (work <= 0.5) continue;
+    need.set(b.id, Math.min(maxWorkersOf(b), Math.max(1, Math.ceil(work / (daysLeft * FIELD_SEASON_EFFICIENCY)))));
+  }
+  if (need.size === 0) return 0;
+  let wanted = 0;
+  for (const n of need.values()) wanted += n;
+  const total = Math.min(Math.max(farmers, wanted), farmers + budget);
+  // Önce işi olan tarlalar, sonra kalan çiftçiler (en çok 2) diğer tarlalara.
+  let left = total;
+  for (const b of fields) {
+    const n = Math.min(need.get(b.id) ?? 0, left);
+    setWorkers(state, b.id, n);
+    left -= n;
+  }
+  for (const b of fields) {
+    if (need.has(b.id)) continue;
+    const n = Math.min(2, maxWorkersOf(b), left);
+    setWorkers(state, b.id, n);
+    left -= n;
+  }
+  return Math.max(0, total - farmers);
 }
 
 /**

@@ -23,8 +23,8 @@ import { hasTech } from '../progress';
 import { getMap, tileIndex } from '../map';
 import { buildingRect } from '../placement';
 import type { Building, GameState } from '../state';
-import { roomFor } from '../storage';
-import type { WorkDay } from './production';
+import { CARRY_LOAD_FOOD, FIELD_PILE_LOADS } from '../../data/agents';
+import { toPile, type WorkDay } from './production';
 
 /**
  * Tarım takvimi (GDD 8): Mart–Nisan ekim, Eylül–Ekim hasat.
@@ -121,16 +121,18 @@ export function dailyFarming(state: GameState, day: WorkDay): number {
       f.sownTiles += tiles;
       effort -= tiles * SOW_WORK_PER_TILE;
     } else if (HARVEST_MONTHS.includes(day.month) && f.stage === 'ripe' && f.harvestedTiles < f.sownTiles) {
-      // Ambarda yer kalmadıysa hasat durur (ürün tarlada bekler, Kasım'da çürür).
+      // Hasat tarla kenarındaki yığına gider, köylüler ambara taşır (M9 aşama 5). Yığın
+      // doluysa (taşıyan yok ya da ambar dolu) hasat durur; ürün tarlada bekler, Kasım'da çürür.
       const perTile = yieldPerTile(state, b);
       const food = CROPS[f.crop].food;
-      const roomTiles = perTile > 0 ? roomFor(state, food) / perTile : Infinity;
+      const room = Math.max(0, FIELD_PILE_LOADS * CARRY_LOAD_FOOD - (b.pile?.[food] ?? 0));
+      const roomTiles = perTile > 0 ? room / perTile : Infinity;
       const want = Math.min(f.sownTiles - f.harvestedTiles, effort / HARVEST_WORK_PER_TILE);
       const tiles = Math.min(want, roomTiles);
       if (tiles < want) state.stats.storageBlocked += (want - tiles) * perTile;
       f.harvestedTiles += tiles;
       effort -= tiles * HARVEST_WORK_PER_TILE;
-      state.resources[food] += tiles * perTile;
+      toPile(b, food, tiles * perTile);
       if (f.harvestedTiles >= f.sownTiles - 1e-6) {
         f.stage = 'fallow';
         f.sownTiles = 0;

@@ -32,6 +32,8 @@ export class IsoCamera {
 
   /** Kısa dokunuş/tıklama (sürüklemeden). Ekran koordinatı verir. */
   onTap: ((clientX: number, clientY: number) => void) | null = null;
+  /** Oyuncu kamerayı elle kaydırdı (sürükleme veya klavye); köylü takibini bırakmak için. */
+  onUserPan: (() => void) | null = null;
 
   constructor(
     private readonly dom: HTMLElement,
@@ -86,7 +88,10 @@ export class IsoCamera {
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) dy += 1;
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) dx -= 1;
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) dx += 1;
-    if (dx || dy) this.panWorld(dx * speed, dy * speed);
+    if (dx || dy) {
+      this.panWorld(dx * speed, dy * speed);
+      this.onUserPan?.();
+    }
 
     const horizontal = Math.cos(ELEVATION) * CAMERA_DISTANCE;
     this.camera.position.set(
@@ -153,6 +158,7 @@ export class IsoCamera {
       if (this.pointers.size === 1) {
         this.panPixels(e.clientX - prev.x, e.clientY - prev.y);
         if (this.tapStart) this.tapStart.moved += Math.hypot(e.clientX - prev.x, e.clientY - prev.y);
+        if (!this.tapStart || this.tapStart.moved >= 10) this.onUserPan?.();
       }
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (this.pointers.size === 2) {

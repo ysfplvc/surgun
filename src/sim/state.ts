@@ -6,7 +6,7 @@ import type { AnimalId } from '../data/livestock';
 import type { AchievementId } from '../data/progress';
 import type { TechId } from '../data/tech';
 import type { MerchantKind } from '../data/trade';
-import type { FoodGroup, ResourceId } from '../data/resources';
+import type { FoodGroup, MaterialId, ResourceId } from '../data/resources';
 import type { YearType } from '../data/weather';
 import type { RngState } from './rng';
 
@@ -114,6 +114,70 @@ export interface Citizen {
   schooling: number;
   /** Okuldan mezun mu? (Eğitimli yetişkin daha verimlidir, GDD 6.) */
   educated: boolean;
+  /** Haritadaki yaşamı: nereye gidiyor, orada ne yapıyor (M9, GDD 7.7). Bebeklerde ve eski kayıtta yok. */
+  agent?: Agent;
+}
+
+/** Köylünün gittiği yerin türü (köylü kartındaki "şu an" metni bundan kurulur). */
+export type GoalKind = 'home' | 'work' | 'store' | 'site' | 'water' | 'square' | 'play' | 'hunt' | 'idle' | 'healer';
+/** Elde ya da sırtta taşınan yük. */
+export type Carry = 'log' | 'sack' | 'stone' | 'bucket' | 'basket' | 'bundle';
+/** Varınca yapılan iş (aletli hareket). */
+export type Act = 'chop' | 'hammer' | 'dig' | 'mine' | 'gather' | 'fish';
+
+/** Haritada bir nokta: karo ve (varsa) ait olduğu bina. */
+export interface AgentPoint {
+  x: number;
+  y: number;
+  /** Bina kimliği (kapısı ya da çalışma yeri); null = açık arazi. */
+  b: number | null;
+}
+
+/** Görev zincirinin bir ayağı: bir yere yürü, orada kal. */
+export interface AgentLeg {
+  kind: GoalKind;
+  to: AgentPoint;
+  /** Varınca kalma süresi (tick). */
+  stay: number;
+  /** Varınca binaya girip görünmez olur mu. */
+  hide: boolean;
+  carry: Carry | null;
+  act: Act | null;
+  /**
+   * Varınca yapılan iş (M9 aşama 2–3): şantiye malzemesini depodan al (pickup), elindeki
+   * yükü bırak (deliver: şantiyeye, depoya ya da atölyeye), iş yerindeki ürün yığınını al
+   * (collect) ya da atölye girdisini depodan çek (fetch).
+   */
+  effect?: 'pickup' | 'deliver' | 'collect' | 'fetch' | 'heal' | null;
+  /** Alınacak kaynak ve götürüleceği bina (pickup / fetch / collect). */
+  res?: ResourceId;
+  target?: number;
+  /** Kiler seferi (M9 aşama 4): yükün götürüleceği hane. */
+  hh?: number;
+  /** Adı gösterilecek bina (iş yeri, şantiye). */
+  place: number | null;
+}
+
+export interface Agent {
+  /** Yola çıktığı nokta. */
+  from: AgentPoint;
+  /** Şu anki ayak (yürünen ya da varılıp kalınan). */
+  leg: AgentLeg | null;
+  /** Yola çıkış ve varış tick'i; varıştan sonra `until`'e kadar kalır. */
+  depart: number;
+  arrive: number;
+  until: number;
+  /** Sıradaki ayaklar. */
+  queue: AgentLeg[];
+  /** Kaçıncı ayak (deterministik rastgelelik ve ev/iş sırası için). */
+  n: number;
+  /**
+   * Elde taşınan yük ve götürüldüğü bina (şantiye, depo ya da atölye). Şantiye yükü taşıyıcı
+   * ölürse şantiyenin ayrılmış payına döner; öteki yükler stoğa döner (storage.returnLoad).
+   */
+  load?: { res: ResourceId; n: number; to: number; from?: number; hh?: number } | null;
+  /** Çalışma verimi (gün başında yazılır; iş yerinde ya da şantiyede geçen her tick bu kadar emek sayılır). */
+  eff?: number;
 }
 
 export interface Illness {
@@ -122,6 +186,8 @@ export interface Illness {
   days: number;
   /** Bugün şifacı baktı mı? (hizmet sistemi her gün belirler) */
   treated: boolean;
+  /** Hasta şifacı kulübesine gidip muayene oldu mu? Bakım ancak bundan sonra başlar (M9). */
+  visited?: boolean;
 }
 
 export interface Household {
@@ -129,6 +195,10 @@ export interface Household {
   familyName: string;
   /** Oturduğu konut binası. null = açıkta (zor başlangıç). */
   homeId: number | null;
+  /** Evdeki kiler: yiyecek ve yakacak (M9 aşama 4). Ev halkı depodan taşır. */
+  pantry?: Partial<Record<ResourceId, number>>;
+  /** Dün kileri yetmeyip depodan karşılanan (0..1; mutluluk ve kart için). */
+  shortfall?: number;
 }
 
 export interface Building {
@@ -164,6 +234,22 @@ export interface Building {
   herd: Herd | null;
   /** Süren yükseltme (ahşap ev → taş ev). Bina yükseltilirken de kullanılır. */
   upgrade: { to: BuildingType; progress: number } | null;
+  /**
+   * Şantiyeye taşınmış malzeme (inşaat ya da yükseltme sürerken; M9 aşama 2). Malzeme
+   * yerleştirmede stoktan ayrılır; köylüler taşıdıkça buraya geçer. Yoksa (eski kayıt)
+   * ilerlemeyle orantılı sayılır.
+   */
+  delivered?: Partial<Record<MaterialId, number>>;
+  /** Bugün iş başında (ya da şantiyede) geçen, verimle tartılmış köylü-tick'i (M9 aşama 3). */
+  shift?: number;
+  /** Binanın emeği: günlük bulunmanın kayan ortalaması (işçi-günü). */
+  duty?: number;
+  /** İş yerinde biriken, depoya taşınmayı bekleyen ürün. */
+  pile?: Partial<Record<ResourceId, number>>;
+  /** Atölyeye depodan getirilmiş, işlenmeyi bekleyen girdi. */
+  input?: Partial<Record<ResourceId, number>>;
+  /** Deponun kendi envanteri. Toplamı GameState.resources'tır (storage.syncStores). */
+  inv?: Partial<Record<ResourceId, number>>;
 }
 
 export interface Herd {

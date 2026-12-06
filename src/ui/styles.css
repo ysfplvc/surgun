@@ -407,12 +407,13 @@ body.in-menu .alert-banner {
   transform: translateX(-50%);
   bottom: calc(var(--nav-h) + 8px);
   width: min(480px, calc(100% - 16px));
+  /* Alt gezinme çubuğunun önünde kalsın (onay düğmesi hep dokunulabilir). */
+  z-index: 30;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   padding: 8px 10px;
-  z-index: 20;
 }
 
 .placement-title {
@@ -647,7 +648,7 @@ body.in-menu .alert-banner {
   height: var(--nav-h);
   padding: 4px 4px var(--safe-bottom);
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(7, 1fr);
   gap: 2px;
   border-radius: 14px 14px 0 0;
   z-index: 25;
@@ -1200,7 +1201,7 @@ body.in-menu .alert-banner {
     bottom: 8px;
     height: auto;
     transform: translateX(-50%);
-    grid-template-columns: repeat(6, 76px);
+    grid-template-columns: repeat(7, 76px);
     padding: 4px;
     border-radius: 14px;
   }
@@ -1347,7 +1348,7 @@ body.in-menu .alert-banner {
     height: 48px;
     padding: 2px;
     transform: translateX(-50%);
-    grid-template-columns: repeat(6, 64px);
+    grid-template-columns: repeat(7, 64px);
     border-radius: 12px;
   }
 
@@ -1736,4 +1737,85 @@ body.in-menu .tutorial-card {
   font-variant-numeric: tabular-nums;
   pointer-events: none;
   z-index: 50;
+}
+
+/* Köylü takibi: üstte ortada şerit (üst çubuğun altında). */
+.follow-pill {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 112px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 4px 4px 6px;
+  border-radius: 999px;
+  max-width: calc(100vw - 24px);
+}
+.follow-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 8px;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  min-width: 0;
+}
+.follow-name { white-space: nowrap; }
+.follow-what {
+  opacity: 0.8;
+  font-size: 0.9em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.follow-stop { min-width: 36px; min-height: 36px; border-radius: 999px; padding: 0; }
+.citizen-actions { display: flex; gap: 8px; margin-top: 8px; }
+.citizen-actions .btn { flex: 1 1 0; }
+@media (max-width: 899px) {
+  .follow-pill { top: calc(env(safe-area-inset-top, 0px) + 108px); left: 12px; transform: none; max-width: calc(100vw - 76px); }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .follow-pill { top: calc(env(safe-area-inset-top, 0px) + 58px); }
+}
+
+/* ---------- Geniş masaüstü: tek satırlık üst çubuk ----------
+   Yer yeterliyse kaynak çipleri tarih ile hız düğmeleri arasına, aynı satıra çıkar;
+   paneller, kart ve kamera düğmeleri de yukarı kayar. */
+@media (min-width: 1400px) and (min-height: 501px) {
+  .resource-bar {
+    top: calc(8px + var(--safe-top));
+    left: 184px;
+    right: 185px;
+    justify-content: center;
+  }
+
+  .date-pill,
+  .speed-group {
+    min-height: 47px;
+    box-sizing: border-box;
+  }
+
+  .speed-group {
+    align-items: center;
+  }
+
+  .side-panel,
+  .building-card {
+    top: calc(64px + var(--safe-top));
+  }
+
+  .camera-controls {
+    top: calc(64px + var(--safe-top));
+  }
+
+  .alert-banner,
+  .follow-pill {
+    top: calc(64px + var(--safe-top));
+  }
 }

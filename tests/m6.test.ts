@@ -71,10 +71,10 @@ describe('M6: bilgi ve teknoloji', () => {
     expect(s.progress.knowledge).toBe(0);
     // Değirmenci %30 hızlı.
     empty(s);
-    s.resources.wheat = 1000;
     const mill = createBuilding(s, 'mill', true, findSite(s, 'mill')!);
+    mill.input = { wheat: 1000 };
     runProduction(s, day([[mill.id, 1]]));
-    expect(s.resources.flour).toBeCloseTo(13);
+    expect(mill.pile?.flour ?? 0).toBeCloseTo(13);
   });
 
   it('ön koşulu ve kademesi olmayan teknoloji açılmaz', () => {
@@ -110,7 +110,8 @@ describe('M6: hayvancılık ve yeni zincirler', () => {
     const pasture = createBuilding(s, 'pasture', true, findSite(s, 'pasture')!);
     pasture.herd = { kind: 'cow', count: 4 };
     dailyLivestock(s, day([[pasture.id, 1]]));
-    expect(s.resources.milk).toBeCloseTo(4 * ANIMALS.cow.produce.milk!);
+    // M9 aşama 5: ürün meradaki yığına gider, çoban depoya taşır.
+    expect(pasture.pile?.milk ?? 0).toBeCloseTo(4 * ANIMALS.cow.produce.milk!);
     monthlyLivestock(s, 10); // Ocak, yem yok
     expect(pasture.herd.count).toBeLessThan(4);
   });
@@ -123,28 +124,27 @@ describe('M6: hayvancılık ve yeni zincirler', () => {
     monthlyLivestock(s, 2); // Mayıs: doğum ayı
     // Bütün hayvanlar kesilir; kesirli büyüme bir sonraki aya kalır.
     expect(pasture.herd.count).toBeLessThan(ANIMALS.sheep.capacity + 1);
-    expect(s.resources.meat).toBeGreaterThan(0);
+    expect(pasture.pile?.meat ?? 0).toBeGreaterThan(0);
   });
 
   it('terzi deri yoksa kumaştan giysi diker; tütsücü ortak yakacağı fazla harcamaz', () => {
     const s = createInitialState(10, 'easy');
     empty(s);
-    s.resources.cloth = 10;
+    // M9: girdi atölyenin stoğundan, ürün iş yerindeki yığına.
     const tailor = createBuilding(s, 'tailor', true, findSite(s, 'tailor')!);
+    tailor.input = { cloth: 10 };
     runProduction(s, day([[tailor.id, 1]]));
-    expect(s.resources.clothes).toBeCloseTo(0.25);
-    expect(s.resources.cloth).toBeCloseTo(9.75);
+    expect(tailor.pile?.clothes ?? 0).toBeCloseTo(0.25);
+    expect(tailor.input.cloth ?? 0).toBeCloseTo(9.75);
 
     empty(s);
-    s.resources.meat = 1.5;
-    s.resources.fish = 10;
-    s.resources.firewood = 0.2; // yalnızca ~0,67 iş birimine yeter
     const smoke = createBuilding(s, 'smokehouse', true, findSite(s, 'smokehouse')!);
+    const inp = (smoke.input = { meat: 1.5, fish: 10, firewood: 0.2 }); // yakacak ~0,67 iş birimine yeter
     runProduction(s, day([[smoke.id, 1]]));
-    const units = s.resources.smoked / 3;
-    expect(units).toBeCloseTo(0.2 / 0.3, 5);
-    expect(s.resources.firewood).toBeCloseTo(0, 6);
-    expect(s.resources.meat + s.resources.fish + s.resources.smoked).toBeCloseTo(11.5, 5); // korunum
+    const smoked = smoke.pile?.smoked ?? 0;
+    expect(smoked / 3).toBeCloseTo(0.2 / 0.3, 5);
+    expect(inp.firewood ?? 0).toBeCloseTo(0, 6);
+    expect((inp.meat ?? 0) + (inp.fish ?? 0) + smoked).toBeCloseTo(11.5, 5); // korunum
   });
 });
 
@@ -211,7 +211,10 @@ describe('M6: ev yükseltme, gümüş, kayıt', () => {
     s.resources.lumber = 100;
     expect(upgradeBuilding(s, home.id).ok).toBe(true);
     expect(s.households.some((h) => h.homeId === home.id)).toBe(true);
-    for (let i = 0; i < 20; i++) dailyConstruction(s, 4);
+    // Malzemeyi köylüler taşır (M9); taşınmadan iş ilerlemez.
+    for (let i = 0; i < 20; i++) dailyConstruction(s, new Map([[home.id, 4]]));
+    expect(home.type).toBe('house');
+    for (let d = 0; d < 120 && home.upgrade; d++) runTicks(s, 20);
     expect(home.type).toBe('stone_house');
     expect(home.upgrade).toBeNull();
   });
@@ -252,5 +255,22 @@ describe('M6: ev yükseltme, gümüş, kayıt', () => {
     const s = createInitialState(15, 'easy');
     runTicks(s, 13 * TICKS_PER_MONTH);
     expect(s.progress.achievements.firstWinter).toBeGreaterThan(0);
+  });
+  it('kömürcü kütükten kömür yapar; izabe ocağı kömürsüz demir eritmez', () => {
+    const s = createInitialState(12, 'easy');
+    empty(s);
+    const kiln = createBuilding(s, 'charcoal_kiln', true, findSite(s, 'charcoal_kiln')!);
+    kiln.input = { logs: 3 };
+    runProduction(s, day([[kiln.id, 1]]));
+    expect(kiln.pile?.coal ?? 0).toBeCloseTo(1);
+    expect(kiln.input.logs ?? 0).toBeCloseTo(1.5);
+
+    const smelter = createBuilding(s, 'smelter', true, findSite(s, 'smelter')!);
+    smelter.input = { iron_ore: 5, firewood: 5 };
+    runProduction(s, day([[smelter.id, 1]]));
+    expect(smelter.pile?.iron ?? 0).toBe(0);
+    smelter.input.coal = 5;
+    runProduction(s, day([[smelter.id, 1]]));
+    expect(smelter.pile?.iron ?? 0).toBeGreaterThan(0);
   });
 });

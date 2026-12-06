@@ -39,10 +39,10 @@ import {
 import { yearsToTicks } from '../calendar';
 import { createCitizen, createHousehold, newId } from '../entities';
 import { addLog } from '../log';
-import { ageOf, totalFood } from '../queries';
+import { ageOf, storedFood } from '../queries';
 import { chance, nextFloat, nextInt, pick } from '../rng';
 import type { Citizen, Decision, GameState, MigrantFamily, MigrantPerson } from '../state';
-import { store } from '../storage';
+import { returnLoad, store } from '../storage';
 import { bundleSellValue, tradeProblem, type Bundle } from '../trade';
 import { infect } from './disease';
 import { averageHappiness } from './happiness';
@@ -89,7 +89,7 @@ function spendFood(state: GameState, amount: number): void {
 }
 
 function celebrate(state: GameState, d: Extract<Decision, { kind: 'festival' }>): boolean {
-  if (totalFood(state) < d.food) return false;
+  if (storedFood(state) < d.food) return false;
   spendFood(state, d.food);
   const beer = Math.min(state.resources.beer, d.beer);
   state.resources.beer -= beer;
@@ -269,6 +269,7 @@ function monthlyLeaving(state: GameState): void {
     const mood = members.reduce((s, c) => s + c.happiness, 0) / members.length;
     if (mood >= LEAVE_HAPPINESS || !chance(state.rng, LEAVE_MONTHLY_CHANCE)) continue;
     const ids = new Set(members.map((c) => c.id));
+    for (const c of members) returnLoad(state, c.agent?.load);
     state.citizens = state.citizens.filter((c) => !ids.has(c.id));
     for (const c of state.citizens) {
       if (c.spouseId !== null && ids.has(c.spouseId)) {

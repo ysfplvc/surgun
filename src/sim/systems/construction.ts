@@ -4,14 +4,18 @@ import { UPGRADE_WORK_FACTOR } from '../../data/progress';
 import { ARCHITECTURE_BUILD_FACTOR } from '../../data/tech';
 import { addLog } from '../log';
 import { hasTech } from '../progress';
-import { constructionFactor } from './logistics';
+import { MATERIAL_IDS, type MaterialId } from '../../data/resources';
+import { costOf } from '../placement';
 import type { Building, GameState } from '../state';
 
 /**
- * İnşaat: genel işçilerin (ve boştaki çiftçilerin) emeği, en eski şantiyeden
- * başlayarak dağıtılır. Bir şantiyeye aynı anda en fazla 4 işçi-günü gider ki
- * emek birkaç binaya yayılsın. Malzeme en yakın depodan taşınır: uzak
- * şantiyede emeğin bir kısmı yolda geçer (GDD 7.4).
+ * İnşaat: şantiyede çalışan köylülerin emeğiyle ilerler (M9 aşama 3). Bir şantiye günde
+ * en fazla 4 işçi-günü emek alabilir.
+ *
+ * M9 aşama 2: malzeme yerleştirmede stoktan ayrılır ama şantiyeye köylüler taşır
+ * (sim/systems/agents.ts). Şantiye ancak gelen malzeme oranında ilerler: yarısı
+ * gelmişse en fazla işin yarısı yapılabilir. Yürüme süresi artık gerçek taşımadan
+ * gelir; eski yürüme çarpanı (constructionFactor) kaldırıldı.
  *
  * M6: inşaatçıların emeği (barakadan) de buraya gelir; mimarlık emeği artırır.
  * Ev yükseltmesi (ahşap → taş) de bir şantiye gibi işlenir; ev bu sürede oturulur.
@@ -23,39 +27,121 @@ export function upgradeWork(b: Building): number {
   return b.upgrade ? BUILDINGS[b.upgrade.to].buildWork * UPGRADE_WORK_FACTOR : 0;
 }
 
+type Materials = Partial<Record<MaterialId, number>>;
+
+/** Şantiye mi (inşaat ya da yükseltme sürüyor, yanmıyor)? */
+export function isSite(b: Building): boolean {
+  return (!b.complete || !!b.upgrade) && b.burning === 0;
+}
+
+/** Şantiyenin toplam malzemesi (yerleştirmede stoktan ayrılan). */
+export function siteCost(b: Building): Materials {
+  if (b.upgrade) return BUILDINGS[b.upgrade.to].upgrade?.cost ?? {};
+  return b.complete ? {} : costOf(b.type, b);
+}
+
+function units(m: Materials): number {
+  let n = 0;
+  for (const k of MATERIAL_IDS) n += m[k] ?? 0;
+  return n;
+}
+
+/** Şantiyeye taşınmış malzeme. Eski kayıtta yoksa ilerlemeyle orantılı başlatılır. */
+export function siteDelivered(b: Building): Materials {
+  if (!b.delivered) {
+    const cost = siteCost(b);
+    const work = b.upgrade ? upgradeWork(b) : BUILDINGS[b.type].buildWork;
+    const done = work > 0 ? Math.min(1, (b.upgrade ? b.upgrade.progress : b.buildProgress) / work) : 0;
+    const d: Materials = {};
+    for (const k of MATERIAL_IDS) if (cost[k]) d[k] = Math.ceil((cost[k] ?? 0) * done);
+    b.delivered = d;
+  }
+  return b.delivered;
+}
+
+/** Yolda olan (köylülerin elindeki) malzeme: durumdan türetilir. */
+export function inTransit(state: GameState, siteId: number): Materials {
+  const out: Materials = {};
+  for (const c of state.citizens) {
+    const l = c.agent?.load;
+    if (l && l.to === siteId) {
+      const k = l.res as MaterialId;
+      out[k] = (out[k] ?? 0) + l.n;
+    }
+  }
+  return out;
+}
+
+/** Depoda bu şantiye için ayrılmış, henüz taşınmamış malzeme. */
+export function siteReserve(state: GameState, b: Building): Materials {
+  const cost = siteCost(b);
+  const got = siteDelivered(b);
+  const moving = inTransit(state, b.id);
+  const out: Materials = {};
+  for (const k of MATERIAL_IDS) {
+    const left = (cost[k] ?? 0) - (got[k] ?? 0) - (moving[k] ?? 0);
+    if (left > 0) out[k] = left;
+  }
+  return out;
+}
+
+/** Gelen malzemenin toplama oranı (0..1). Malzemesiz bina 1. */
+export function deliveredFraction(b: Building): number {
+  const total = units(siteCost(b));
+  if (total <= 0) return 1;
+  return Math.min(1, units(siteDelivered(b)) / total);
+}
+
+/** Yıkımda geri dönen malzeme: şantiyedeki ve depoda ayrılan (yoldaki yük varınca stoğa döner). */
+export function siteRefund(state: GameState, b: Building): Materials {
+  const got = siteDelivered(b);
+  const reserve = siteReserve(state, b);
+  const out: Materials = {};
+  for (const k of MATERIAL_IDS) {
+    const n = (got[k] ?? 0) + (reserve[k] ?? 0);
+    if (n > 0) out[k] = n;
+  }
+  return out;
+}
+
 /** İnşaatı biten binanın ilk işleri (otlağın ilk sürüsü). */
 function onComplete(state: GameState, b: Building): void {
   if (b.herd && b.herd.count <= 0) b.herd.count = ANIMALS[b.herd.kind].initial;
 }
 
-export function dailyConstruction(state: GameState, effort: number): void {
-  let left = effort * (hasTech(state, 'architecture') ? ARCHITECTURE_BUILD_FACTOR : 1);
+/**
+ * Şantiyeleri ilerletir. `effort`: şantiye kimliği → dün orada çalışan köylülerin emeği
+ * (M9 aşama 3: emek, şantiyede bulunmaktan gelir; agents.ts yazar, simulation.ts çevirir).
+ */
+export function dailyConstruction(state: GameState, effort: Map<number, number>): void {
+  const tech = hasTech(state, 'architecture') ? ARCHITECTURE_BUILD_FACTOR : 1;
   for (const b of state.buildings) {
-    if (left <= 0) break;
     if (b.complete && !b.upgrade) continue;
-    const factor = constructionFactor(state, b);
-    if (factor <= 0) continue;
+    const left = (effort.get(b.id) ?? 0) * tech;
+    if (left <= 0) continue;
+    // Gelen malzeme kadar iş yapılabilir.
+    const share = deliveredFraction(b);
     if (b.upgrade) {
       const work = upgradeWork(b);
-      const used = Math.min(left, MAX_EFFORT_PER_SITE, (work - b.upgrade.progress) / factor);
-      b.upgrade.progress += used * factor;
-      left -= used;
+      const used = Math.max(0, Math.min(left, MAX_EFFORT_PER_SITE, work * share - b.upgrade.progress));
+      b.upgrade.progress += used;
       if (b.upgrade.progress >= work - 1e-6) {
         const to = b.upgrade.to;
         b.type = to;
         b.upgrade = null;
         b.burning = 0;
+        delete b.delivered;
         state.layoutVersion += 1;
         addLog(state, 'log.upgradeDone', 'good', { building: BUILDINGS[to].nameKey });
       }
       continue;
     }
     const def = BUILDINGS[b.type];
-    const used = Math.min(left, MAX_EFFORT_PER_SITE, (def.buildWork - b.buildProgress) / factor);
-    b.buildProgress += used * factor;
-    left -= used;
+    const used = Math.max(0, Math.min(left, MAX_EFFORT_PER_SITE, def.buildWork * share - b.buildProgress));
+    b.buildProgress += used;
     if (b.buildProgress >= def.buildWork - 1e-6) {
       b.complete = true;
+      delete b.delivered;
       state.layoutVersion += 1;
       b.buildProgress = def.buildWork;
       onComplete(state, b);

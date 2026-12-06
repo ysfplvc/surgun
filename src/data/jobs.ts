@@ -23,6 +23,7 @@ export type JobId =
   | 'forester'
   | 'miner'
   | 'smelter'
+  | 'collier'
   | 'blacksmith'
   | 'tanner'
   | 'tailor'
@@ -139,9 +140,18 @@ export const JOBS: Record<JobId, JobDef> = {
     food: false,
     storageTrips: 1,
   },
+  // Kömürcü kütüğü kömüre çevirir; izabe ocağı yalnızca kömürle yanar (yakacak odunla demir erimez).
+  collier: {
+    nameKey: 'job.collier',
+    input: { logs: 1.5 },
+    output: { coal: 1 },
+    monthly: ALL_YEAR,
+    food: false,
+    storageTrips: 2,
+  },
   smelter: {
     nameKey: 'job.smelter',
-    input: { iron_ore: 0.8, firewood: 0.4 },
+    input: { iron_ore: 0.8, coal: 0.4 },
     output: { iron: 0.4 },
     monthly: ALL_YEAR,
     food: false,

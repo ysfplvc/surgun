@@ -21,18 +21,22 @@ describe('kaynak korunumu (GDD 7.3)', () => {
     emptyResources(s);
     const splitter = createBuilding(s, 'firewood_splitter', true);
     const day: WorkDay = { month: 0, effort: new Map([[splitter.id, 2]]), laborEffort: 0 };
+    s.resources.logs = 50; // depodaki kütük atölyede değil
     runProduction(s, day);
-    expect(s.resources.firewood).toBe(0);
+    expect(splitter.pile?.firewood ?? 0).toBe(0);
+    expect(s.resources.logs).toBe(50);
   });
 
   it('kütük azsa yalnızca kütük kadar yakacak üretir (1 kütük → 3 yakacak)', () => {
     const s = createInitialState(1);
     emptyResources(s);
-    s.resources.logs = 0.5;
     const splitter = createBuilding(s, 'firewood_splitter', true);
+    // M9: girdi atölyenin kendi stoğundan gelir, ürün iş yerindeki yığına gider.
+    splitter.input = { logs: 0.5 };
     runProduction(s, { month: 0, effort: new Map([[splitter.id, 2]]), laborEffort: 0 });
-    expect(s.resources.logs).toBeCloseTo(0);
-    expect(s.resources.firewood).toBeCloseTo(1.5);
+    expect(splitter.input.logs ?? 0).toBeCloseTo(0);
+    expect(splitter.pile?.firewood ?? 0).toBeCloseTo(1.5);
+    expect(s.resources.firewood).toBe(0);
   });
 
   it('toplayıcılar kışın meyve bulamaz', () => {
@@ -40,7 +44,7 @@ describe('kaynak korunumu (GDD 7.3)', () => {
     emptyResources(s);
     const hut = s.buildings.find((b) => b.type === 'gatherer_hut')!;
     runProduction(s, { month: 10, effort: new Map([[hut.id, 3]]), laborEffort: 0 }); // Ocak
-    expect(s.resources.fruit).toBe(0);
+    expect(hut.pile?.fruit ?? 0).toBe(0);
   });
 });
 
@@ -113,7 +117,10 @@ describe('tüketim', () => {
     expect(totalFood(s)).toBeLessThan(before);
 
     emptyResources(s);
-    for (const b of s.buildings) b.desiredWorkers = 0;
+    // Ev kilerleri de boşalsın (M9 aşama 4).
+    for (const h of s.households) h.pantry = {};
+    for (const c of s.citizens) if (c.agent) c.agent.load = null;
+    for (const b of s.buildings) { b.desiredWorkers = 0; b.pile = {}; }
     runTicks(s, 20 * TICKS_PER_DAY);
     for (const c of s.citizens) expect(c.nourishment).toBeLessThan(25);
   });

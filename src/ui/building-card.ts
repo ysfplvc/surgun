@@ -4,7 +4,11 @@ import { ANIMAL_IDS, ANIMALS, type AnimalId } from '../data/livestock';
 import { KNOWLEDGE_PER_DAY, PUPILS_PER_TEACHER, SCHOOL_MIN_AGE } from '../data/progress';
 import { AGE_WORK } from '../data/population';
 import { upgradeProblem, upgradeTarget } from '../sim/commands';
-import { upgradeWork } from '../sim/systems/construction';
+import { isFood, type MaterialId, type ResourceId } from '../data/resources';
+import { FOOD_ICONS } from './economy-panel';
+import { PRESENCE_FULL } from '../data/agents';
+import { MATERIAL_ICONS } from './build-menu';
+import { deliveredFraction, siteCost, siteDelivered, upgradeWork } from '../sim/systems/construction';
 import { herdCare } from '../sim/systems/livestock';
 import { ageOf } from '../sim/queries';
 import { materialsText } from './build-menu';
@@ -12,7 +16,7 @@ import { JOBS } from '../data/jobs';
 import { t } from '../i18n';
 import { maxWorkersOf } from '../sim/placement';
 import { findBuilding, occupancyByHome } from '../sim/queries';
-import { storageUse } from '../sim/storage';
+import { invUnits, storageUse } from '../sim/storage';
 import { fieldTiles, landFertility } from '../sim/systems/farming';
 import { homeOf, travelFactor } from '../sim/systems/logistics';
 import { naturalFactor, treesAround } from '../sim/systems/nature';
@@ -175,19 +179,40 @@ export class BuildingCard {
       : t(b.complete ? 'ui.demolish' : 'ui.cancelConstruction');
   }
 
+  /** Şantiyeye gelen malzeme: "Gelen malzeme: 🪵12/20 🪨0/6 · 1 yük yolda". */
+  private siteMaterials(state: GameState, b: Building): string {
+    const cost = siteCost(b);
+    const got = siteDelivered(b);
+    const parts = (Object.keys(cost) as MaterialId[]).map((k) => `${MATERIAL_ICONS[k]}${Math.floor(got[k] ?? 0)}/${cost[k]}`);
+    if (parts.length === 0) return '';
+    const loads = state.citizens.filter((c) => c.agent?.load?.to === b.id).length;
+    const text = t('card.siteMaterials', { list: parts.join(' ') });
+    return loads > 0 ? `${text} · ${t('card.loadsOnWay', { n: loads })}` : deliveredFraction(b) < 1 ? `${text} · ${t('card.waitingCarriers')}` : text;
+  }
+
   private describe(state: GameState, b: Building, workerNames: string[]): { status: string; detail: string } {
     const def = BUILDINGS[b.type];
     if (!b.complete) {
       return {
         status: t('card.construction', { percent: Math.floor((b.buildProgress / Math.max(1, def.buildWork)) * 100) }),
-        detail: t('card.constructionHint'),
+        detail: [this.siteMaterials(state, b), t('card.constructionHint')].filter(Boolean).join('\n'),
       };
     }
     if (def.housing) {
       const people = occupancyByHome(state).get(b.id) ?? 0;
-      const families = state.households.filter((h) => h.homeId === b.id).map((h) => h.familyName);
+      const homeFamilies = state.households.filter((h) => h.homeId === b.id);
+      const families = homeFamilies.map((h) => h.familyName);
       const lines = [families.length ? t('card.families', { names: families.join(', ') }) : t('card.empty')];
-      if (b.upgrade) lines.push(t('card.upgrading', { building: BUILDINGS[b.upgrade.to].nameKey, percent: Math.floor((b.upgrade.progress / Math.max(1, upgradeWork(b))) * 100) }));
+      // M9 aşama 4: ailelerin kileri.
+      for (const h of homeFamilies) {
+        const list = invText(h.pantry);
+        lines.push(list ? t('card.pantry', { family: h.familyName, list }) : t('card.pantryEmpty', { family: h.familyName }));
+      }
+      if (b.upgrade) {
+        lines.push(t('card.upgrading', { building: BUILDINGS[b.upgrade.to].nameKey, percent: Math.floor((b.upgrade.progress / Math.max(1, upgradeWork(b))) * 100) }));
+        const m = this.siteMaterials(state, b);
+        if (m) lines.push(m);
+      }
       else if (upgradeTarget(b.type)) {
         const issue = upgradeProblem(state, b.id);
         if (issue && issue !== 'cmd.notEnoughMaterials') lines.push(t('card.upgradeLocked', { reason: t(issue) }));
@@ -224,7 +249,7 @@ export class BuildingCard {
       const lines = [workerNames.length ? t('card.workerNames', { names: workerNames.join(', ') }) : t('card.calendarHint'), soil];
       if (f.soil < 0.95) lines.push(t('card.field.rotation'));
       lines.push(this.travelLine(state, b));
-      return { status, detail: lines.join('\n') };
+      return { status, detail: lines.filter(Boolean).join('\n') };
     }
     const storageLines = (): string => {
       const use = storageUse(state);
@@ -232,13 +257,19 @@ export class BuildingCard {
       const free = Math.max(0, cap - use.food - use.goods);
       return t('card.storageTotal', { food: Math.round(use.food), goods: Math.round(use.goods), free: Math.round(free) });
     };
+    // M9 aşama 3: her deponun kendi envanteri.
+    const hereLine = (): string => {
+      const here = invUnits(b.inv);
+      const cap = def.storage?.capacity ?? 1;
+      return here >= 0.5 ? t('card.storeHere', { list: invText(b.inv), percent: Math.round((here / cap) * 100) }) : t('card.storeEmpty');
+    };
     if (b.type === 'town_square') {
-      return { status: t('card.square', { people: state.citizens.length }), detail: storageLines() };
+      return { status: t('card.square', { people: state.citizens.length }), detail: [hereLine(), storageLines()].join('\n') };
     }
     if (def.storage) {
       return {
         status: t('card.storage', { capacity: def.storage.capacity, kind: t(`card.storageKind.${def.storage.kind}`) }),
-        detail: storageLines(),
+        detail: [hereLine(), storageLines()].join('\n'),
       };
     }
     const service = this.serviceLines(state, b, workerNames.length);
@@ -258,8 +289,11 @@ export class BuildingCard {
     } else if (b.type === 'orchard') {
       lines.push(t('card.orchard', { percent: Math.round(b.stock * 100) }));
     }
+    // M9 aşama 3: atölyedeki girdi ve taşınmayı bekleyen ürün.
+    if (invUnits(b.input) >= 0.5) lines.push(t('card.inputHere', { list: invText(b.input) }));
+    if (invUnits(b.pile) >= 0.5) lines.push(t('card.pileHere', { list: invText(b.pile) }));
     if (def.job) lines.push(this.travelLine(state, b));
-    return { status: def.job ? t(`job.${def.job}`) : '', detail: lines.join('\n') };
+    return { status: def.job ? t(`job.${def.job}`) : '', detail: lines.filter(Boolean).join('\n') };
   }
 
   /** Hizmet binaları (M5): kapsadığı ev sayısı, eksikler. */
@@ -321,12 +355,27 @@ export class BuildingCard {
     }
   }
 
-  /** İşçilerin ortalama yürüme verimi (işçi yoksa meydandan gelen biri için). */
+  /**
+   * İşçilerin zamanının ne kadarı iş başında geçiyor (M9 aşama 3; kalanı yol, taşıma,
+   * dinlenme). Ulaşılamayan iş yeri ayrıca uyarılır.
+   */
   private travelLine(state: GameState, b: Building): string {
     const workers = state.citizens.filter((c) => c.jobBuildingId === b.id);
-    const byId = new Map(state.buildings.map((x) => [x.id, x]));
-    const factors = workers.length ? workers.map((c) => travelFactor(state, homeOf(state, c, byId), b)) : [travelFactor(state, null, b)];
-    const avg = factors.reduce((s, x) => s + x, 0) / factors.length;
-    return avg <= 0 ? t('card.unreachable') : t('card.travel', { percent: Math.round(avg * 100) });
+    if (travelFactor(state, workers.length ? homeOf(state, workers[0]!) : null, b) <= 0) return t('card.unreachable');
+    if (workers.length === 0 || b.duty === undefined) return '';
+    const staff = workers.reduce((n, c) => n + (c.agent?.eff ?? 1), 0);
+    const share = Math.min(1, (b.duty * PRESENCE_FULL) / Math.max(1e-6, staff));
+    return t('card.presence', { percent: Math.round(share * 100) });
   }
+}
+
+/** Bir envanterin en çok bulunan kalemleri: "🌾120 🪵40". */
+function invText(inv: Partial<Record<ResourceId, number>> | undefined): string {
+  if (!inv) return '';
+  return (Object.entries(inv) as [ResourceId, number][])
+    .filter(([, n]) => n >= 0.5)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8)
+    .map(([k, n]) => `${isFood(k) ? FOOD_ICONS[k] : MATERIAL_ICONS[k]}${Math.floor(n)}`)
+    .join(' ');
 }

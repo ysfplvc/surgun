@@ -12,6 +12,12 @@ import { Panel, section, statRow } from './panel';
 export interface VillagePanelActions {
   /** Kamerayı karoya kaydırır. */
   focusTile(x: number, y: number): void;
+  /** Haritada görünen köylünün şu anki işi (görselden). */
+  activity(id: number): { key: string; place?: string } | null;
+  /** Seçili köylü değişti (haritadaki halka). */
+  selectCitizen(id: number | null): void;
+  /** Kamera köylüyü izlesin. */
+  follow(id: number): void;
   close(): void;
 }
 
@@ -57,6 +63,7 @@ export class VillagePanel extends Panel {
   /** Köylü kartını açar (ör. başka bir panelden). */
   showCitizen(id: number | null): void {
     this.selected = id;
+    this.actions.selectCitizen(id);
     this.invalidate();
     this.body.scrollTop = 0;
   }
@@ -64,7 +71,7 @@ export class VillagePanel extends Panel {
   protected override key(state: GameState): string {
     // Kart açıkken günde bir; listedeyken yalnızca liste değişince (düğmeler
     // dokunma sırasında yeniden kurulmasın).
-    if (this.selected !== null) return `${super.key(state)}|${this.selected}`;
+    if (this.selected !== null) return `${super.key(state)}|${this.selected}|${this.activityText(this.selected)}`;
     const sig = state.citizens.map((c) => `${c.id}:${Math.floor(ageOf(state, c))}:${c.jobBuildingId ?? ''}:${c.householdId}`).join(',');
     return `list|${this.query}|${sig}|${state.households.length}|${state.stats.births}`;
   }
@@ -173,7 +180,10 @@ export class VillagePanel extends Panel {
     const job = c.jobBuildingId !== null ? findBuilding(state, c.jobBuildingId) : undefined;
 
     const rows = el('div', 'stat-grid');
+    const needs = this.needs(c, !!home);
     rows.append(
+      statRow(t('citizen.now'), this.activityText(c.id)),
+      statRow(t('citizen.needs'), needs.length ? needs.map((n) => t(n)).join(', ') : t('citizen.needs.none'), needs.length ? 'warn' : ''),
       statRow(t('citizen.job'), this.jobText(state, c)),
       statRow(t('citizen.home'), home ? t(BUILDINGS[home.type].nameKey) : t('citizen.homeless'), home ? '' : 'warn'),
       statRow(t('citizen.health'), `%${Math.round(c.health)}`, c.health < 50 ? 'warn' : ''),
@@ -216,17 +226,42 @@ export class VillagePanel extends Panel {
       if (target) this.actions.focusTile(target.x + Math.floor(target.w / 2), target.y + Math.floor(target.h / 2));
     }, 'btn btn-lg btn-wide');
     show.disabled = !target;
+    const follow = button(t('citizen.follow'), () => this.actions.follow(c.id), 'btn btn-lg btn-wide');
+    follow.disabled = this.actions.activity(c.id) === null;
+    const btns = el('div', 'citizen-actions');
+    btns.append(follow, show);
 
     // Mutluluk etkenleri (soğuk ev ve yürüme günlük hesaplanır, burada gösterilmez).
     const factors = happinessFactors(state, c, happinessContext(state, dailyServices(state, null)));
     const mood = el('div', 'stat-grid');
     for (const f of factors) mood.append(statRow(t(f.key), `${f.value > 0 ? '+' : ''}${f.value}`, f.value < 0 ? 'warn' : ''));
-    this.detail.replaceChildren(head, sub, rows, section(t('citizen.happyFactors')), mood, section(t('citizen.family')), family, show);
+    this.detail.replaceChildren(head, sub, rows, section(t('citizen.happyFactors')), mood, section(t('citizen.family')), family, btns);
+  }
+
+  private activityText(id: number): string {
+    const a = this.actions.activity(id);
+    if (!a) return t('activity.unknown');
+    return a.place ? `${t(a.key)} · ${t(a.place)}` : t(a.key);
+  }
+
+  /** Karşılanmayan ihtiyaçlar (öncelik sırasıyla). */
+  private needs(c: Citizen, housed: boolean): string[] {
+    const out: string[] = [];
+    if (c.nourishment < 40) out.push('citizen.needs.food');
+    if (!housed) out.push('citizen.needs.home');
+    if (c.illness) out.push('citizen.needs.healer');
+    if (c.clothes <= 0) out.push('citizen.needs.clothes');
+    if (c.tool <= 0 && c.jobBuildingId !== null) out.push('citizen.needs.tool');
+    if (c.happiness < 30) out.push('citizen.needs.joy');
+    return out;
   }
 
   /** Panel kapanınca köylü kartı da kapanır. */
   override setOpen(open: boolean): void {
-    if (!open) this.selected = null;
+    if (!open && this.selected !== null) {
+      this.selected = null;
+      this.actions.selectCitizen(null);
+    }
     super.setOpen(open);
   }
 }

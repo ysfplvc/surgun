@@ -327,6 +327,14 @@ function modelFor(type: BuildingType, r: Rect, bd: Building, map: WorldMap, b: B
       b.addSmoke(0, 2.7, 0);
       b.add(GEO.box, M.charred, [0.5, 0.3, 0.4], [w * 0.32, 0, d * 0.32]);
       break;
+    case 'charcoal_kiln':
+      // Toprakla örtülü kömür yığını, yanında kütük istifi.
+      b.add(GEO.dome, M.soil, [w * 0.62, 0.75, d * 0.62], [-w * 0.1, 0, -d * 0.08]);
+      b.add(GEO.dome, M.charred, [w * 0.3, 0.35, d * 0.3], [-w * 0.1, 0.55, -d * 0.08]);
+      b.addSmoke(-w * 0.1, 0.95, -d * 0.08);
+      for (let i = 0; i < 3; i++) b.add(GEO.cyl, M.wood, [0.12, 0.7, 0.12], [w * 0.3, 0.06 + i * 0.13, d * 0.32 - i * 0.02], 0, Math.PI / 2);
+      b.add(GEO.box, M.charred, [0.4, 0.15, 0.3], [-w * 0.32, 0, d * 0.36]);
+      break;
     case 'blacksmith':
       cottage(b, { w: w * 0.62, d: d * 0.6, wallH: 0.85, roofH: 0.7, wall: M.stone, roof: M.roofTileDark, windows: false, x: -w * 0.15, z: -d * 0.15, chimney: [w * 0.18, -d * 0.12] });
       // Açık atölye saçağı

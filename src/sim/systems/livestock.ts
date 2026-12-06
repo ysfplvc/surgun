@@ -15,8 +15,9 @@ import { addLog } from '../log';
 import { hasTech } from '../progress';
 import { chance } from '../rng';
 import type { Building, GameState } from '../state';
-import { store } from '../storage';
-import type { WorkDay } from './production';
+import { PILE_LOADS } from '../../data/agents';
+import { loadOf } from './agents';
+import { toPile, type WorkDay } from './production';
 
 /**
  * Hayvancılık ve meyve bahçeleri (GDD 7.2, 8; M6).
@@ -37,8 +38,10 @@ export function dailyLivestock(state: GameState, day: WorkDay): void {
     const care = herdCare(b, day.effort.get(b.id) ?? 0);
     if (care <= 0) continue;
     const def = ANIMALS[b.herd.kind];
+    // Ürün meradaki yığına gider, çoban depoya taşır (M9 aşama 5); yığın doluysa ürün boşa gider.
     for (const [res, perDay] of Object.entries(def.produce) as [ResourceId, number][]) {
-      store(state, res, b.herd.count * perDay * care);
+      const room = Math.max(0, PILE_LOADS * loadOf(res) - (b.pile?.[res] ?? 0));
+      toPile(b, res, Math.min(room, b.herd.count * perDay * care));
     }
   }
 }
@@ -58,7 +61,7 @@ function feed(state: GameState, need: number): number {
 function slaughter(state: GameState, b: Building, animals: number): void {
   if (!b.herd || animals <= 0) return;
   for (const [res, per] of Object.entries(ANIMALS[b.herd.kind].slaughter) as [ResourceId, number][]) {
-    store(state, res, animals * per);
+    toPile(b, res, animals * per);
   }
   b.herd.count -= animals;
 }

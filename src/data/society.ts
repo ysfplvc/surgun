@@ -65,6 +65,8 @@ export const HAPPINESS = {
   tent: -6,
   crowded: -5,
   cold: -10,
+  /** Evin kileri boş (M9 aşama 4): eksiğin oranıyla (tamamen boşsa bu kadar). */
+  emptyPantry: -8,
   sick: -10,
   /** Sağlık 70'in altında her 10 puan için. */
   lowHealthPer10: -3,

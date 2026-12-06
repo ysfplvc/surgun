@@ -31,9 +31,10 @@ export function dailyHealth(state: GameState, food: ConsumptionResult): void {
     const age = ageOf(state, c);
     const vulnerable = age < AGE_CHILD || age >= 60 ? VULNERABLE_MULTIPLIER : 1;
 
-    // Tokluk
-    if (food.foodRatio >= 0.999) c.nourishment = Math.min(100, c.nourishment + NOURISHMENT_GAIN_PER_DAY);
-    else c.nourishment = Math.max(0, c.nourishment - NOURISHMENT_LOSS_PER_DAY * (1 - food.foodRatio));
+    // Tokluk (M9 aşama 4: hane kendi kilerinden yer; oran haneye göre)
+    const ratio = (c.householdId !== null ? food.householdRatio?.get(c.householdId) : undefined) ?? food.foodRatio;
+    if (ratio >= 0.999) c.nourishment = Math.min(100, c.nourishment + NOURISHMENT_GAIN_PER_DAY);
+    else c.nourishment = Math.max(0, c.nourishment - NOURISHMENT_LOSS_PER_DAY * (1 - ratio));
 
     // Zararlar
     let harmed = false;

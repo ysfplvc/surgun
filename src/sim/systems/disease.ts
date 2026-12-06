@@ -123,7 +123,8 @@ export function dailyDisease(state: GameState, coverage: ServiceCoverage): void 
     .sort((a, b) => DISEASES[b.illness!.disease].healthLoss - DISEASES[a.illness!.disease].healthLoss || a.health - b.health || a.id - b.id);
   let capacity = coverage.healerCapacity;
   for (const p of patients) {
-    const canTreat = capacity >= 1 && state.resources.herbs >= HERBS_PER_PATIENT_DAY;
+    // Şifacı ancak kulübesine gelip muayene olan hastaya bakar (M9: köylü gerçekten yürür).
+    const canTreat = !!p.illness!.visited && capacity >= 1 && state.resources.herbs >= HERBS_PER_PATIENT_DAY;
     p.illness!.treated = canTreat;
     if (canTreat) {
       capacity -= 1;

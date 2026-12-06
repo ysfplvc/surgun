@@ -1,3 +1,4 @@
+import { returnLoad } from '../storage';
 import { BUILDINGS } from '../../data/buildings';
 import { MIDWIFERY_BIRTH_RISK_FACTOR, MIDWIFERY_INFANT_RISK_FACTOR } from '../../data/tech';
 import { hasTech } from '../progress';
@@ -47,6 +48,8 @@ export function killCitizen(state: GameState, c: Citizen, cause: DeathCause): vo
   if (idx === -1) return;
   const age = ageOf(state, c);
   state.citizens.splice(idx, 1);
+  // Elindeki yük kaybolmaz (M9).
+  returnLoad(state, c.agent?.load);
 
   state.stats.deaths[cause]++;
   if (age >= AGE_ADULT) {
@@ -65,11 +68,23 @@ export function killCitizen(state: GameState, c: Citizen, cause: DeathCause): vo
   cleanupHousehold(state, c.householdId);
 }
 
+/** Dağılan hanenin kilerindekiler köy stoğuna döner (malzeme korunumu). */
+function returnPantry(state: GameState, householdId: number): void {
+  const h = state.households.find((x) => x.id === householdId);
+  if (!h?.pantry) return;
+  for (const k in h.pantry) {
+    const id = k as keyof typeof h.pantry;
+    state.resources[id] += h.pantry[id] ?? 0;
+  }
+  h.pantry = {};
+}
+
 /** Boşalan haneyi kaldırır; yalnızca çocuk kaldıysa onları bir akraba/komşu evlat edinir. */
 function cleanupHousehold(state: GameState, householdId: number | null): void {
   if (householdId === null) return;
   const members = state.citizens.filter((c) => c.householdId === householdId);
   if (members.length === 0) {
+    returnPantry(state, householdId);
     state.households = state.households.filter((h) => h.id !== householdId);
     return;
   }
@@ -86,6 +101,15 @@ function cleanupHousehold(state: GameState, householdId: number | null): void {
   const target =
     relatedHousehold ?? [...others].sort((a, b) => (counts.get(a.id) ?? 0) - (counts.get(b.id) ?? 0) || a.id - b.id)[0]!;
   for (const m of members) m.householdId = target.id;
+  // Çocuklar kilerdekini de yanlarında götürür.
+  const old = state.households.find((h) => h.id === householdId);
+  if (old?.pantry) {
+    const p = (target.pantry ??= {});
+    for (const k in old.pantry) {
+      const id = k as keyof typeof p;
+      p[id] = (p[id] ?? 0) + (old.pantry[id] ?? 0);
+    }
+  }
   state.households = state.households.filter((h) => h.id !== householdId);
   addLog(state, 'log.orphansAdopted', 'info', { count: members.length, family: target.familyName });
 }

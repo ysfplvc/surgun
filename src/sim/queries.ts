@@ -12,10 +12,20 @@ export function ageOf(state: GameState, c: Citizen): number {
   return (state.tick - c.birthTick) / TICKS_PER_YEAR;
 }
 
-/** Stoktaki yiyeceğin doyuruculuk karşılığı (ekmek 1,4 sayılır). */
-export function totalFood(state: GameState): number {
+/** Depolardaki yiyeceğin doyuruculuk karşılığı (ekmek 1,4 sayılır). */
+export function storedFood(state: GameState): number {
   let sum = 0;
   for (const id of FOOD_IDS) sum += state.resources[id] * FOODS[id].nutrition;
+  return sum;
+}
+
+/** Köydeki tüm yiyecek: depolar ve ev kilerleri (M9 aşama 4), doyuruculuk karşılığı. */
+export function totalFood(state: GameState): number {
+  let sum = storedFood(state);
+  for (const h of state.households) {
+    const p = h.pantry;
+    if (p) for (const id of FOOD_IDS) sum += (p[id] ?? 0) * FOODS[id].nutrition;
+  }
   return sum;
 }
 
@@ -75,10 +85,13 @@ export function annualFoodNeed(state: GameState): number {
   return factor * FOOD_PER_ADULT_PER_MONTH * 12;
 }
 
-/** Mevcut gıda stoğu kaç ay yeter? (Bozulma hesaba katılmaz.) */
-export function foodMonthsLeft(state: GameState): number {
+/**
+ * Mevcut gıda stoğu kaç ay yeter? (Bozulma hesaba katılmaz.) Oyuncuya kilerler dahil gösterilir;
+ * botlar yalnızca depoya bakar (kilerdeki gıda zaten ailelere ayrılmıştır).
+ */
+export function foodMonthsLeft(state: GameState, pantries = true): number {
   const need = annualFoodNeed(state) / 12;
-  return need > 0 ? totalFood(state) / need : Infinity;
+  return need > 0 ? (pantries ? totalFood(state) : storedFood(state)) / need : Infinity;
 }
 
 export function averageHealth(state: GameState): number {
