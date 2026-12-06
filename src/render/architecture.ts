@@ -162,8 +162,9 @@ export interface Slope {
   /**
    * Eğime yaslı kutu: `along` sırt boyunca konum, `slope` sırttan aşağı uzaklık, `lift` eğim
    * yüzeyinden yukarı kaldırma, `side` −1/+1 eğim. Ölçüler: sx sırt boyunca, sy kalınlık, sz eğim boyunca.
+   * `tilt`: parça çatıdan bu kadar daha yatık döşenir (alt kenarı kalkık; testere dişi sıralar).
    */
-  slab(mat: Mat, sx: number, sy: number, sz: number, along: number, slope: number, lift: number, side: number): void;
+  slab(mat: Mat, sx: number, sy: number, sz: number, along: number, slope: number, lift: number, side: number, tilt?: number): void;
 }
 
 export function slopeOf(b: B, o: RoofOpts): Slope {
@@ -176,11 +177,12 @@ export function slopeOf(b: B, o: RoofOpts): Slope {
     L: Math.hypot(o.half, o.rise) + o.over,
     len: o.len + o.endOver * 2,
     ridgeY,
-    slab(mat, sx, sy, sz, along, slope, lift, side) {
+    slab(mat, sx, sy, sz, along, slope, lift, side, tilt = 0) {
       const cy = ridgeY + uy * slope + ny * lift;
       const ch = Math.cos(theta) * side * slope + Math.sin(theta) * side * lift;
-      if (!o.ridgeZ) b.add(GEO.box, mat, [sx, sy, sz], [o.x + along, cy, o.z + ch], 0, side * theta);
-      else b.add(GEO.box, mat, [sz, sy, sx], [o.x + ch, cy, o.z + along], 0, 0, -side * theta);
+      const a = theta - tilt;
+      if (!o.ridgeZ) b.add(GEO.box, mat, [sx, sy, sz], [o.x + along, cy, o.z + ch], 0, side * a);
+      else b.add(GEO.box, mat, [sz, sy, sx], [o.x + ch, cy, o.z + along], 0, 0, -side * a);
     },
   };
 }
@@ -197,20 +199,22 @@ export function thatchRoof(b: B, o: RoofOpts, seed: number): void {
   let k = 0;
   for (const side of o.oneSide ? [o.oneSide] : [-1, 1]) {
     for (let i = 0; i < rows; i++) {
-      // Sırttan saçağa: üstteki kat alttakinin üstüne biner, alt kenarı basamak çizer.
+      // Testere dişi: her katın üst kenarı çatı yüzeyinde, alt kenarı kalkık; kaldırma birikmez.
       const s0 = i * seg;
       const last = i === rows - 1;
-      const lift = (rows - 1 - i) * 0.04;
       const thick = last ? 0.15 : 0.11;
       const segLen = seg + (last ? 0 : 0.05);
+      const tilt = Math.atan2(last ? 0.03 : 0.07, segLen);
+      const at = (sl: number) => (sl - s0) * Math.tan(tilt);
       const m = i % 2 === 1 ? dark : mat;
-      slab(m, len, thick, segLen, 0, s0 + segLen / 2, lift, side);
-      slab(dark, len - 0.02, thick * 0.9, 0.05, 0, s0 + segLen - 0.02, lift - 0.03, side);
+      slab(m, len, thick, segLen, 0, s0 + segLen / 2, at(s0 + segLen / 2), side, tilt);
+      slab(dark, len - 0.02, thick * 0.9, 0.05, 0, s0 + segLen - 0.02, at(s0 + segLen - 0.02) - 0.03, side, tilt);
       // Püsküller: alt kenardan farklı boylarda taşan dar saman demetleri.
       for (let c = 0; c < tufts; c++) {
         const ext = 0.025 + rnd(seed, 300 + k++) * (last ? 0.08 : 0.05);
         const along = -len / 2 + (c + 0.5) * tl;
-        slab(m, tl * 0.92, thick * 0.55, ext + 0.04, along, s0 + segLen + ext / 2 - 0.02, lift + thick * 0.3, side);
+        const sc = s0 + segLen + ext / 2 - 0.02;
+        slab(m, tl * 0.92, thick * 0.55, ext + 0.04, along, sc, at(sc) + thick * 0.3, side, tilt);
       }
     }
   }
@@ -279,10 +283,12 @@ export function shingleRoof(b: B, o: RoofOpts, seed: number): void {
   for (const side of o.oneSide ? [o.oneSide] : [-1, 1]) {
     slab(dark, len - 0.03, 0.04, L - 0.03, 0, L / 2, -0.03, side);
     for (let i = 0; i < rows; i++) {
+      // Testere dişi: sıranın üst kenarı çatı yüzeyinde, alt kenarı ~3 cm kalkık; kaldırma birikmez.
       const s0 = i * seg;
-      const lift = (rows - 1 - i) * 0.024;
-      // Sıranın alt kenarında gölge çizgisi
-      slab(dark, len - 0.02, 0.02, 0.03, 0, s0 + seg + 0.035, lift - 0.012, side);
+      const tilt = Math.atan2(0.03, seg + 0.05);
+      const at = (sl: number) => (sl - s0) * Math.tan(tilt);
+      // Kalkık alt kenarın altında gölge çizgisi
+      slab(dark, len - 0.02, 0.02, 0.03, 0, s0 + seg + 0.03, 0, side);
       let a = -len / 2;
       let first = true;
       while (a < len / 2 - 0.02) {
@@ -294,7 +300,7 @@ export function shingleRoof(b: B, o: RoofOpts, seed: number): void {
         const r = rnd(seed, 500 + k++);
         const m = r < 0.045 ? M.moss : r < 0.22 ? dark : mat;
         const sl = seg + 0.05 + ext;
-        slab(m, sw - 0.014, 0.028, sl, a + sw / 2, s0 + sl / 2, lift, side);
+        slab(m, sw - 0.014, 0.028, sl, a + sw / 2, s0 + sl / 2, at(s0 + sl / 2), side, tilt);
         a += sw;
       }
     }
@@ -302,7 +308,7 @@ export function shingleRoof(b: B, o: RoofOpts, seed: number): void {
     for (const e of [-1, 1]) slab(M.woodDark, 0.05, 0.08, L + 0.02, e * (len / 2 + 0.01), L / 2, -0.02, side);
   }
   // Sırt başlığı: iki tahta ve üstte ince mertek
-  if (!o.oneSide) for (const side of [-1, 1]) slab(dark, len + 0.04, 0.035, 0.15, 0, 0.06, rows * 0.024 + 0.02, side);
+  if (!o.oneSide) for (const side of [-1, 1]) slab(dark, len + 0.04, 0.035, 0.15, 0, 0.06, 0.035, side);
   gableEnds(b, o);
 }
 
