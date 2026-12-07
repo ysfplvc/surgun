@@ -25,6 +25,7 @@ import {
 } from './camp-models';
 import { disposeGroup, GEO, ModelBuilder } from './kit';
 import { M, SEASONAL } from './materials';
+import { bakery } from './village-models';
 
 /**
  * Bina modelleri (M7: kodla kurulan low-poly modeller).
@@ -267,10 +268,7 @@ function modelFor(type: BuildingType, r: Rect, bd: Building, map: WorldMap, b: B
       break;
     }
     case 'bakery':
-      cottage(b, { w: w * 0.78, d: d * 0.66, wallH: 0.9, roofH: 0.8, roof: M.roofTile, frame: true, chimney: [w * 0.25, -d * 0.1], z: -d * 0.08 });
-      b.add(GEO.dome, M.brick, [0.75, 0.7, 0.75], [-w * 0.28, 0, d * 0.32]);
-      b.add(GEO.box, M.charred, [0.2, 0.18, 0.05], [-w * 0.28, 0.02, d * 0.32 + 0.36]);
-      b.addSmoke(-w * 0.28, 0.45, d * 0.32);
+      bakery(b, bd.id);
       break;
     case 'forester_lodge':
       foresterLodge(b, bd.id);
