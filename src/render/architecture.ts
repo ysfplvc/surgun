@@ -801,3 +801,77 @@ export function woodenHouse(b: B, seed: number): void {
   if (rnd(seed, 4) > 0.4) barrelProp(b, -1.32, front - 0.08, 0.24);
   if (rnd(seed, 5) > 0.25) benchProp(b, body.x + 0.55, front + 0.24, false);
 }
+
+// ---------- Kasaba kademesi ortak parçaları (2. kademe) ----------
+
+/**
+ * Kesme taş duvar (ashlar): düzgün taş gövde, köşelerde şaşırtmalı köşe taşları (quoin),
+ * tepe silmesi ve yüzlerde hafif kabartmalı taş blokları.
+ */
+export function ashlarWalls(b: B, o: Body, seed: number, wall: Mat = M.stone, trim: Mat = M.stoneDark): void {
+  const { x, z, w, d, base, wallH } = o;
+  b.add(GEO.box, wall, [w, wallH, d], [x, base, z]);
+  // Köşe taşları (dört köşede şaşırtmalı)
+  const courses = Math.max(2, Math.round(wallH / 0.24));
+  const ch = wallH / courses;
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      for (let i = 0; i < courses; i++) {
+        const longX = i % 2 === 0;
+        const qw = longX ? 0.16 : 0.1;
+        const qd = longX ? 0.1 : 0.16;
+        const qx = x + sx * (w / 2 - qw / 2 + 0.025);
+        const qz = z + sz * (d / 2 - qd / 2 + 0.025);
+        b.add(GEO.box, i % 2 ? trim : M.rock, [qw, ch * 0.88, qd], [qx, base + i * ch + ch * 0.05, qz]);
+      }
+    }
+  }
+  // Üst taş silme ve yüzlerde birkaç düzensiz kesme taş kabartması
+  b.add(GEO.box, trim, [w + 0.06, 0.055, d + 0.06], [x, base + wallH - 0.04, z]);
+  let k = 0;
+  for (const sz of [-1, 1]) {
+    const n = Math.max(2, Math.floor(w / 0.65));
+    for (let i = 0; i < n; i++) {
+      const bx = x - w / 2 + 0.26 + ((i + 0.5) / n) * (w - 0.52);
+      const by = base + 0.14 + rnd(seed, 1700 + k++) * Math.max(0.05, wallH - 0.34);
+      b.add(GEO.box, rnd(seed, 1700 + k++) > 0.5 ? trim : M.rock, [0.22, 0.11, 0.03], [bx, by, z + sz * (d / 2 + 0.01)]);
+    }
+  }
+  for (const sx of [-1, 1]) {
+    const n = Math.max(2, Math.floor(d / 0.65));
+    for (let i = 0; i < n; i++) {
+      const bz = z - d / 2 + 0.26 + ((i + 0.5) / n) * (d - 0.52);
+      const by = base + 0.14 + rnd(seed, 1750 + k++) * Math.max(0.05, wallH - 0.34);
+      b.add(GEO.box, rnd(seed, 1750 + k++) > 0.5 ? trim : M.rock, [0.03, 0.11, 0.22], [x + sx * (w / 2 + 0.01), by, bz]);
+    }
+  }
+}
+
+/** Kiremit çatı: pedavra dizilimini pişmiş toprak kiremit tonlarıyla kurar. */
+export function tileRoof(b: B, o: RoofOpts, seed: number): void {
+  shingleRoof(b, { ...o, mat: o.mat ?? M.roofTile, dark: o.dark ?? M.roofTileDark }, seed);
+}
+
+/**
+ * Kemerli taş pencere: taş çerçeve, üst kemer başlığı, cam, denizlik; `stained` ise renkli vitray parçaları.
+ */
+export function archWindow(b: B, x: number, y: number, z: number, facing: 'x' | 'z', sign: 1 | -1, s = 1, stained = false): void {
+  const off = 0.03 * sign;
+  const rot = facing === 'x' ? Math.PI / 2 : 0;
+  const px = facing === 'x' ? x + off : x;
+  const pz = facing === 'z' ? z + off : z;
+  const w = 0.3 * s;
+  const h = 0.44 * s;
+  b.add(GEO.box, M.stoneDark, [w + 0.08 * s, h, 0.05], [px, y, pz], rot);
+  b.add(GEO.box, M.stone, [w * 0.72, 0.07 * s, 0.06], [px, y + h, pz], rot);
+  b.add(GEO.box, M.window, [w, h - 0.04 * s, 0.065], [px, y + 0.02 * s, pz], rot);
+  b.add(GEO.box, M.stoneDark, [0.028 * s, h - 0.04 * s, 0.075], [px, y + 0.02 * s, pz], rot);
+  b.add(GEO.box, M.stoneDark, [w, 0.028 * s, 0.075], [px, y + h * 0.52, pz], rot);
+  const sx = facing === 'x' ? x + off * 1.8 : x;
+  const sz = facing === 'z' ? z + off * 1.8 : z;
+  b.add(GEO.box, M.stone, [w + 0.14 * s, 0.045, 0.09], [sx, y - 0.03, sz], rot);
+  if (stained) {
+    b.add(GEO.box, M.cheese, [w * 0.42, h * 0.22, 0.078], [px, y + h * 0.64, pz], rot);
+    b.add(GEO.box, M.canvasBlue, [w * 0.42, h * 0.24, 0.078], [px, y + h * 0.24, pz], rot);
+  }
+}

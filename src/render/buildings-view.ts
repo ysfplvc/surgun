@@ -25,7 +25,7 @@ import {
 } from './camp-models';
 import { disposeGroup, GEO, ModelBuilder } from './kit';
 import { M, SEASONAL } from './materials';
-import { brickKiln, cheesery, sawmill, smokehouse } from './town-models';
+import { bathhouse, brickKiln, cheesery, church, monastery, sawmill, smokehouse, stoneHouse } from './town-models';
 import {
   bakery,
   blacksmith,
@@ -228,8 +228,10 @@ function modelFor(type: BuildingType, r: Rect, bd: Building, map: WorldMap, b: B
       b.rotateAll(0);
       break;
     case 'stone_house':
-      cottage(b, { w: w * 0.86, d: d * 0.76, wallH: 1.25, roofH: 0.95, wall: M.stone, roof: M.slate, plinth: 0.18, chimney: [w * 0.28, 0] });
-      b.add(GEO.box, M.stoneDark, [w * 0.88, 0.08, d * 0.78], [0, 0.62, 0]);
+      // Model 3×2 için tasarlandı; döndürülmüş taş evde (2×3) giriş +x'e bakar.
+      if (d > w) b.rotateAll(Math.PI / 2);
+      stoneHouse(b, bd.id);
+      b.rotateAll(0);
       break;
     case 'gatherer_hut':
       gathererHut(b, bd.id);
@@ -382,38 +384,14 @@ function modelFor(type: BuildingType, r: Rect, bd: Building, map: WorldMap, b: B
     case 'cheesery':
       cheesery(b, bd.id);
       break;
-    case 'church': {
-      const nave = cottage(b, { w: w * 0.5, d: d * 0.72, wallH: 2.0, roofH: 1.5, wall: M.stone, roof: M.slate, ridge: 'z', z: d * 0.1, windows: false, door: false, plinth: 0.2 });
-      void nave;
-      for (const sx of [-1, 1]) {
-        for (let i = 0; i < 3; i++) b.add(GEO.box, M.window, [0.06, 0.6, 0.22], [sx * (w * 0.25 + 0.01), 0.8, -d * 0.1 + i * 0.8]);
-      }
-      const tz = -d * 0.34;
-      b.add(GEO.box, M.stone, [1.0, 3.6, 1.0], [0, 0, tz]);
-      b.add(GEO.box, M.stoneDark, [1.08, 0.12, 1.08], [0, 3.6, tz]);
-      b.add(GEO.box, M.window, [0.25, 0.45, 1.04], [0, 2.8, tz]);
-      b.add(GEO.box, M.door, [0.5, 0.8, 0.06], [0, 0, tz + 0.51]);
-      b.add(GEO.pyramid, M.slate, [1.15, 2.0, 1.15], [0, 3.7, tz]);
-      b.add(GEO.box, M.gold, [0.06, 0.6, 0.06], [0, 5.6, tz]);
-      b.add(GEO.box, M.gold, [0.32, 0.06, 0.06], [0, 5.95, tz]);
+    case 'church':
+      church(b, bd.id);
       break;
-    }
     case 'monastery':
-      cottage(b, { w: w * 0.86, d: 0.9, wallH: 1.4, roofH: 0.8, wall: M.stone, roof: M.roofTile, z: -d * 0.36, windows: true, ridge: 'x', chimney: [w * 0.3, 0] });
-      cottage(b, { w: 0.9, d: d * 0.62, wallH: 1.4, roofH: 0.8, wall: M.stone, roof: M.roofTile, x: -w * 0.38, z: d * 0.12, ridge: 'z', door: false });
-      // Avlu: bostan ve kuyu
-      b.add(GEO.box, SEASONAL.grass, [w * 0.55, 0.03, d * 0.5], [w * 0.12, 0, d * 0.15]);
-      for (let i = 0; i < 3; i++) b.add(GEO.box, M.soil, [w * 0.45, 0.05, 0.25], [w * 0.12, 0.02, d * 0.02 + i * 0.4]);
-      for (let i = 0; i < 3; i++) b.add(GEO.ico, M.vegGreen, [w * 0.4, 0.12, 0.18], [w * 0.12, 0.05, d * 0.02 + i * 0.4]);
-      b.add(GEO.box, M.stone, [w * 0.86, 0.5, 0.15], [0, 0, d * 0.45]);
-      b.add(GEO.box, M.stone, [0.15, 0.5, d * 0.86], [w * 0.45, 0, 0]);
+      monastery(b, bd.id);
       break;
     case 'bathhouse':
-      b.add(GEO.box, M.stone, [w * 0.84, 0.2, d * 0.84]);
-      b.add(GEO.box, M.whitewash, [w * 0.76, 1.1, d * 0.76], [0, 0.2, 0]);
-      b.add(GEO.dome, M.roofTile, [w * 0.6, 0.8, d * 0.6], [0, 1.3, 0]);
-      b.add(GEO.box, M.door, [0.4, 0.6, 0.06], [0, 0.2, d * 0.38 + 0.01]);
-      b.addSmoke(0, 2.0, 0);
+      bathhouse(b, bd.id);
       break;
   }
 }
