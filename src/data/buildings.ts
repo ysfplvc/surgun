@@ -555,7 +555,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     fireproof: true,
     cost: { stone: 40, lumber: 20, bricks: 10 },
     buildWork: 60,
-    size: { w: 4, h: 4 },
+    size: { w: 6, h: 4 },
     category: 'services',
     job: 'scholar',
     maxWorkers: 4,
