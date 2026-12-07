@@ -32,31 +32,91 @@ export interface BridgeModels {
 const WOOD = 0x8a6038;
 const WOOD_DARK = 0x5e4128;
 const PLANK = 0xa87d4b;
+const PLANK_LIGHT = 0xb68b58;
+const PLANK_DARK = 0x976e3f;
+const STONE = 0xaba79d;
+const STONE_DARK = 0x8a867d;
 const BED_Y = -0.55;
 
-/** Köprü parçaları. Antigravity görevi: bu fonksiyondaki şekiller yeniden tasarlanacak. */
+/** Köprü parçaları: döşeme (156), köşe (192), köprü başı (160) ve nehir ayağı (72 üçgen). */
 export function bridgeModels(): BridgeModels {
+  // 1. Düz döşeme (≤ 160): 5 enine yıpranmış kalas, 2 boyuna kiriş, 2 yanda çift tırabzanlı korkuluk ve direkler.
+  const deckPlanks = [PLANK, PLANK_DARK, PLANK_LIGHT, PLANK, WOOD];
   const deck = coloredMerge([
-    { geo: GEO.box, color: PLANK, s: [1, 0.08, 0.8], p: [0, 0.02, 0] },
-    { geo: GEO.box, color: WOOD, s: [1, 0.05, 0.05], p: [0, 0.3, 0.38] },
-    { geo: GEO.box, color: WOOD, s: [1, 0.05, 0.05], p: [0, 0.3, -0.38] },
-    { geo: GEO.box, color: WOOD_DARK, s: [0.06, 0.3, 0.06], p: [0, 0.02, 0.38] },
-    { geo: GEO.box, color: WOOD_DARK, s: [0.06, 0.3, 0.06], p: [0, 0.02, -0.38] },
+    ...deckPlanks.map((color, i) => ({
+      geo: GEO.box,
+      color,
+      s: [0.182, 0.05, 0.8] as [number, number, number],
+      p: [-0.4 + i * 0.2, 0.05, 0] as [number, number, number],
+    })),
+    // Altta iki boyuna kiriş (bitişik karolarla kesintisiz birleşir)
+    { geo: GEO.box, color: WOOD_DARK, s: [1, 0.07, 0.09], p: [0, -0.02, 0.28] },
+    { geo: GEO.box, color: WOOD_DARK, s: [1, 0.07, 0.09], p: [0, -0.02, -0.28] },
+    // İki yanda üst tırabzan, ara kuşak ve dikme direkler
+    { geo: GEO.box, color: WOOD, s: [1, 0.05, 0.06], p: [0, 0.31, 0.37] },
+    { geo: GEO.box, color: WOOD, s: [1, 0.05, 0.06], p: [0, 0.31, -0.37] },
+    { geo: GEO.box, color: WOOD_DARK, s: [1, 0.035, 0.035], p: [0, 0.19, 0.37] },
+    { geo: GEO.box, color: WOOD_DARK, s: [1, 0.035, 0.035], p: [0, 0.19, -0.37] },
+    { geo: GEO.box, color: WOOD_DARK, s: [0.065, 0.34, 0.065], p: [0, 0.03, 0.37] },
+    { geo: GEO.box, color: WOOD_DARK, s: [0.065, 0.34, 0.065], p: [0, 0.03, -0.37] },
   ]);
+
+  // 2. Dönüş karosu (≤ 200): -x kenarını +z kenarına bağlar; dış köşede (+x ve -z) korkuluk, iç köşe açık.
+  const cornerPlanks = [PLANK, PLANK_LIGHT, PLANK_DARK, PLANK];
   const corner = coloredMerge([
-    { geo: GEO.box, color: PLANK, s: [0.9, 0.08, 0.9], p: [0, 0.02, 0] },
-    { geo: GEO.box, color: WOOD, s: [0.9, 0.05, 0.05], p: [0, 0.3, -0.42] },
-    { geo: GEO.box, color: WOOD, s: [0.05, 0.05, 0.9], p: [0.42, 0.3, 0] },
+    // Orta 0,8×0,8 alanda 4 kalas + iki bağlantı kenarına tam oturan uç kalaslar
+    ...cornerPlanks.map((color, i) => ({
+      geo: GEO.box,
+      color,
+      s: [0.184, 0.05, 0.8] as [number, number, number],
+      p: [-0.3 + i * 0.2, 0.05, 0] as [number, number, number],
+    })),
+    { geo: GEO.box, color: PLANK_DARK, s: [0.1, 0.05, 0.8], p: [-0.45, 0.05, 0] },
+    { geo: GEO.box, color: WOOD, s: [0.8, 0.05, 0.1], p: [0, 0.05, 0.45] },
+    // Altta iki kesişen kiriş
+    { geo: GEO.box, color: WOOD_DARK, s: [0.82, 0.07, 0.09], p: [-0.09, -0.02, -0.28] },
+    { geo: GEO.box, color: WOOD_DARK, s: [0.09, 0.07, 0.82], p: [0.28, -0.02, 0.09] },
+    // Dış köşe korkulukları (-z ve +x kenarları)
+    { geo: GEO.box, color: WOOD, s: [0.9, 0.05, 0.06], p: [-0.05, 0.31, -0.37] },
+    { geo: GEO.box, color: WOOD, s: [0.06, 0.05, 0.9], p: [0.37, 0.31, 0.05] },
+    { geo: GEO.box, color: WOOD_DARK, s: [0.9, 0.035, 0.035], p: [-0.05, 0.19, -0.37] },
+    { geo: GEO.box, color: WOOD_DARK, s: [0.035, 0.035, 0.9], p: [0.37, 0.19, 0.05] },
+    // Dış köşe direği, iki yan ara direk ve iç köşe bitiş babası
+    { geo: GEO.box, color: WOOD_DARK, s: [0.08, 0.36, 0.08], p: [0.37, 0.03, -0.37] },
+    { geo: GEO.box, color: WOOD_DARK, s: [0.065, 0.34, 0.065], p: [-0.14, 0.03, -0.37] },
+    { geo: GEO.box, color: WOOD_DARK, s: [0.065, 0.34, 0.065], p: [0.37, 0.03, 0.14] },
+    { geo: GEO.box, color: WOOD_DARK, s: [0.085, 0.35, 0.085], p: [-0.41, 0.03, 0.41] },
   ]);
+
+  // 3. Köprü başı (≤ 160): orijin su/kara kenarında (-x kara, +x köprü); taş ayak, kısa rampa ve kalın baba direkler.
   const end = coloredMerge([
-    { geo: GEO.box, color: PLANK, s: [0.5, 0.06, 0.8], p: [-0.2, 0, 0] },
-    { geo: GEO.box, color: WOOD_DARK, s: [0.08, 0.38, 0.08], p: [0, 0, 0.4] },
-    { geo: GEO.box, color: WOOD_DARK, s: [0.08, 0.38, 0.08], p: [0, 0, -0.4] },
+    // Kıyıya oturan taş temel ve iki yan taş başlık
+    { geo: GEO.box, color: STONE_DARK, s: [0.28, 0.3, 0.94], p: [-0.08, -0.24, 0] },
+    { geo: GEO.box, color: STONE, s: [0.24, 0.14, 0.16], p: [-0.08, 0, 0.39] },
+    { geo: GEO.box, color: STONE, s: [0.24, 0.14, 0.16], p: [-0.08, 0, -0.39] },
+    // Karaya inen eğimli ahşap rampa kalasları ve yan kirişler
+    { geo: GEO.box, color: PLANK, s: [0.16, 0.045, 0.78], p: [-0.1, 0.045, 0], rotZ: 0.15 },
+    { geo: GEO.box, color: PLANK_LIGHT, s: [0.16, 0.045, 0.78], p: [-0.27, 0.02, 0], rotZ: 0.15 },
+    { geo: GEO.box, color: PLANK_DARK, s: [0.16, 0.045, 0.78], p: [-0.44, -0.005, 0], rotZ: 0.15 },
+    { geo: GEO.box, color: WOOD_DARK, s: [0.5, 0.05, 0.07], p: [-0.25, 0.015, 0.35], rotZ: 0.15 },
+    { geo: GEO.box, color: WOOD_DARK, s: [0.5, 0.05, 0.07], p: [-0.25, 0.015, -0.35], rotZ: 0.15 },
+    // Korkuluk başında kalın direkler, taş şapkalar ve eğimli giriş tırabzanları
+    { geo: GEO.box, color: WOOD_DARK, s: [0.1, 0.42, 0.1], p: [0, 0, 0.37] },
+    { geo: GEO.box, color: WOOD_DARK, s: [0.1, 0.42, 0.1], p: [0, 0, -0.37] },
+    { geo: GEO.pyramid, color: STONE, s: [0.12, 0.06, 0.12], p: [0, 0.42, 0.37] },
+    { geo: GEO.pyramid, color: STONE, s: [0.12, 0.06, 0.12], p: [0, 0.42, -0.37] },
+    { geo: GEO.box, color: WOOD, s: [0.34, 0.045, 0.055], p: [-0.17, 0.26, 0.37], rotZ: 0.35 },
+    { geo: GEO.box, color: WOOD, s: [0.34, 0.045, 0.055], p: [-0.17, 0.26, -0.37], rotZ: 0.35 },
   ]);
+
+  // 4. Nehir ayağı (≤ 80): yataktan (y -0,55) döşeme altına çıkan 2 kazık, üst kiriş başlığı ve çapraz bağ.
   const pier = coloredMerge([
-    { geo: GEO.cyl6, color: WOOD_DARK, s: [0.12, 0.6, 0.12], p: [0, BED_Y, 0.34] },
-    { geo: GEO.cyl6, color: WOOD_DARK, s: [0.12, 0.6, 0.12], p: [0, BED_Y, -0.34] },
+    { geo: GEO.cyl6, color: WOOD_DARK, s: [0.13, 0.62, 0.13], p: [0, BED_Y, 0.3] },
+    { geo: GEO.cyl6, color: WOOD_DARK, s: [0.13, 0.62, 0.13], p: [0, BED_Y, -0.3] },
+    { geo: GEO.box, color: WOOD, s: [0.14, 0.09, 0.8], p: [0, -0.07, 0] },
+    { geo: GEO.box, color: WOOD_DARK, s: [0.06, 0.06, 0.66], p: [0, -0.26, 0], rotX: 0.52 },
   ]);
+
   return { deck, corner, end, pier };
 }
 
