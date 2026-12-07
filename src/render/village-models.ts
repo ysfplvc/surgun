@@ -39,7 +39,7 @@ type B = ModelBuilder;
 // ---------- Köye özgü ortak yardımcılar ----------
 
 /** +x yüzüne bakan tahta kapı (çerçeve, tahtalar, kuşaklar ve halka). */
-function doorUnitX(b: B, x: number, y: number, z: number, h = 0.56): void {
+export function doorUnitX(b: B, x: number, y: number, z: number, h = 0.56): void {
   b.add(GEO.box, M.timber, [0.05, h + 0.05, 0.38], [x + 0.01, y, z]);
   b.add(GEO.box, M.door, [0.065, h, 0.3], [x + 0.02, y, z]);
   for (const dz of [-0.075, 0, 0.075]) b.add(GEO.box, M.woodDark, [0.072, h - 0.04, 0.012], [x + 0.025, y + 0.02, z + dz]);
@@ -49,7 +49,7 @@ function doorUnitX(b: B, x: number, y: number, z: number, h = 0.56): void {
 }
 
 /** Su kovası (tahta, iki demir kuşak ve su yüzü). */
-function waterBucket(b: B, x: number, z: number, y = 0, s = 0.14): void {
+export function waterBucket(b: B, x: number, z: number, y = 0, s = 0.14): void {
   b.add(GEO.cyl, M.wood, [s, s * 0.9, s], [x, y, z]);
   b.add(GEO.cyl, M.iron, [s * 1.06, 0.018, s * 1.06], [x, y + s * 0.15, z]);
   b.add(GEO.cyl, M.iron, [s * 1.06, 0.018, s * 1.06], [x, y + s * 0.72, z]);
@@ -66,7 +66,7 @@ function flourSack(b: B, x: number, z: number, s = 0.22, rot = 0): void {
 }
 
 /** Tuğla baca: kaydırılmış tuğla sıraları, taş başlık ve duman noktası. */
-function brickChimney(b: B, x: number, z: number, from: number, to: number, seed: number, s = 0.26): void {
+export function brickChimney(b: B, x: number, z: number, from: number, to: number, seed: number, s = 0.26): void {
   const course = 0.18;
   const n = Math.max(2, Math.round((to - from) / course));
   const ch = (to - from) / n;

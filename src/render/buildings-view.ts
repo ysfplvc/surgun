@@ -25,7 +25,7 @@ import {
 } from './camp-models';
 import { disposeGroup, GEO, ModelBuilder } from './kit';
 import { M, SEASONAL } from './materials';
-import { sawmill } from './town-models';
+import { brickKiln, cheesery, sawmill, smokehouse } from './town-models';
 import {
   bakery,
   blacksmith,
@@ -368,26 +368,19 @@ function modelFor(type: BuildingType, r: Rect, bd: Building, map: WorldMap, b: B
       b.rotateAll(0);
       break;
     case 'brick_kiln':
-      b.add(GEO.dome, M.brick, [w * 0.6, 1.1, d * 0.65], [-w * 0.12, 0, 0]);
-      b.add(GEO.cyl6, M.brick, [0.4, 2.0, 0.4], [-w * 0.12, 0, -d * 0.15]);
-      b.addSmoke(-w * 0.12, 2.1, -d * 0.15);
-      b.add(GEO.box, M.glow, [0.3, 0.26, 0.06], [-w * 0.12, 0.05, d * 0.33]);
-      for (let i = 0; i < 6; i++) b.add(GEO.box, M.brick, [0.3, 0.12, 0.6], [w * 0.3, i * 0.12, d * 0.1], i % 2 ? Math.PI / 2 : 0);
+      // Model 3×2 için tasarlandı; döndürülmüş tuğla ocağında (2×3) yön uyarlanır.
+      if (d > w) b.rotateAll(Math.PI / 2);
+      brickKiln(b, bd.id);
+      b.rotateAll(0);
       break;
     case 'weaver':
       weaver(b, bd.id);
       break;
     case 'smokehouse':
-      cottage(b, { w: w * 0.66, d: d * 0.62, wallH: 1.0, roofH: 0.75, wall: M.plank, roof: M.roofTileDark, windows: false, chimney: [w * 0.18, -d * 0.12] });
-      b.addSmoke(0, 1.8, 0);
-      for (let i = 0; i < 3; i++) b.add(GEO.box, M.leather, [0.08, 0.3, 0.08], [-w * 0.3 + i * 0.2, 0.4, d * 0.4]);
-      b.add(GEO.box, M.woodDark, [0.6, 0.05, 0.05], [-w * 0.1, 0.75, d * 0.4]);
+      smokehouse(b, bd.id);
       break;
     case 'cheesery':
-      cottage(b, { w: w * 0.74, d: d * 0.64, wallH: 0.95, roofH: 0.8, wall: M.whitewash, roof: M.roofTile, frame: true });
-      b.add(GEO.cyl, M.cheese, [0.36, 0.18, 0.36], [-w * 0.28, 0, d * 0.42]);
-      b.add(GEO.cyl, M.cheese, [0.3, 0.16, 0.3], [-w * 0.28, 0.18, d * 0.42]);
-      barrel(b, w * 0.3, d * 0.42, 0.28);
+      cheesery(b, bd.id);
       break;
     case 'church': {
       const nave = cottage(b, { w: w * 0.5, d: d * 0.72, wallH: 2.0, roofH: 1.5, wall: M.stone, roof: M.slate, ridge: 'z', z: d * 0.1, windows: false, door: false, plinth: 0.2 });
