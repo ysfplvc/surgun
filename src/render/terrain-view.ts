@@ -23,6 +23,7 @@ import {
   tuftGeometry,
   type TreeModel,
 } from './nature-models';
+import { buildGroundGeometry, buildWaterMesh, depth01, groundMaterial, riverStrip, ShoreDecor, ShoreSurface, waterField, waterMaterial, type WaterField } from './water-view';
 
 /**
  * Arazi görünümü (M7): zemin dokusu ve nehir yatağı, hareketli su, vadiyi çevreleyen
@@ -53,7 +54,9 @@ export const PALETTES: Record<SeasonId, SeasonPalette> = {
 
 const SAND = new THREE.Color(0xcdb989);
 const ROCK = new THREE.Color(0x8d8a84);
-const RIVERBED = new THREE.Color(0x3a5a52);
+/** Nehir yatağı: kıyıda kumlu-yeşil, derinde koyu. */
+const RIVERBED_SHALLOW = new THREE.Color(0x6f7a5a);
+const RIVERBED = new THREE.Color(0x2f4c46);
 const ROAD = new THREE.Color(0xa08058);
 const SAPLING_TICKS = yearsToTicks(SAPLING_YEARS);
 const TILE_COUNT = MAP_SIZE * MAP_SIZE;
@@ -65,42 +68,14 @@ const clampTint = (v: number) => Math.min(1.35, Math.max(0.65, v));
 const CROWN_TINTS = [new THREE.Color(1, 1, 1), new THREE.Color(1.0, 1.28, 0.85), new THREE.Color(0.82, 0.68, 0.66), new THREE.Color(0.92, 1.05, 0.95)];
 const FLOWER_COLORS = [0xf2e6a0, 0xe8a0b8, 0xffffff, 0xb8a0e8, 0xf0c060];
 
-/** Su yüzeyi: dalgalanan parıltı ve hafif dalga. */
-function waterMaterial(): THREE.MeshLambertMaterial {
-  const mat = new THREE.MeshLambertMaterial({ color: PALETTES.spring.water, transparent: true, opacity: 0.84 });
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = shared.time;
-    shader.uniforms.uSnow = shared.snow;
-    shader.vertexShader =
-      'uniform float uTime;\nvarying vec3 vWPos;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        vec3 wp0 = (modelMatrix * vec4(transformed, 1.0)).xyz;
-        transformed.y += sin(wp0.x * 0.9 + uTime * 1.1) * 0.02 + cos(wp0.z * 0.7 - uTime * 0.8) * 0.02;
-        vWPos = wp0;`,
-      );
-    shader.fragmentShader =
-      'uniform float uTime;\nuniform float uSnow;\nvarying vec3 vWPos;\n' +
-      shader.fragmentShader.replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        float wv = sin(vWPos.x * 1.7 + vWPos.z * 0.4 + uTime * 1.3) * sin(vWPos.z * 1.3 - vWPos.x * 0.3 - uTime * 0.9);
-        float glint = smoothstep(0.62, 1.0, wv) * (1.0 - uSnow * 0.7);
-        diffuseColor.rgb += vec3(0.10, 0.13, 0.14) * glint;
-        diffuseColor.a = mix(diffuseColor.a, 0.95, uSnow * 0.5);`,
-      );
-  };
-  mat.customProgramCacheKey = () => 'water';
-  return mat;
-}
-
 export class TerrainView {
   readonly group = new THREE.Group();
 
   private readonly texData: Uint8Array;
   private readonly texture: THREE.DataTexture;
-  private readonly waterMat = waterMaterial();
+  private readonly waterMat = waterMaterial(PALETTES.spring.water);
+  private readonly water: WaterField;
+  private readonly shore: ShoreDecor;
   /** Ağaç çeşitleri: her çeşidin gövde ve taç örnek ağları. */
   private readonly conifers: TreeSet[];
   private readonly broadleaves: TreeSet[];
@@ -133,13 +108,17 @@ export class TerrainView {
     this.texture.magFilter = THREE.LinearFilter;
     this.texture.minFilter = THREE.LinearFilter;
     this.texture.colorSpace = THREE.SRGBColorSpace;
-    const ground = new THREE.Mesh(this.buildGroundGeometry(), new THREE.MeshLambertMaterial({ map: this.texture }));
+    this.water = waterField(map);
+    const surface = new ShoreSurface(map, this.water);
+    const ground = new THREE.Mesh(buildGroundGeometry(surface, BED_Y), groundMaterial(this.texture, WATER_Y));
     ground.receiveShadow = true;
     ground.name = 'ground';
     this.group.add(ground);
 
     this.group.add(this.buildHills());
-    this.group.add(this.buildWater());
+    this.group.add(buildWaterMesh(surface, this.waterMat, WATER_Y));
+    this.shore = new ShoreDecor(map, this.water, WATER_Y);
+    this.group.add(this.shore.group);
     this.group.add(this.buildRocks());
 
     // Ağaçlar: çeşit başına gövde + taç (geometriler nature-models.ts'te).
@@ -184,6 +163,7 @@ export class TerrainView {
     this.decorations = on;
     this.tufts.visible = this.flowers.visible = on;
     for (const b of this.bushes) b.visible = on;
+    this.shore.setVisible(on);
   }
 
   /**
@@ -272,6 +252,7 @@ export class TerrainView {
     if (decoKey !== this.decoKey) {
       this.decoKey = decoKey;
       this.placeDecorations(grids.occupancy, grids.road);
+      this.shore.update(grids.occupancy, grids.road);
     }
   }
 
@@ -391,6 +372,7 @@ export class TerrainView {
     NATURE.tuft.color.copy(this.palette.tuft);
     NATURE.bush.color.copy(this.palette.tuft).lerp(this.palette.leaves, 0.5);
     this.waterMat.color.copy(this.palette.water);
+    this.shore.setSeason(this.target === 'winter', this.palette.leaves, this.palette.tuft);
     // Tepeler köşe renkli; mevsim tonu malzeme rengiyle çarpılır.
     const g = this.palette.grass;
     this.hillsMat.color.setRGB(clampTint(g.r / SUMMER_GRASS.r), clampTint(g.g / SUMMER_GRASS.g), clampTint(g.b / SUMMER_GRASS.b));
@@ -406,7 +388,7 @@ export class TerrainView {
       for (let x = 0; x < MAP_SIZE; x++) {
         const i = tileIndex(x, y);
         const terrain = m.terrain[i];
-        if (terrain === TERRAIN.water) c.copy(RIVERBED);
+        if (terrain === TERRAIN.water) c.copy(RIVERBED_SHALLOW).lerp(RIVERBED, depth01(this.water, i));
         else if (terrain === TERRAIN.rock) c.copy(ROCK);
         else if (this.ground[i] === 1) c.copy(ROAD);
         else {
@@ -432,27 +414,6 @@ export class TerrainView {
     this.texture.needsUpdate = true;
   }
 
-  /** Zemin ağı: karo köşelerinde yükseklik; suyun altında yatak çukurlaşır. */
-  private buildGroundGeometry(): THREE.BufferGeometry {
-    const geo = new THREE.PlaneGeometry(MAP_SIZE, MAP_SIZE, MAP_SIZE, MAP_SIZE);
-    geo.rotateX(-Math.PI / 2);
-    const pos = geo.getAttribute('position') as THREE.BufferAttribute;
-    const water = (x: number, y: number) => {
-      const cx = Math.min(MAP_SIZE - 1, Math.max(0, x));
-      const cy = Math.min(MAP_SIZE - 1, Math.max(0, y));
-      return this.map.terrain[tileIndex(cx, cy)] === TERRAIN.water ? 1 : 0;
-    };
-    for (let iy = 0; iy <= MAP_SIZE; iy++) {
-      for (let ix = 0; ix <= MAP_SIZE; ix++) {
-        const n = water(ix - 1, iy - 1) + water(ix, iy - 1) + water(ix - 1, iy) + water(ix, iy);
-        const h = n === 4 ? BED_Y : n === 3 ? BED_Y * 0.55 : 0;
-        pos.setY(iy * (MAP_SIZE + 1) + ix, h);
-      }
-    }
-    geo.computeVertexNormals();
-    return geo;
-  }
-
   private readonly hillsMat = lambert(0xffffff, { snow: true, vertexColors: true });
 
   /** Vadiyi çevreleyen tepeler: haritanın dışında yükselir, nehrin geçtiği yerde açılır. */
@@ -464,12 +425,12 @@ export class TerrainView {
     geo.rotateX(-Math.PI / 2);
     const pos = geo.getAttribute('position') as THREE.BufferAttribute;
     // Nehrin harita kenarlarına çıktığı yerler (vadi orada açık kalır).
-    const exits: { x: number; z: number }[] = [];
+    const exits: { x: number; z: number; w: number }[] = [];
     for (const [y, dz] of [[0, -1], [MAP_SIZE - 1, 1]] as const) {
       let sum = 0;
       let n = 0;
       for (let x = 0; x < MAP_SIZE; x++) if (this.map.terrain[tileIndex(x, y)] === TERRAIN.water) (sum += x), n++;
-      if (n > 0) exits.push({ x: tileToWorldX(sum / n + 0.5), z: dz });
+      if (n > 0) exits.push({ x: tileToWorldX(sum / n + 0.5), z: dz, w: n + 1 });
     }
     const c = new THREE.Color();
     const low = new THREE.Color(0x6a9244);
@@ -529,32 +490,11 @@ export class TerrainView {
 
     // Vadiden çıkan nehir: harita dışına uzanan su şeridi.
     for (const e of exits) {
-      const strip = new THREE.Mesh(new THREE.PlaneGeometry(6, 40).rotateX(-Math.PI / 2), this.waterMat);
+      const strip = new THREE.Mesh(riverStrip(e.w, 40, e.z), this.waterMat);
       strip.position.set(e.x, WATER_Y - 0.05, e.z * (HALF_MAP + 20));
       g.add(strip);
     }
     return g;
-  }
-
-  private buildWater(): THREE.Mesh {
-    const verts: number[] = [];
-    for (let y = 0; y < MAP_SIZE; y++) {
-      for (let x = 0; x < MAP_SIZE; x++) {
-        if (this.map.terrain[tileIndex(x, y)] !== TERRAIN.water) continue;
-        // Kıyıya taşan küçük pay: kenarda boşluk kalmasın.
-        const x0 = tileToWorldX(x) - 0.08;
-        const z0 = tileToWorldZ(y) - 0.08;
-        const s = 1.16;
-        verts.push(x0, 0, z0, x0, 0, z0 + s, x0 + s, 0, z0, x0 + s, 0, z0, x0, 0, z0 + s, x0 + s, 0, z0 + s);
-      }
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
-    geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, this.waterMat);
-    mesh.position.y = WATER_Y;
-    mesh.receiveShadow = true;
-    return mesh;
   }
 
   private buildRocks(): THREE.Group {
