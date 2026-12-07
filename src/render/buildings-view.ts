@@ -266,7 +266,7 @@ function modelFor(type: BuildingType, r: Rect, bd: Building, map: WorldMap, b: B
     case 'mill': {
       mill(b, bd.id);
       const hub = new THREE.Group();
-      hub.position.set(0, 2.38, 0.84);
+      hub.position.set(0, 2.29, 0.82);
       hub.userData.anim = 'spin';
       const blade = new THREE.Mesh(GEO.box, M.canvas);
       for (let i = 0; i < 4; i++) {
@@ -388,7 +388,10 @@ function modelFor(type: BuildingType, r: Rect, bd: Building, map: WorldMap, b: B
       church(b, bd.id);
       break;
     case 'monastery':
+      // Model 6×4 için tasarlandı; döndürülmüş manastırda (4×6) yön uyarlanır.
+      if (d > w) b.rotateAll(Math.PI / 2);
       monastery(b, bd.id);
+      b.rotateAll(0);
       break;
     case 'bathhouse':
       bathhouse(b, bd.id);

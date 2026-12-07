@@ -782,17 +782,22 @@ export function church(b: B, seed: number): void {
   b.add(GEO.box, M.stone, [0.22, 0.2, 0.84], [px + 0.44, 0, pz]);
   b.add(GEO.box, M.stoneDark, [0.18, 0.1, 0.88], [px + 0.62, 0, pz]);
 
-  // ---------- Kuru taş avlu duvarı ve ön kemerli kapı (+z) ----------
+  // ---------- Kuru taş avlu duvarı (4 kenar tamamen kapalı, iki giriş kapılı) ----------
   const e = 1.84;
-  stoneWall(b, -e, -e, e, -e, 0.38, seed);
-  stoneWall(b, -e, -e + 0.12, -e, e - 0.12, 0.38, seed + 1);
-  stoneWall(b, e, -e + 0.12, e, 0.65, 0.38, seed + 2);
-  stoneWall(b, -e, e, -0.58, e, 0.38, seed + 3);
-  stoneWall(b, 0.38, e, e, e, 0.38, seed + 4);
+  stoneWall(b, -e, -e, e, -e, 0.4, seed);
+  stoneWall(b, -e, -e + 0.12, -e, e - 0.12, 0.4, seed + 1);
+  // +x duvarı: giriş merdivenlerinin iki yanından köşelere kadar tamamlandı
+  stoneWall(b, e, -e + 0.12, e, -0.78, 0.4, seed + 2);
+  stoneWall(b, e, 0.42, e, e - 0.12, 0.4, seed + 5);
+  stoneWall(b, -e, e, -0.58, e, 0.4, seed + 3);
+  stoneWall(b, 0.38, e, e, e, 0.4, seed + 4);
+  // 4 köşe taş sütunu ve giriş yanı babaları
+  for (const sx of [-e, e]) for (const sz of [-e, e]) b.add(GEO.box, M.stoneDark, [0.3, 0.5, 0.3], [sx, 0, sz]);
+  for (const gz of [-0.78, 0.42]) b.add(GEO.box, M.stoneDark, [0.28, 0.52, 0.28], [e, 0, gz]);
   // Kemerli taş bahçe kapısı (+z)
   const gx = -0.1;
-  for (const s of [-0.46, 0.46]) b.add(GEO.box, M.stoneDark, [0.24, 0.78, 0.28], [gx + s, 0, e]);
-  b.add(GEO.box, M.stone, [1.14, 0.2, 0.3], [gx, 0.76, e]);
+  for (const s of [-0.46, 0.46]) b.add(GEO.box, M.stoneDark, [0.24, 0.82, 0.28], [gx + s, 0, e]);
+  b.add(GEO.box, M.stone, [1.14, 0.2, 0.3], [gx, 0.8, e]);
 
   // Servi ağaçları, taş fener direği, banklar ve fıçı
   for (const [cx, cz] of [[1.38, 0.72], [1.38, -1.04]] as const) {
@@ -808,17 +813,17 @@ export function church(b: B, seed: number): void {
 }
 
 /**
- * Manastır (4×4): L biçimli taş şapel kanadı (çan kulesiyle) ve iki katlı keşiş konağı kanadı,
- * iç avluyu saran kiremitli revak kemerleri, ortada taş kuyu ve 4 yükseltilmiş şifalı bitki/sebze bostanı,
- * yan sundurmada arı kovanları, dışta kemerli kapılı taş avlu duvarı.
+ * Manastır (6×4, uzun kenar x boyunca): L biçimli taş şapel kanadı (çan kulesiyle) ve geniş iki katlı
+ * keşiş konağı kanadı, iç avluyu saran kiremitli revak koridoru, büyütülmüş avlu bahçesinde taş kuyu ve
+ * 6 yükseltilmiş şifalı bitki/sebze bostanı, arı kovanları ve 4 kenarı tam kapalı taş avlu duvarı.
  */
 export function monastery(b: B, seed: number): void {
-  // Avlu çimeni ve taş yollar
-  b.add(GEO.box, SEASONAL.grass, [3.62, 0.025, 3.62]);
-  b.add(GEO.box, M.cobble, [1.96, 0.032, 1.96], [0.22, 0.004, 0.32]);
+  // 6×4 avlu çimeni ve taş yürüyüş yolları
+  b.add(GEO.box, SEASONAL.grass, [5.72, 0.025, 3.72]);
+  b.add(GEO.box, M.cobble, [3.64, 0.032, 2.04], [0.64, 0.004, 0.56]);
 
   // ---------- Sol-arka (-x) taş manastır şapeli kanadı ----------
-  const chapelWing: Body = { x: -1.16, z: -0.34, w: 1.24, d: 2.38, base: 0.22, wallH: 1.22 };
+  const chapelWing: Body = { x: -2.06, z: -0.34, w: 1.32, d: 2.38, base: 0.22, wallH: 1.24 };
   const cTop = chapelWing.base + chapelWing.wallH;
   stoneBase(b, chapelWing, seed);
   ashlarWalls(b, chapelWing, seed);
@@ -834,14 +839,14 @@ export function monastery(b: B, seed: number): void {
       ridgeZ: true,
       x: chapelWing.x,
       z: chapelWing.z,
-      rows: 3,
+      rows: 2,
       gable: M.stone,
     },
     seed,
   );
-  // Şapel ön alınlığı (+z): kapı, gül pencere ve küçük çan kulesi
+  // Şapel ön alınlığı (+z): insan boyunda kapı, gül pencere ve küçük çan kulesi
   const cFrontZ = chapelWing.z + chapelWing.d / 2; // 0.85
-  doorUnit(b, chapelWing.x, chapelWing.base, cFrontZ, 0.6);
+  doorUnit(b, chapelWing.x, chapelWing.base, cFrontZ, 0.7);
   b.add(GEO.box, M.stone, [0.58, chapelWing.base * 0.7, 0.22], [chapelWing.x, 0, cFrontZ + 0.12]);
   b.add(GEO.cyl, M.window, [0.24, 0.06, 0.24], [chapelWing.x, cTop + 0.26, cFrontZ + 0.03], 0, Math.PI / 2);
   // Küçük çan kulesi
@@ -855,13 +860,13 @@ export function monastery(b: B, seed: number): void {
   // Şapel yan vitray pencereleri (+x avluya bakan)
   for (const wz of [-0.72, -0.1, 0.46]) archWindow(b, chapelWing.x + chapelWing.w / 2, chapelWing.base + 0.36, wz, 'x', 1, 0.92, true);
 
-  // ---------- Arka-sağ (-z) iki katlı keşiş konağı kanadı ----------
-  const dormLower: Body = { x: 0.62, z: -1.18, w: 2.28, d: 1.12, base: 0.2, wallH: 0.68 };
-  const dormUpper: Body = { x: 0.62, z: -1.18, w: 2.34, d: 1.18, base: 0.88, wallH: 0.64 };
+  // ---------- Arka (-z) geniş iki katlı keşiş konağı kanadı ----------
+  const dormLower: Body = { x: 0.48, z: -1.2, w: 3.68, d: 1.12, base: 0.2, wallH: 0.72 };
+  const dormUpper: Body = { x: 0.48, z: -1.2, w: 3.74, d: 1.18, base: 0.92, wallH: 0.64 };
   const dTop = dormUpper.base + dormUpper.wallH;
   stoneBase(b, dormLower, seed + 3);
   ashlarWalls(b, dormLower, seed + 3);
-  timberWalls(b, dormUpper, { bays: 4, sideBays: 2, wall: M.plasterWarm });
+  timberWalls(b, dormUpper, { bays: 5, sideBays: 2, wall: M.plasterWarm });
   tileRoof(
     b,
     {
@@ -873,74 +878,87 @@ export function monastery(b: B, seed: number): void {
       endOver: 0.12,
       x: dormUpper.x,
       z: dormUpper.z,
-      rows: 3,
+      rows: 2,
       gable: M.plasterWarm,
     },
     seed + 5,
   );
-  stoneChimney(b, dormUpper.x + 0.68, dormUpper.z - 0.22, dTop + 0.1, dTop + 0.86, seed, 0.26);
+  stoneChimney(b, dormUpper.x + 1.22, dormUpper.z - 0.22, dTop + 0.1, dTop + 0.86, seed, 0.28);
   // Üst kat pencereleri
-  for (const wx of [0.04, 0.62, 1.2]) windowUnit(b, wx, dormUpper.base + 0.2, dormUpper.z + dormUpper.d / 2, 'z', 1, 0.72);
-  windowUnit(b, dormUpper.x + dormUpper.w / 2, dormUpper.base + 0.2, dormUpper.z, 'x', 1, 0.72);
+  for (const wx of [-0.72, 0.08, 0.88, 1.68]) windowUnit(b, wx, dormUpper.base + 0.2, dormUpper.z + dormUpper.d / 2, 'z', 1, 0.74);
+  windowUnit(b, dormUpper.x + dormUpper.w / 2, dormUpper.base + 0.2, dormUpper.z, 'x', 1, 0.74);
 
   // ---------- L biçimli kiremitli revak (cloister) koridoru ----------
-  const rH = 0.76;
+  const rH = 0.82;
   // Şapel boyunca (+x) revak
-  const rx = chapelWing.x + chapelWing.w / 2; // -0.54
+  const rx = chapelWing.x + chapelWing.w / 2; // -1.40
   for (let i = 0; i < 4; i++) stick(b, M.timber, 0.06, [rx + 0.42, 0.04, -0.52 + i * 0.46], [rx + 0.42, rH, -0.52 + i * 0.46]);
   stick(b, M.timber, 0.055, [rx + 0.42, rH - 0.03, -0.56], [rx + 0.42, rH - 0.03, 0.9]);
-  tileRoof(b, { len: 1.5, half: 0.46, top: rH, rise: 0.2, over: 0.08, endOver: 0.04, ridgeZ: true, x: rx, z: 0.16, oneSide: 1, rows: 2, gable: null }, seed + 9);
-  // Konak boyunca (+z) revak
-  const rz = dormLower.z + dormLower.d / 2; // -0.62
-  for (let i = 0; i < 4; i++) stick(b, M.timber, 0.06, [-0.12 + i * 0.56, 0.04, rz + 0.42], [-0.12 + i * 0.56, rH, rz + 0.42]);
-  stick(b, M.timber, 0.055, [-0.16, rH - 0.03, rz + 0.42], [1.62, rH - 0.03, rz + 0.42]);
-  tileRoof(b, { len: 1.84, half: 0.46, top: rH, rise: 0.2, over: 0.08, endOver: 0.04, x: 0.72, z: rz, oneSide: 1, rows: 2, gable: null }, seed + 11);
+  b.add(GEO.box, M.roofTile, [0.56, 0.05, 1.54], [rx + 0.24, rH + 0.08, 0.16], 0, 0, -0.34);
+  b.add(GEO.box, M.roofTileDark, [0.06, 0.06, 1.54], [rx + 0.48, rH - 0.01, 0.16]);
+  // Konak boyunca (+z) uzun revak
+  const rz = dormLower.z + dormLower.d / 2; // -0.64
+  for (let i = 0; i < 6; i++) stick(b, M.timber, 0.06, [-0.94 + i * 0.64, 0.04, rz + 0.42], [-0.94 + i * 0.64, rH, rz + 0.42]);
+  stick(b, M.timber, 0.055, [-0.98, rH - 0.03, rz + 0.42], [2.32, rH - 0.03, rz + 0.42]);
+  b.add(GEO.box, M.roofTile, [3.38, 0.05, 0.56], [0.66, rH + 0.08, rz + 0.24], 0, 0.34);
+  b.add(GEO.box, M.roofTileDark, [3.38, 0.06, 0.06], [0.66, rH - 0.01, rz + 0.48]);
 
-  // ---------- Avlu ortasında taş kuyu ve 4 yükseltilmiş bostan yatağı ----------
-  const fx = 0.54;
-  const fz = 0.46;
-  b.add(GEO.cyl, M.stone, [0.44, 0.22, 0.44], [fx, 0.02, fz]);
-  b.add(GEO.cyl, M.water, [0.34, 0.02, 0.34], [fx, 0.225, fz]);
-  b.add(GEO.cyl6, M.stoneDark, [0.1, 0.24, 0.1], [fx, 0.16, fz]);
-  // 4 yükseltilmiş şifalı bitki / sebze bostanı
+  // ---------- Büyütülmüş avlu bahçesi: orta taş kuyu ve 6 yükseltilmiş bostan yatağı ----------
+  const fx = 0.68;
+  const fz = 0.62;
+  b.add(GEO.cyl, M.stone, [0.48, 0.24, 0.48], [fx, 0.02, fz]);
+  b.add(GEO.cyl, M.water, [0.38, 0.02, 0.38], [fx, 0.245, fz]);
+  b.add(GEO.cyl6, M.stoneDark, [0.1, 0.26, 0.1], [fx, 0.18, fz]);
+
+  // 6 yükseltilmiş şifalı bitki / sebze bostanı (iki sıra × üç sütun)
   const beds: [number, number, THREE.Material][] = [
-    [0.14, 0.08, M.vegGreen],
-    [0.94, 0.08, M.herb],
-    [0.14, 0.88, M.blossom],
-    [0.94, 0.88, M.apple],
+    [-0.36, 0.22, M.vegGreen],
+    [0.68, 0.08, M.herb],
+    [1.72, 0.22, M.blossom],
+    [-0.36, 1.06, M.apple],
+    [0.68, 1.2, M.vegGreen],
+    [1.72, 1.06, M.herb],
   ];
   for (const [bx, bz, accent] of beds) {
-    b.add(GEO.box, M.wood, [0.58, 0.12, 0.52], [bx, 0.02, bz]);
-    b.add(GEO.box, M.soil, [0.5, 0.1, 0.44], [bx, 0.05, bz]);
+    b.add(GEO.box, M.wood, [0.72, 0.12, 0.56], [bx, 0.02, bz]);
+    b.add(GEO.box, M.soil, [0.64, 0.1, 0.48], [bx, 0.05, bz]);
     for (let i = 0; i < 4; i++) {
-      const ox = (i % 2 - 0.5) * 0.22;
-      const oz = (Math.floor(i / 2) - 0.5) * 0.18;
-      b.add(GEO.ico, M.vegGreen, [0.16, 0.14, 0.16], [bx + ox, 0.12, bz + oz]);
-      if (i % 2 === 0) b.add(GEO.box, accent, [0.055, 0.055, 0.055], [bx + ox, 0.24, bz + oz]);
+      const ox = (i % 2 - 0.5) * 0.28;
+      const oz = (Math.floor(i / 2) - 0.5) * 0.2;
+      b.add(GEO.ico, M.vegGreen, [0.18, 0.15, 0.18], [bx + ox, 0.12, bz + oz]);
+      if (i % 2 === 0) b.add(GEO.box, accent, [0.06, 0.06, 0.06], [bx + ox, 0.25, bz + oz]);
     }
   }
 
-  // ---------- Avlu taş duvarı, kiremitli kemer kapı, arı kovanları, bank ve el arabası ----------
-  const e = 1.84;
-  stoneWall(b, -0.58, e, -0.02, e, 0.44, seed);
-  stoneWall(b, 0.72, e, e, e, 0.44, seed + 1);
-  stoneWall(b, e, -0.58, e, e - 0.1, 0.44, seed + 2);
+  // ---------- Tam kapalı 4 kenar taş avlu duvarı ve kiremitli kemer kapı ----------
+  const ex = 2.86;
+  const ez = 1.86;
+  const gx = 0.68;
+  // Arka (-z), sol (-x), sağ (+x) ve ön (+z, kapı boşluklu) duvarlar
+  stoneWall(b, -ex, -ez, ex, -ez, 0.44, seed);
+  stoneWall(b, -ex, -ez + 0.12, -ex, ez - 0.12, 0.44, seed + 1);
+  stoneWall(b, ex, -ez + 0.12, ex, ez - 0.12, 0.44, seed + 2);
+  stoneWall(b, -ex, ez, gx - 0.42, ez, 0.44, seed + 3);
+  stoneWall(b, gx + 0.42, ez, ex, ez, 0.44, seed + 4);
+  // 4 köşe taş sütunu
+  for (const sx of [-ex, ex]) for (const sz of [-ez, ez]) b.add(GEO.box, M.stoneDark, [0.3, 0.54, 0.3], [sx, 0, sz]);
   // Kiremit başlıklı kemerli giriş kapısı (+z)
-  const gx = 0.35;
-  for (const s of [-0.36, 0.36]) b.add(GEO.box, M.stoneDark, [0.22, 0.82, 0.26], [gx + s, 0, e]);
-  b.add(GEO.box, M.stone, [0.96, 0.18, 0.28], [gx, 0.8, e]);
-  tileRoof(b, { len: 0.96, half: 0.22, top: 0.96, rise: 0.22, over: 0.06, endOver: 0.06, x: gx, z: e, rows: 2, gable: M.stone }, seed + 14);
+  for (const s of [-0.42, 0.42]) b.add(GEO.box, M.stoneDark, [0.24, 0.88, 0.28], [gx + s, 0, ez]);
+  b.add(GEO.box, M.stone, [1.08, 0.18, 0.3], [gx, 0.86, ez]);
+  b.add(GEO.prism, M.roofTile, [1.18, 0.26, 0.46], [gx, 1.02, ez]);
 
-  // Sağ yanda küçük arı kovanları ve odunluk
-  for (const kz of [-0.38, -0.14]) {
-    b.add(GEO.box, M.woodDark, [0.22, 0.14, 0.18], [1.58, 0, kz]);
-    b.add(GEO.box, M.cheese, [0.2, 0.24, 0.18], [1.58, 0.14, kz]);
-    b.add(GEO.pyramid, M.plank, [0.26, 0.1, 0.24], [1.58, 0.38, kz]);
+  // Sağ yanda arı kovanları, banklar, el arabası ve servi ağaçları
+  for (const kz of [-0.28, 0.06, 0.4]) {
+    b.add(GEO.box, M.woodDark, [0.22, 0.14, 0.18], [2.46, 0, kz]);
+    b.add(GEO.box, M.cheese, [0.2, 0.24, 0.18], [2.46, 0.14, kz]);
+    b.add(GEO.pyramid, M.plank, [0.26, 0.1, 0.24], [2.46, 0.38, kz]);
   }
-  // Servi ağacı (arka köşede)
-  b.add(GEO.cyl6, M.woodDark, [0.1, 0.26, 0.1], [-0.46, 0, -1.68]);
-  b.add(GEO.cone, M.vegRipe, [0.42, 1.32, 0.42], [-0.46, 0.2, -1.68]);
-  benchProp(b, -0.34, 1.62, false, false);
-  wheelbarrow(b, 1.56, 0.92, -0.7, M.vegGreen);
-  steppingStones(b, gx, e + 0.24, 2, seed);
+  for (const [cx, cz] of [[-1.36, -1.58], [2.52, -1.46]] as const) {
+    b.add(GEO.cyl6, M.woodDark, [0.1, 0.26, 0.1], [cx, 0, cz]);
+    b.add(GEO.cone, M.vegRipe, [0.42, 1.32, 0.42], [cx, 0.2, cz]);
+  }
+  benchProp(b, -1.16, 1.56, false, false);
+  benchProp(b, 2.26, 1.54, false, false);
+  wheelbarrow(b, 2.42, 1.02, -0.7, M.vegGreen);
+  steppingStones(b, gx, ez + 0.24, 2, seed);
 }

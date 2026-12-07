@@ -173,13 +173,13 @@ export function campTent(b: B, seed: number): void {
 
 /** Toplayıcı kulübesi: örgü-sıva kulübe, saz çatı; böğürtlen, mantar ve elma sepetleri, ot kurutma sehpası, çalı. */
 export function gathererHut(b: B, seed: number): void {
-  const body: Body = { x: -0.22, z: -0.38, w: 1.15, d: 0.9, base: 0.1, wallH: 0.62 };
+  const body: Body = { x: -0.22, z: -0.38, w: 1.15, d: 0.9, base: 0.12, wallH: 0.84 };
   const front = body.z + body.d / 2;
   stoneBase(b, body, seed);
   wattleWalls(b, body);
-  thatchRoof(b, { len: body.w, half: body.d / 2, top: body.base + body.wallH, rise: 0.62, over: 0.2, endOver: 0.15, x: body.x, z: body.z, rows: 3 }, seed);
-  doorUnit(b, body.x - 0.2, body.base, front, 0.52);
-  windowUnit(b, body.x + body.w / 2, body.base + 0.28, body.z, 'x', 1, 0.75);
+  thatchRoof(b, { len: body.w, half: body.d / 2, top: body.base + body.wallH, rise: 0.58, over: 0.14, endOver: 0.14, x: body.x, z: body.z, rows: 3 }, seed);
+  doorUnit(b, body.x - 0.16, body.base, front, 0.7);
+  windowUnit(b, body.x + body.w / 2, body.base + 0.36, body.z, 'x', 1, 0.75);
   steppingStones(b, body.x - 0.2, front + 0.18, 3, seed);
   // Sepetler
   basketProp(b, 0.32, 0.3, 0.26, M.berry);
@@ -206,14 +206,14 @@ export function gathererHut(b: B, seed: number): void {
 
 /** Avcı kulübesi: kütük kulübe, pedavra çatı ve baca; deri germe çerçevesi, et kurutma sehpası, mızraklar, boynuz. */
 export function hunterCabin(b: B, seed: number): void {
-  const body: Body = { x: -0.22, z: -0.32, w: 1.25, d: 0.92, base: 0.08, wallH: 0.7 };
+  const body: Body = { x: -0.22, z: -0.32, w: 1.25, d: 0.92, base: 0.1, wallH: 0.88 };
   const front = body.z + body.d / 2;
   stoneBase(b, body, seed);
   const top = logWalls(b, body);
-  shingleRoof(b, { len: body.w, half: body.d / 2 + 0.04, top, rise: 0.55, over: 0.2, endOver: 0.17, x: body.x, z: body.z }, seed);
+  shingleRoof(b, { len: body.w, half: body.d / 2 + 0.04, top, rise: 0.54, over: 0.15, endOver: 0.15, x: body.x, z: body.z }, seed);
   stoneChimney(b, body.x + 0.32, body.z - 0.24, 0.1, top + 0.75, seed, 0.24);
-  doorUnit(b, body.x - 0.25, body.base, front + 0.05, 0.56);
-  windowUnit(b, body.x + body.w / 2 + 0.03, body.base + 0.36, body.z, 'x', 1, 0.75);
+  doorUnit(b, body.x - 0.16, body.base, front + 0.05, 0.72);
+  windowUnit(b, body.x + body.w / 2 + 0.03, body.base + 0.42, body.z, 'x', 1, 0.75);
   // Yan alınlıkta boynuz
   const ax = body.x + body.w / 2 + 0.06;
   const ay = top + 0.12;
@@ -236,8 +236,8 @@ export function hunterCabin(b: B, seed: number): void {
   stick(b, M.woodDark, 0.035, P(-fw / 2 - 0.04, 0.6, 0.005), P(fw / 2 + 0.04, 0.6, 0.005));
   stick(b, M.woodDark, 0.035, P(-fw / 2 - 0.04, 0.1, lean * 0.84), P(fw / 2 + 0.04, 0.1, lean * 0.84));
   addYX(b, GEO.box, M.hide, [fw - 0.08, 0.44, 0.02], P(0, 0.13, lean * 0.79), fr, -Math.atan2(lean, 0.62));
-  // Et kurutma sehpası, kesme kütüğü, fıçı
-  dryingRack(b, -0.5, 0.62, 0, 0.7, M.leather, 4, seed, [0.08, 0.2, 0.06]);
+  // Et kurutma sehpası (kapıdan sola çekildi), kesme kütüğü, fıçı
+  dryingRack(b, -0.78, 0.68, 0.45, 0.52, M.leather, 3, seed, [0.08, 0.2, 0.06]);
   chopBlock(b, 0.2, 0.72, true, 0.3);
   barrelProp(b, 0.75, -0.62, 0.26);
   // Duvara yaslı mızraklar
@@ -257,11 +257,11 @@ export function hunterCabin(b: B, seed: number): void {
 export function fishingDock(b: B, lw: number, ld: number, seed: number): void {
   const edge = ld / 2;
   // Baraka (karada, arka solda)
-  const body: Body = { x: -lw / 2 + 0.62, z: -edge + 0.55, w: 0.95, d: 0.8, base: 0.06, wallH: 0.62 };
+  const body: Body = { x: -lw / 2 + 0.62, z: -edge + 0.55, w: 0.95, d: 0.8, base: 0.1, wallH: 0.86 };
   stoneBase(b, body, seed);
   boardWalls(b, body, seed);
-  thatchRoof(b, { len: body.w, half: body.d / 2, top: body.base + body.wallH, rise: 0.5, over: 0.18, endOver: 0.14, x: body.x, z: body.z, rows: 3 }, seed);
-  doorUnit(b, body.x - 0.1, body.base, body.z + body.d / 2, 0.5);
+  thatchRoof(b, { len: body.w, half: body.d / 2, top: body.base + body.wallH, rise: 0.48, over: 0.14, endOver: 0.13, x: body.x, z: body.z, rows: 3 }, seed);
+  doorUnit(b, body.x - 0.1, body.base, body.z + body.d / 2, 0.7);
   // İskele: kıyıdan suya
   const px = lw / 2 - 0.55;
   const z0 = edge - 0.75;
@@ -359,13 +359,13 @@ export function woodcutterCamp(b: B, seed: number): void {
 
 /** Ormancı kulübesi: kütük kulübe ve saz çatı; tahta çerçeveli fidan yatakları, genç ağaç, kürek, kova, toprak yüklü el arabası. */
 export function foresterLodge(b: B, seed: number): void {
-  const body: Body = { x: -0.3, z: -0.48, w: 1.12, d: 0.8, base: 0.06, wallH: 0.62 };
+  const body: Body = { x: -0.3, z: -0.48, w: 1.12, d: 0.8, base: 0.1, wallH: 0.86 };
   const front = body.z + body.d / 2;
   stoneBase(b, body, seed);
   const top = logWalls(b, body);
-  thatchRoof(b, { len: body.w, half: body.d / 2 + 0.04, top, rise: 0.56, over: 0.2, endOver: 0.17, x: body.x, z: body.z, rows: 3, mat: M.thatchDark, dark: M.thatch }, seed);
-  doorUnit(b, body.x + 0.34, body.base, front + 0.05, 0.52);
-  windowUnit(b, body.x - 0.22, body.base + 0.34, front + 0.05, 'z', 1, 0.7);
+  thatchRoof(b, { len: body.w, half: body.d / 2 + 0.04, top, rise: 0.52, over: 0.14, endOver: 0.15, x: body.x, z: body.z, rows: 3, mat: M.thatchDark, dark: M.thatch }, seed);
+  doorUnit(b, body.x + 0.34, body.base, front + 0.05, 0.7);
+  windowUnit(b, body.x - 0.22, body.base + 0.42, front + 0.05, 'z', 1, 0.7);
   steppingStones(b, body.x + 0.34, front + 0.28, 3, seed);
   // Fidan yatakları (sola çekildi, kapı önü tamamen açık)
   for (const [bz, n] of [[0.26, 3], [0.68, 3]] as const) {
