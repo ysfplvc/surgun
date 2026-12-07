@@ -9,8 +9,8 @@ import { layoutGrids } from '../sim/placement';
 import type { GameState } from '../sim/state';
 import { hasTree } from '../sim/trees';
 import { HALF_MAP, tileHash, tileToWorldX, tileToWorldZ, valueNoise } from './coords';
-import { GEO, lambert, shared, SNOW_COLOR } from './kit';
-import { M, SEASONAL } from './materials';
+import { lambert, shared, SNOW_COLOR } from './kit';
+import { SEASONAL } from './materials';
 import {
   broadleafModels,
   bushModels,
@@ -23,6 +23,7 @@ import {
   tuftGeometry,
   type TreeModel,
 } from './nature-models';
+import { BRIDGE_MATERIAL, bridgeModels, bridgePieces, type BridgePieceId } from './bridge-models';
 import { buildGroundGeometry, buildWaterMesh, depth01, groundMaterial, riverStrip, ShoreDecor, ShoreSurface, waterField, waterMaterial, type WaterField } from './water-view';
 
 /**
@@ -83,8 +84,8 @@ export class TerrainView {
   private readonly bushes: THREE.InstancedMesh[];
   private readonly tufts: THREE.InstancedMesh;
   private readonly flowers: THREE.InstancedMesh;
-  private readonly bridges: THREE.InstancedMesh;
-  private readonly bridgePosts: THREE.InstancedMesh;
+  /** Köprü parçaları (bridge-models.ts), parça başına bir InstancedMesh. */
+  private readonly bridges: Record<BridgePieceId, THREE.InstancedMesh>;
   /** Görünüm durumu: 1 = yol (karada), 2 = kesilmiş orman. */
   private readonly ground = new Uint8Array(TILE_COUNT);
   private syncKey = '';
@@ -140,13 +141,17 @@ export class TerrainView {
     this.tufts.receiveShadow = true;
     this.group.add(this.tufts, this.flowers);
 
-    // Köprüler: su üstündeki yol karolarına tahta döşeme, korkuluk ve ayaklar.
-    const deck = new THREE.BoxGeometry(1, 0.12, 1).translate(0, 0.06, 0);
-    this.bridges = new THREE.InstancedMesh(deck, M.plank, 1024);
-    this.bridgePosts = new THREE.InstancedMesh(GEO.cyl6.clone().scale(0.12, 0.75, 0.12).translate(0, BED_Y, 0), M.woodDark, 2048);
-    this.bridges.count = this.bridgePosts.count = 0;
-    this.bridges.castShadow = this.bridges.receiveShadow = true;
-    this.group.add(this.bridges, this.bridgePosts);
+    // Köprüler: su üstündeki yol karolarına döşeme, köşe, köprü başı ve ayak parçaları.
+    const bm = bridgeModels();
+    const cap: Record<BridgePieceId, number> = { deck: 1024, corner: 256, end: 512, pier: 512 };
+    this.bridges = {} as Record<BridgePieceId, THREE.InstancedMesh>;
+    for (const id of Object.keys(cap) as BridgePieceId[]) {
+      const mesh = new THREE.InstancedMesh(bm[id], BRIDGE_MATERIAL, cap[id]);
+      mesh.count = 0;
+      mesh.castShadow = mesh.receiveShadow = true;
+      this.bridges[id] = mesh;
+      this.group.add(mesh);
+    }
 
     this.setSeason('spring', true);
   }
@@ -221,31 +226,38 @@ export class TerrainView {
     // Zemin: yollar ve kesilmiş orman.
     this.ground.fill(0);
     for (const k of felled) this.ground[Number(k)] = 2;
-    let b = 0;
-    let posts = 0;
+    const roadSet = new Set(state.roads);
+    const waterRoads: [number, number][] = [];
+    for (const i of state.roads) {
+      if (map.terrain[i] !== TERRAIN.water) {
+        this.ground[i] = 1;
+        continue;
+      }
+      const x = i % MAP_SIZE;
+      waterRoads.push([x, (i - x) / MAP_SIZE]);
+    }
+    const inMap = (x: number, y: number) => x >= 0 && y >= 0 && x < MAP_SIZE && y < MAP_SIZE;
+    const pieces = bridgePieces(
+      waterRoads,
+      (x, y) => inMap(x, y) && roadSet.has(tileIndex(x, y)),
+      (x, y) => !inMap(x, y) || map.terrain[tileIndex(x, y)] === TERRAIN.water,
+    );
+    for (const mesh of Object.values(this.bridges)) mesh.count = 0;
     const pos = new THREE.Vector3();
     const one = new THREE.Vector3(1, 1, 1);
     const q = new THREE.Quaternion();
-    for (const i of state.roads) {
-      if (map.terrain[i] === TERRAIN.water) {
-        if (b >= this.bridges.instanceMatrix.count) continue;
-        const x = i % MAP_SIZE;
-        const y = (i - x) / MAP_SIZE;
-        pos.set(tileToWorldX(x + 0.5), 0, tileToWorldZ(y + 0.5));
-        this.bridges.setMatrixAt(b++, m.compose(pos, q, one));
-        if ((x + y) % 2 === 0 && posts + 2 <= this.bridgePosts.instanceMatrix.count) {
-          for (const s of [-0.4, 0.4]) {
-            pos.set(tileToWorldX(x + 0.5 + s), 0, tileToWorldZ(y + 0.5 + s));
-            this.bridgePosts.setMatrixAt(posts++, m.compose(pos, q, one));
-          }
-        }
-      } else this.ground[i] = 1;
+    const yAxis = new THREE.Vector3(0, 1, 0);
+    for (const p of pieces) {
+      const mesh = this.bridges[p.piece];
+      if (mesh.count >= mesh.instanceMatrix.count) continue;
+      pos.set(tileToWorldX(p.x), 0, tileToWorldZ(p.y));
+      q.setFromAxisAngle(yAxis, p.rotY);
+      mesh.setMatrixAt(mesh.count++, m.compose(pos, q, one));
     }
-    this.bridges.count = b;
-    this.bridgePosts.count = posts;
-    this.bridges.instanceMatrix.needsUpdate = this.bridgePosts.instanceMatrix.needsUpdate = true;
-    this.bridges.computeBoundingSphere();
-    this.bridgePosts.computeBoundingSphere();
+    for (const mesh of Object.values(this.bridges)) {
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    }
     this.paintGround();
 
     const decoKey = `${state.layoutVersion}|${felled.length}`;

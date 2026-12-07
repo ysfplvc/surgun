@@ -12,6 +12,7 @@ import { previewModel } from '../render/buildings-view';
 import { disposeGroup, shared } from '../render/kit';
 import { broadleafModels, bushModels, coniferModels, flowerGeometry, hillConiferGeometry, NATURE, rockModels, stumpModels, tuftGeometry } from '../render/nature-models';
 import { PALETTES } from '../render/terrain-view';
+import { BRIDGE_MATERIAL, bridgeModels, bridgePieces } from '../render/bridge-models';
 import type { SeasonId } from '../data/calendar';
 
 const view = document.getElementById('view')!;
@@ -75,13 +76,13 @@ window.addEventListener('resize', resize);
 const fakeState = { nextId: 1, buildings: [], layoutVersion: 0 } as unknown as GameState;
 const map = generateMap(1);
 let current: THREE.Group | null = null;
-let currentType: BuildingType | 'nature' = (new URLSearchParams(location.search).get('b') as BuildingType) ?? 'house';
+let currentType: BuildingType | 'nature' | 'bridge' = (new URLSearchParams(location.search).get('b') as BuildingType) ?? 'house';
 
 function clear(): void {
   if (!current) return;
   scene.remove(current);
   // Doğa vitrini nature-models geometrilerini kendisi üretir; malzemeler paylaşılır, atılmaz.
-  if (currentType === 'nature') current.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
+  if (currentType === 'nature' || currentType === 'bridge') current.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
   else disposeGroup(current);
   current = null;
 }
@@ -158,6 +159,70 @@ function showNature(): void {
   history.replaceState(null, '', '?b=nature');
 }
 
+/**
+ * Köprü vitrini (?b=bridge): 5 karo genişliğinde bir nehir (yükseklikler oyundaki gibi:
+ * kara 0, su -0,14, yatak -0,55); solda düz köprü, sağda iki dönüşlü köprü.
+ * Parçalar oyundakiyle aynı `bridgePieces` yerleşimiyle konur.
+ */
+function showBridge(): void {
+  clear();
+  currentType = 'bridge';
+  const g = new THREE.Group();
+  const RIVER = 5; // su karoları y = 0 … 4
+  const land = new THREE.MeshLambertMaterial({ color: ground.material.color });
+  for (const side of [-1, 1]) {
+    const bank = new THREE.Mesh(new THREE.BoxGeometry(18, 1, 6), land);
+    bank.position.set(0, -0.5, side * (RIVER / 2 + 3));
+    bank.receiveShadow = true;
+    g.add(bank);
+  }
+  const bed = new THREE.Mesh(new THREE.BoxGeometry(18, 0.1, RIVER), new THREE.MeshLambertMaterial({ color: 0x3f5a4e }));
+  bed.position.set(0, -0.6, 0);
+  const water = new THREE.Mesh(
+    new THREE.PlaneGeometry(18, RIVER).rotateX(-Math.PI / 2),
+    new THREE.MeshLambertMaterial({ color: 0x4a86b0, transparent: true, opacity: 0.6 }),
+  );
+  water.position.y = -0.14;
+  water.receiveShadow = true;
+  g.add(bed, water);
+
+  // Yol karoları: düz köprü (x = -5) ve iki dönüşlü köprü (0 → 2).
+  const roads = new Set<string>();
+  const add = (x: number, y: number) => roads.add(`${x},${y}`);
+  for (let y = -1; y <= RIVER; y++) add(-5, y);
+  for (let y = -1; y <= 2; y++) add(0, y);
+  add(1, 2);
+  for (let y = 2; y <= RIVER; y++) add(2, y);
+  const isWater = (_x: number, y: number) => y >= 0 && y < RIVER;
+  const tiles = [...roads].map((k) => k.split(',').map(Number) as [number, number]).filter(([x, y]) => isWater(x, y));
+  const pieces = bridgePieces(tiles, (x, y) => roads.has(`${x},${y}`), isWater);
+  const models = bridgeModels();
+  for (const p of pieces) {
+    const mesh = new THREE.Mesh(models[p.piece], BRIDGE_MATERIAL);
+    mesh.position.set(p.x, 0, p.y - RIVER / 2);
+    mesh.rotation.y = p.rotY;
+    mesh.castShadow = mesh.receiveShadow = true;
+    g.add(mesh);
+  }
+  // Yol karoları karada: açık toprak şerit.
+  const dirt = new THREE.MeshLambertMaterial({ color: 0xa08660 });
+  for (const k of roads) {
+    const [x, y] = k.split(',').map(Number) as [number, number];
+    if (isWater(x, y)) continue;
+    const t = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), dirt);
+    t.position.set(x + 0.5, 0.005, y + 0.5 - RIVER / 2);
+    t.receiveShadow = true;
+    g.add(t);
+  }
+  current = g;
+  scene.add(g);
+  person.position.set(-4.5, 0.4, -0.5);
+  const tri = (k: keyof typeof models) => `${k} ${triCount(models[k])}`;
+  info.textContent = `köprü · ${tri('deck')} · ${tri('corner')} · ${tri('end')} · ${tri('pier')} üçgen`;
+  for (const b of bar.querySelectorAll('button')) b.classList.toggle('active', b.dataset.type === 'bridge');
+  history.replaceState(null, '', '?b=bridge');
+}
+
 /** Doğa malzemelerini bir mevsimin renklerine boyar (kış: kar). */
 function season(id: SeasonId): void {
   const p = PALETTES[id];
@@ -170,7 +235,9 @@ function season(id: SeasonId): void {
   shared.snow.value = id === 'winter' ? 0.8 : 0;
 }
 
-function show(type: BuildingType | 'nature'): void {
+function show(type: BuildingType | 'nature' | 'bridge'): void {
+  ground.visible = type !== 'bridge';
+  if (type === 'bridge') return showBridge();
   if (type === 'nature') return showNature();
   if (!(type in BUILDINGS)) type = 'house';
   clear();
@@ -206,6 +273,11 @@ natureBtn.textContent = '🌲 doğa';
 natureBtn.dataset.type = 'nature';
 natureBtn.onclick = () => show('nature');
 bar.append(natureBtn);
+const bridgeBtn = document.createElement('button');
+bridgeBtn.textContent = '🌉 köprü';
+bridgeBtn.dataset.type = 'bridge';
+bridgeBtn.onclick = () => show('bridge');
+bar.append(bridgeBtn);
 for (const id of ['spring', 'summer', 'autumn', 'winter'] as SeasonId[]) {
   const b = document.createElement('button');
   b.textContent = { spring: 'ilkbahar', summer: 'yaz', autumn: 'sonbahar', winter: 'kış' }[id];
