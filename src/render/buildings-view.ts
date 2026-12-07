@@ -25,7 +25,7 @@ import {
 } from './camp-models';
 import { disposeGroup, GEO, ModelBuilder } from './kit';
 import { M, SEASONAL } from './materials';
-import { bakery } from './village-models';
+import { bakery, blacksmith, tailor, tannery, weaver } from './village-models';
 
 /**
  * Bina modelleri (M7: kodla kurulan low-poly modeller).
@@ -301,28 +301,13 @@ function modelFor(type: BuildingType, r: Rect, bd: Building, map: WorldMap, b: B
       b.add(GEO.box, M.charred, [0.4, 0.15, 0.3], [-w * 0.32, 0, d * 0.36]);
       break;
     case 'blacksmith':
-      cottage(b, { w: w * 0.62, d: d * 0.6, wallH: 0.85, roofH: 0.7, wall: M.stone, roof: M.roofTileDark, windows: false, x: -w * 0.15, z: -d * 0.15, chimney: [w * 0.18, -d * 0.12] });
-      // Açık atölye saçağı
-      for (const x of [0.15, 0.45]) b.add(GEO.box, M.woodDark, [0.07, 0.85, 0.07], [w * x, 0, d * 0.42]);
-      b.add(GEO.prism, M.roofTileDark, [w * 0.45, 0.3, 0.75], [w * 0.3, 0.85, d * 0.25], Math.PI / 2);
-      b.add(GEO.box, M.iron, [0.3, 0.2, 0.14], [w * 0.3, 0.25, d * 0.28]);
-      b.add(GEO.cyl, M.wood, [0.2, 0.25, 0.2], [w * 0.3, 0, d * 0.28]);
-      b.add(GEO.box, M.glow, [0.2, 0.08, 0.2], [w * 0.05, 0.35, d * 0.3]);
+      blacksmith(b, bd.id);
       break;
     case 'tannery':
-      cottage(b, { w: w * 0.55, d: d * 0.55, wallH: 0.7, roofH: 0.65, roof: M.thatch, windows: false, x: -w * 0.18, z: -d * 0.18 });
-      b.add(GEO.cyl, M.barrel, [0.42, 0.3, 0.42], [w * 0.25, 0, -d * 0.25]);
-      b.add(GEO.cyl, M.leather, [0.36, 0.02, 0.36], [w * 0.25, 0.29, -d * 0.25]);
-      for (let i = 0; i < 2; i++) {
-        b.add(GEO.box, M.woodDark, [0.05, 0.75, 0.05], [-w * 0.3 + i * 0.75, 0, d * 0.4]);
-        b.add(GEO.box, M.leather, [0.6, 0.42, 0.03], [-w * 0.3 + i * 0.75 + 0.33, 0.25, d * 0.4]);
-      }
-      b.add(GEO.box, M.woodDark, [0.05, 0.75, 0.05], [w * 0.45, 0, d * 0.4]);
+      tannery(b, bd.id);
       break;
     case 'tailor':
-      cottage(b, { w: w * 0.78, d: d * 0.64, wallH: 0.9, roofH: 0.8, roof: M.roofTile, frame: true });
-      b.add(GEO.box, M.cloth, [0.42, 0.36, 0.03], [w * 0.28, 0.25, d * 0.37]);
-      b.add(GEO.box, M.canvasRed, [0.05, 0.4, 0.3], [-w * 0.43, 0.6, 0]);
+      tailor(b, bd.id);
       break;
     case 'stockpile':
       stockpile(b, bd.id);
@@ -444,9 +429,7 @@ function modelFor(type: BuildingType, r: Rect, bd: Building, map: WorldMap, b: B
       for (let i = 0; i < 6; i++) b.add(GEO.box, M.brick, [0.3, 0.12, 0.6], [w * 0.3, i * 0.12, d * 0.1], i % 2 ? Math.PI / 2 : 0);
       break;
     case 'weaver':
-      cottage(b, { w: w * 0.74, d: d * 0.64, wallH: 0.9, roofH: 0.8, roof: M.thatch, frame: true, chimney: null });
-      b.add(GEO.box, M.wool, [0.42, 0.36, 0.03], [w * 0.22, 0.25, d * 0.33]);
-      b.add(GEO.cyl, M.wool, [0.25, 0.2, 0.25], [-w * 0.38, 0, d * 0.4]);
+      weaver(b, bd.id);
       break;
     case 'smokehouse':
       cottage(b, { w: w * 0.66, d: d * 0.62, wallH: 1.0, roofH: 0.75, wall: M.plank, roof: M.roofTileDark, windows: false, chimney: [w * 0.18, -d * 0.12] });
