@@ -25,7 +25,7 @@ import {
 } from './camp-models';
 import { disposeGroup, GEO, ModelBuilder } from './kit';
 import { M, SEASONAL } from './materials';
-import { bakery, blacksmith, tailor, tannery, weaver } from './village-models';
+import { bakery, blacksmith, brewery, charcoalKiln, healerHut, smelter, tailor, tannery, weaver } from './village-models';
 
 /**
  * Bina modelleri (M7: kodla kurulan low-poly modeller).
@@ -285,20 +285,10 @@ function modelFor(type: BuildingType, r: Rect, bd: Building, map: WorldMap, b: B
       b.add(GEO.box, M.iron, [0.04, 0.03, 1.0], [w * 0.38, 0, d * 0.2]);
       break;
     case 'smelter':
-      b.add(GEO.cyl6, M.stone, [w * 0.6, 1.2, d * 0.6]);
-      b.add(GEO.cyl6, M.stoneDark, [w * 0.45, 0.8, d * 0.45], [0, 1.2, 0]);
-      b.add(GEO.cyl6, M.stone, [0.32, 0.6, 0.32], [0, 2.0, 0]);
-      b.add(GEO.box, M.glow, [0.36, 0.3, 0.06], [0, 0.15, d * 0.3]);
-      b.addSmoke(0, 2.7, 0);
-      b.add(GEO.box, M.charred, [0.5, 0.3, 0.4], [w * 0.32, 0, d * 0.32]);
+      smelter(b, bd.id);
       break;
     case 'charcoal_kiln':
-      // Toprakla örtülü kömür yığını, yanında kütük istifi.
-      b.add(GEO.dome, M.soil, [w * 0.62, 0.75, d * 0.62], [-w * 0.1, 0, -d * 0.08]);
-      b.add(GEO.dome, M.charred, [w * 0.3, 0.35, d * 0.3], [-w * 0.1, 0.55, -d * 0.08]);
-      b.addSmoke(-w * 0.1, 0.95, -d * 0.08);
-      for (let i = 0; i < 3; i++) b.add(GEO.cyl, M.wood, [0.12, 0.7, 0.12], [w * 0.3, 0.06 + i * 0.13, d * 0.32 - i * 0.02], 0, Math.PI / 2);
-      b.add(GEO.box, M.charred, [0.4, 0.15, 0.3], [-w * 0.32, 0, d * 0.36]);
+      charcoalKiln(b, bd.id);
       break;
     case 'blacksmith':
       blacksmith(b, bd.id);
@@ -320,11 +310,7 @@ function modelFor(type: BuildingType, r: Rect, bd: Building, map: WorldMap, b: B
       well(b, bd.id);
       break;
     case 'healer_hut':
-      cottage(b, { w: w * 0.68, d: d * 0.6, wallH: 0.8, roofH: 0.8, roof: M.thatch, wall: M.whitewash, frame: true, z: -d * 0.1, chimney: [-w * 0.2, -d * 0.2] });
-      for (let i = 0; i < 4; i++) {
-        b.add(GEO.box, M.soil, [0.34, 0.06, 0.34], [-w * 0.36 + i * 0.24, 0, d * 0.4]);
-        b.add(GEO.ico, i % 2 ? M.vegGreen : M.blossom, [0.2, 0.18, 0.2], [-w * 0.36 + i * 0.24, 0.05, d * 0.4]);
-      }
+      healerHut(b, bd.id);
       break;
     case 'chapel': {
       cottage(b, { w: w * 0.52, d: d * 0.78, wallH: 1.5, roofH: 1.2, wall: M.whitewash, roof: M.roofTile, z: d * 0.05, ridge: 'z' });
@@ -340,9 +326,7 @@ function modelFor(type: BuildingType, r: Rect, bd: Building, map: WorldMap, b: B
       cemetery(b, bd.id);
       break;
     case 'brewery':
-      cottage(b, { w: w * 0.78, d: d * 0.62, wallH: 0.95, roofH: 0.8, roof: M.roofTile, wall: M.plasterWarm, frame: true, z: -d * 0.12, chimney: [-w * 0.25, -d * 0.12] });
-      for (let i = 0; i < 3; i++) barrel(b, -w * 0.25 + i * 0.4, d * 0.38, 0.32);
-      barrel(b, w * 0.05, d * 0.38, 0.28, 0.38);
+      brewery(b, bd.id);
       break;
     case 'tavern':
       cottage(b, { w: w * 0.86, d: d * 0.7, wallH: 1.15, roofH: 0.95, roof: M.roofTile, frame: true, chimney: [-w * 0.3, -d * 0.1], z: -d * 0.06 });

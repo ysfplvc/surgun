@@ -88,6 +88,7 @@ export const M = {
   rock: lambert(0x9a958a, { snow: true }),
   rockDark: lambert(0x7b776e, { snow: true }),
   brickDark: lambert(0x82412c, { snow: true }),
+  copper: lambert(0xc47342, { snow: true }),
   bread: lambert(0xc8843e),
   breadDark: lambert(0xa6652c),
   glow: basic(0xff8a3a),
