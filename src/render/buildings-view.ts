@@ -25,6 +25,7 @@ import {
 } from './camp-models';
 import { disposeGroup, GEO, ModelBuilder } from './kit';
 import { M, SEASONAL } from './materials';
+import { sawmill } from './town-models';
 import {
   bakery,
   blacksmith,
@@ -361,12 +362,10 @@ function modelFor(type: BuildingType, r: Rect, bd: Building, map: WorldMap, b: B
       clayPit(b, bd.id);
       break;
     case 'sawmill':
-      cottage(b, { w: w * 0.55, d: d * 0.62, wallH: 0.95, roofH: 0.8, wall: M.plank, roof: M.roofTileDark, windows: false, x: -w * 0.2 });
-      // Açık tezgâh
-      b.add(GEO.box, M.woodDark, [w * 0.35, 0.35, 0.3], [w * 0.28, 0, 0]);
-      b.add(GEO.box, M.iron, [0.04, 0.4, 0.3], [w * 0.28, 0.3, 0]);
-      logPile(b, w * 0.3, -d * 0.35, 3, 1.0);
-      for (let i = 0; i < 3; i++) b.add(GEO.box, M.lumber, [0.9, 0.06, 0.45], [w * 0.28, i * 0.06, d * 0.35]);
+      // Model 3×2 için tasarlandı; döndürülmüş kereste atölyesinde (2×3) yön uyarlanır.
+      if (d > w) b.rotateAll(Math.PI / 2);
+      sawmill(b, bd.id);
+      b.rotateAll(0);
       break;
     case 'brick_kiln':
       b.add(GEO.dome, M.brick, [w * 0.6, 1.1, d * 0.65], [-w * 0.12, 0, 0]);
