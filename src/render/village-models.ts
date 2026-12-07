@@ -8,6 +8,7 @@ import {
   doorUnit,
   dryingRack,
   grindstone,
+  railFence,
   rnd,
   rubble,
   sackProp,
@@ -25,7 +26,7 @@ import {
   type Body,
 } from './architecture';
 import { GEO, type ModelBuilder } from './kit';
-import { M } from './materials';
+import { M, SEASONAL } from './materials';
 
 /**
  * Köy kademesi (1. kademe) binalarının ayrıntılı modelleri (görsel geliştirme, 2026-12).
@@ -1836,4 +1837,249 @@ export function clayPit(b: B, seed: number): void {
   b.add(GEO.cyl, M.water, [0.21, 0.012, 0.21], [-1.06, 0.34, 0.68]);
   basketProp(b, 0.98, 0.98, 0.22, M.clay);
   rubble(b, 0.04, 0.62, 6, 0.4, seed, 0.1);
+}
+
+/**
+ * Pazar (4×3, uzun kenar x boyunca): taş döşeli meydan, ortada yön tabelası,
+ * dört köşede çizgili tenteli pazar tezgâhları (meyve-sebze, kumaş, ekmek, peynir),
+ * sandıklar, fıçılar, çuvallar, bank ve el arabası.
+ */
+export function market(b: B, seed: number): void {
+  // Meydan tabanı ve taş döşeme izleri
+  b.add(GEO.box, M.foundation, [3.84, 0.025, 2.84]);
+  b.add(GEO.box, M.cobble, [3.48, 0.03, 0.86], [0, 0.005, 0]);
+  b.add(GEO.box, M.cobble, [1.04, 0.03, 2.52], [0, 0.005, 0]);
+  for (let i = 0; i < 14; i++) {
+    const px = (rnd(seed, 10 + i) - 0.5) * 3.1;
+    const pz = (rnd(seed, 30 + i) - 0.5) * 2.2;
+    if (Math.abs(px) > 0.6 && Math.abs(pz) > 0.45) continue;
+    const s = 0.16 + rnd(seed, 50 + i) * 0.08;
+    b.add(GEO.cyl6, i % 2 ? M.stone : M.stoneDark, [s, 0.032, s * 0.85], [px, 0.01, pz], rnd(seed, 70 + i) * 3);
+  }
+
+  // Ortada yön tabelası
+  stick(b, M.woodDark, 0.065, [0, 0, 0], [0, 0.84, 0]);
+  b.add(GEO.box, M.plank, [0.34, 0.075, 0.03], [0.1, 0.68, 0], 0.25);
+  b.add(GEO.box, M.plank, [0.32, 0.075, 0.03], [-0.08, 0.56, 0], -0.4);
+  b.add(GEO.box, M.plank, [0.3, 0.07, 0.03], [0.06, 0.44, 0], 1.2);
+
+  // Çizgili tenteli tezgâh yardımcısı
+  const stall = (sx: number, sz: number, stripe: THREE.Material, goods: 'produce' | 'cloth' | 'bread' | 'cheese') => {
+    const sw = 1.18;
+    const sd = 0.66;
+    const ph = 0.9;
+    // 4 köşe direği ve arka tahta perde
+    for (const ex of [-sw / 2 + 0.05, sw / 2 - 0.05]) {
+      for (const ez of [-sd / 2 + 0.05, sd / 2 - 0.05]) stick(b, M.timber, 0.055, [sx + ex, 0, sz + ez], [sx + ex, ph, sz + ez]);
+    }
+    b.add(GEO.box, M.plank, [sw - 0.1, 0.42, 0.03], [sx, 0, sz - sd / 2 + 0.04]);
+    // Ön satış tezgâhı
+    b.add(GEO.box, M.wood, [sw - 0.14, 0.36, 0.34], [sx, 0, sz + 0.08]);
+    b.add(GEO.box, M.plank, [sw - 0.08, 0.04, 0.4], [sx, 0.35, sz + 0.08]);
+    // Çizgili bez tente (7 şerit, eğimli)
+    const stripes = 7;
+    const stW = (sw + 0.12) / stripes;
+    for (let i = 0; i < stripes; i++) {
+      const m = i % 2 === 0 ? stripe : M.canvas;
+      b.add(GEO.box, m, [stW - 0.006, 0.03, sd + 0.2], [sx - (sw + 0.12) / 2 + (i + 0.5) * stW, ph + 0.08, sz], 0, 0.24);
+    }
+    // Tezgâha özgü ürünler
+    if (goods === 'produce') {
+      basketProp(b, sx - 0.34, sz + 0.1, 0.17, M.apple, 0.39);
+      basketProp(b, sx, sz + 0.1, 0.17, M.vegGreen, 0.39);
+      basketProp(b, sx + 0.34, sz + 0.1, 0.17, M.bread, 0.39);
+    } else if (goods === 'cloth') {
+      b.add(GEO.box, M.canvasRed, [0.24, 0.09, 0.22], [sx - 0.3, 0.39, sz + 0.08]);
+      b.add(GEO.box, M.canvasBlue, [0.22, 0.08, 0.2], [sx - 0.3, 0.48, sz + 0.08]);
+      b.add(GEO.box, M.cheese, [0.24, 0.09, 0.22], [sx + 0.04, 0.39, sz + 0.08]);
+      b.add(GEO.box, M.wool, [0.22, 0.08, 0.2], [sx + 0.34, 0.39, sz + 0.08]);
+    } else if (goods === 'bread') {
+      b.add(GEO.dome, M.bread, [0.16, 0.09, 0.2], [sx - 0.3, 0.39, sz + 0.08]);
+      b.add(GEO.dome, M.breadDark, [0.15, 0.085, 0.16], [sx - 0.04, 0.39, sz + 0.1]);
+      basketProp(b, sx + 0.28, sz + 0.08, 0.18, M.bread, 0.39);
+    } else {
+      b.add(GEO.cyl, M.cheese, [0.22, 0.1, 0.22], [sx - 0.28, 0.39, sz + 0.08]);
+      b.add(GEO.cyl, M.cheese, [0.18, 0.09, 0.18], [sx - 0.28, 0.49, sz + 0.08]);
+      b.add(GEO.cyl, M.cheese, [0.22, 0.1, 0.22], [sx + 0.04, 0.39, sz + 0.08]);
+      b.add(GEO.log, M.barrel, [0.26, 0.18, 0.18], [sx + 0.34, 0.39, sz + 0.08]);
+    }
+  };
+
+  stall(-1.08, -0.78, M.canvasRed, 'produce');
+  stall(1.08, -0.78, M.vegGreen, 'cloth');
+  stall(-1.08, 0.78, M.cheese, 'bread');
+  stall(1.08, 0.78, M.canvasBlue, 'cheese');
+
+  // Çevre eşyaları: sandıklar, fıçılar, çuvallar, bank ve el arabası
+  crateProp(b, -1.78, -0.42, 0.3, 0, 0.15);
+  barrelProp(b, -1.78, -0.84, 0.24);
+  sackProp(b, -1.72, 0.94, 0.22, 0.4);
+  crateProp(b, 1.78, -0.44, 0.3, 0, -0.2);
+  barrelProp(b, 1.76, 0.44, 0.24);
+  barrelProp(b, 0.42, 1.18, 0.24);
+  benchProp(b, -0.18, 1.18, false, false);
+  wheelbarrow(b, 0.36, 0.42, 0.8, M.apple);
+}
+
+/**
+ * Meyve bahçesi (5×5): çitle ve kapılı girişle çevrili çimen bahçe, ortada toprak patika,
+ * 3×3 meyve ağaçları (`stock` ile büyür ve olgunlaşınca kırmızı elma verir),
+ * önde hasat merdiveni, elma sepetleri, sandıklar ve el arabası.
+ */
+export function orchard(b: B, w: number, d: number, complete: boolean, stock: number, seed: number): void {
+  const hw = w / 2 - 0.14;
+  const hd = d / 2 - 0.14;
+  b.add(GEO.box, SEASONAL.grass, [w - 0.16, 0.03, d - 0.16]);
+  // Kapıdan içeri uzanan toprak patika
+  b.add(GEO.box, M.foundation, [0.72, 0.034, d * 0.56], [-0.2, 0, hd * 0.42]);
+
+  // Çevre çiti ve ön kapı (+z)
+  railFence(
+    b,
+    [
+      [-0.58, hd],
+      [-hw, hd],
+      [-hw, -hd],
+      [hw, -hd],
+      [hw, hd],
+      [0.24, hd],
+    ],
+    seed,
+    0.44,
+    0.76,
+  );
+  // Kapı kemeri direkleri ve üst kiriş
+  for (const gx of [-0.58, 0.24]) stick(b, M.timber, 0.09, [gx, 0, hd], [gx, 0.92, hd]);
+  stick(b, M.timber, 0.08, [-0.66, 0.88, hd], [0.32, 0.88, hd]);
+  // Yarı açık bahçe kapısı kanadı
+  b.add(GEO.box, M.wood, [0.36, 0.4, 0.04], [-0.42, 0.04, hd - 0.14], 0.9);
+
+  // 3×3 meyve ağaçları (`stock` ile boy atar ve meyve verir)
+  const grow = complete ? 0.45 + 0.55 * stock : 0.3;
+  const fruit = stock > 0.6 ? M.apple : null;
+  let k = 0;
+  for (let i = 0; i < 3; i++) {
+    for (let j = 0; j < 3; j++) {
+      const tx = (i - 1) * (w / 3.35) + (rnd(seed, 100 + k++) - 0.5) * 0.14;
+      const tz = (j - 1) * (d / 3.35) - 0.12 + (rnd(seed, 100 + k++) - 0.5) * 0.14;
+      const s = (0.95 + rnd(seed, 100 + k++) * 0.16) * grow;
+      // Gövde ve dal
+      stick(b, M.woodDark, 0.14 * s, [tx, 0, tz], [tx + 0.03 * s, 0.72 * s, tz - 0.02 * s], GEO.cyl6);
+      stick(b, M.woodDark, 0.065 * s, [tx, 0.48 * s, tz], [tx + 0.22 * s, 0.72 * s, tz + 0.12 * s], GEO.cyl6);
+      // İki yaprak kümesi (mevsimlik)
+      b.add(GEO.ico, SEASONAL.leaves, [0.84 * s, 0.72 * s, 0.84 * s], [tx, 0.52 * s, tz], i + j);
+      b.add(GEO.ico, SEASONAL.leaves, [0.58 * s, 0.5 * s, 0.58 * s], [tx + 0.18 * s, 0.68 * s, tz + 0.12 * s], i * 2 + j);
+      if (fruit) {
+        for (let f = 0; f < 5; f++) {
+          const a = f * 1.26 + i + j;
+          b.add(GEO.box, fruit, [0.09, 0.09, 0.09], [tx + Math.cos(a) * 0.36 * s, (0.68 + (f % 2) * 0.18) * s, tz + Math.sin(a) * 0.36 * s]);
+        }
+      }
+    }
+  }
+
+  // Hasat eşyaları: merdiven, elma sepetleri, sandıklar ve el arabası
+  const lx = 0.65;
+  const lz = 0.28;
+  for (const e of [-0.1, 0.1]) stick(b, M.woodDark, 0.03, [lx + e, 0, lz + 0.55], [lx + e, 1.05, lz]);
+  for (let r = 0; r < 5; r++) stick(b, M.wood, 0.022, [lx - 0.1, 0.16 + r * 0.2, lz + 0.46 - r * 0.1], [lx + 0.1, 0.16 + r * 0.2, lz + 0.46 - r * 0.1]);
+
+  benchProp(b, -1.05, 1.48, false, false);
+  basketProp(b, -1.16, 1.48, 0.18, M.apple, 0.24);
+  basketProp(b, -0.9, 1.48, 0.18, M.apple, 0.24);
+  basketProp(b, -0.18, 1.72, 0.2, M.apple);
+  crateProp(b, -0.98, 1.98, 0.32, 0, 0.2);
+  wheelbarrow(b, 0.86, 1.74, -0.5, M.apple);
+  waterBucket(b, 0.42, 1.94, 0, 0.14);
+}
+
+/**
+ * Mera (6×6): geniş çitle çevrili çimen otlak (hayvanları animals-view.ts çizer),
+ * arka-solda açık saz çatılı hayvan barınağı ve saman tabanı, sağ-arkada yemlik, su yalağı ve saman balyaları,
+ * önde yarı açık ahşap kapı.
+ */
+export function pasture(b: B, w: number, d: number, seed: number): void {
+  const hw = w / 2 - 0.16;
+  const hd = d / 2 - 0.16;
+  b.add(GEO.box, SEASONAL.grass, [w - 0.16, 0.03, d - 0.16]);
+  // Kapı ve barınak önünde çiğnenmiş toprak
+  b.add(GEO.cyl6, M.foundation, [1.5, 0.032, 1.2], [-0.4, 0, hd - 0.55]);
+  b.add(GEO.cyl6, M.foundation, [1.8, 0.032, 1.4], [-hw + 1.1, 0, -hd + 1.2]);
+
+  // Çevre çiti ve ön kapı (+z)
+  railFence(
+    b,
+    [
+      [-0.7, hd],
+      [-hw, hd],
+      [-hw, -hd],
+      [hw, -hd],
+      [hw, hd],
+      [0.2, hd],
+    ],
+    seed,
+    0.48,
+    0.85,
+  );
+  // Yarı açık mera kapısı
+  for (const gx of [-0.7, 0.2]) stick(b, M.timber, 0.09, [gx, 0, hd], [gx, 0.62, hd]);
+  b.add(GEO.box, M.wood, [0.46, 0.42, 0.045], [-0.52, 0.04, hd - 0.18], 0.85);
+  steppingStones(b, -0.25, hd + 0.1, 2, seed);
+
+  // ---------- Arka-solda açık saz çatılı hayvan barınağı ----------
+  const sx0 = -hw + 0.34;
+  const sx1 = -hw + 2.1;
+  const sz0 = -hd + 0.3;
+  const sz1 = -hd + 1.5;
+  const postH = 1.02;
+  for (const px of [sx0, (sx0 + sx1) / 2, sx1]) {
+    for (const pz of [sz0, sz1]) stick(b, M.timber, 0.085, [px, 0, pz], [px, postH, pz]);
+  }
+  for (const pz of [sz0, sz1]) stick(b, M.timber, 0.07, [sx0 - 0.06, postH - 0.04, pz], [sx1 + 0.06, postH - 0.04, pz]);
+  // Arka ve yan tahta rüzgâr duvarları
+  b.add(GEO.box, M.plank, [sx1 - sx0, 0.72, 0.05], [(sx0 + sx1) / 2, 0, sz0 - 0.02]);
+  b.add(GEO.box, M.plank, [0.05, 0.72, sz1 - sz0], [sx0 - 0.02, 0, (sz0 + sz1) / 2]);
+  b.add(GEO.box, M.plank, [0.05, 0.56, sz1 - sz0], [sx1 + 0.02, 0, (sz0 + sz1) / 2]);
+  // Saman döşeme
+  b.add(GEO.box, M.hay, [sx1 - sx0 - 0.16, 0.06, sz1 - sz0 - 0.16], [(sx0 + sx1) / 2, 0.02, (sz0 + sz1) / 2]);
+  thatchRoof(
+    b,
+    {
+      len: sx1 - sx0,
+      half: (sz1 - sz0) / 2,
+      top: postH,
+      rise: 0.58,
+      over: 0.2,
+      endOver: 0.14,
+      x: (sx0 + sx1) / 2,
+      z: (sz0 + sz1) / 2,
+      rows: 3,
+      gable: null,
+    },
+    seed,
+  );
+
+  // ---------- Sağ-arkada yemlik, su yalağı ve saman balyaları ----------
+  // Ahşap saman yemliği
+  const mx = 0.65;
+  const mz = -hd + 0.56;
+  b.add(GEO.box, M.wood, [0.96, 0.22, 0.36], [mx, 0.14, mz]);
+  b.add(GEO.box, M.hay, [0.84, 0.12, 0.26], [mx, 0.3, mz]);
+  for (const ex of [-0.4, 0.4]) for (const ez of [-0.14, 0.14]) b.add(GEO.box, M.woodDark, [0.045, 0.2, 0.045], [mx + ex, 0, mz + ez]);
+
+  // Su yalağı
+  const tx = 1.85;
+  const tz = -hd + 0.62;
+  b.add(GEO.box, M.wood, [0.88, 0.22, 0.34], [tx, 0.08, tz]);
+  b.add(GEO.box, M.water, [0.76, 0.02, 0.24], [tx, 0.285, tz]);
+  for (const ex of [-0.34, 0.34]) b.add(GEO.box, M.woodDark, [0.06, 0.1, 0.38], [tx + ex, 0, tz]);
+
+  // Saman balyaları (+x kenarı yakınında)
+  const hx = hw - 0.56;
+  const hz = -0.78;
+  for (const [bx, by, bz] of [[hx, 0, hz], [hx, 0, hz + 0.44], [hx, 0.28, hz + 0.22]] as const) {
+    b.add(GEO.box, M.hay, [0.48, 0.28, 0.38], [bx, by, bz]);
+    b.add(GEO.box, M.rope, [0.5, 0.03, 0.03], [bx, by + 0.14, bz - 0.1]);
+    b.add(GEO.box, M.rope, [0.5, 0.03, 0.03], [bx, by + 0.14, bz + 0.1]);
+  }
 }

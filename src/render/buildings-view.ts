@@ -25,7 +25,27 @@ import {
 } from './camp-models';
 import { disposeGroup, GEO, ModelBuilder } from './kit';
 import { M, SEASONAL } from './materials';
-import { bakery, blacksmith, brewery, chapel, charcoalKiln, clayPit, healerHut, ironMine, mill, school, smelter, tailor, tannery, tavern, tradingPost, weaver } from './village-models';
+import {
+  bakery,
+  blacksmith,
+  brewery,
+  chapel,
+  charcoalKiln,
+  clayPit,
+  healerHut,
+  ironMine,
+  market,
+  mill,
+  orchard,
+  pasture,
+  school,
+  smelter,
+  tailor,
+  tannery,
+  tavern,
+  tradingPost,
+  weaver,
+} from './village-models';
 
 /**
  * Bina modelleri (M7: kodla kurulan low-poly modeller).
@@ -322,44 +342,21 @@ function modelFor(type: BuildingType, r: Rect, bd: Building, map: WorldMap, b: B
     case 'builder_hut':
       builderHut(b, bd.id);
       break;
-    case 'market': {
-      plaza(b, w - 0.2, d - 0.2);
-      const awnings = [M.canvasRed, M.canvas, M.canvasBlue, M.canvas];
-      for (let i = 0; i < 4; i++) {
-        const x = (i % 2 ? 1 : -1) * w * 0.25;
-        const z = (i < 2 ? -1 : 1) * d * 0.22;
-        b.add(GEO.box, M.wood, [0.9, 0.42, 0.5], [x, 0, z]);
-        for (const sx of [-1, 1]) b.add(GEO.box, M.woodDark, [0.05, 0.95, 0.05], [x + sx * 0.45, 0, z + 0.25]);
-        b.add(GEO.prism, awnings[i]!, [1.05, 0.32, 0.8], [x, 0.92, z]);
-        b.add(GEO.ico, i % 2 ? M.apple : M.vegGreen, [0.3, 0.12, 0.2], [x, 0.42, z]);
-      }
-      crate(b, 0, 0, 0.35);
-      barrel(b, w * 0.4, d * 0.42, 0.28);
+    case 'market':
+      // Model 4×3 için tasarlandı; döndürülmüş pazarda (3×4) yön uyarlanır.
+      if (d > w) b.rotateAll(Math.PI / 2);
+      market(b, bd.id);
+      b.rotateAll(0);
       break;
-    }
     case 'school':
       school(b, bd.id);
       break;
-    case 'pasture': {
-      b.add(GEO.box, SEASONAL.grass, [w - 0.2, 0.03, d - 0.2]);
-      fence(b, w - 0.3, d - 0.3, 1.2);
-      // Yalak ve barınak
-      b.add(GEO.box, M.wood, [0.9, 0.22, 0.3], [w * 0.3, 0, d * 0.38]);
-      b.add(GEO.box, M.water, [0.8, 0.02, 0.22], [w * 0.3, 0.2, d * 0.38]);
-      b.add(GEO.box, M.plank, [1.2, 0.8, 0.9], [-w * 0.3, 0, -d * 0.32]);
-      b.add(GEO.prism, M.thatch, [1.4, 0.45, 1.1], [-w * 0.3, 0.78, -d * 0.32]);
-      b.add(GEO.cyl, M.hay, [0.5, 0.42, 0.5], [-w * 0.05, 0, -d * 0.35]);
+    case 'pasture':
+      pasture(b, w, d, bd.id);
       break;
-    }
-    case 'orchard': {
-      b.add(GEO.box, SEASONAL.grass, [w - 0.2, 0.03, d - 0.2]);
-      const grow = bd.complete ? 0.45 + 0.55 * bd.stock : 0.3;
-      const fruit = bd.stock > 0.6 ? M.apple : null;
-      for (let i = 0; i < 3; i++) {
-        for (let j = 0; j < 3; j++) tree(b, (i - 1) * (w / 3), (j - 1) * (d / 3), 1.1 * grow, fruit);
-      }
+    case 'orchard':
+      orchard(b, w, d, bd.complete, bd.stock, bd.id);
       break;
-    }
     case 'clay_pit':
       clayPit(b, bd.id);
       break;
