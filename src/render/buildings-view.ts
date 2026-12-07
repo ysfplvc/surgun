@@ -25,7 +25,7 @@ import {
 } from './camp-models';
 import { disposeGroup, GEO, ModelBuilder } from './kit';
 import { M, SEASONAL } from './materials';
-import { bakery, blacksmith, brewery, chapel, charcoalKiln, healerHut, ironMine, mill, smelter, tailor, tannery, tavern, weaver } from './village-models';
+import { bakery, blacksmith, brewery, chapel, charcoalKiln, clayPit, healerHut, ironMine, mill, school, smelter, tailor, tannery, tavern, tradingPost, weaver } from './village-models';
 
 /**
  * Bina modelleri (M7: kodla kurulan low-poly modeller).
@@ -316,12 +316,7 @@ function modelFor(type: BuildingType, r: Rect, bd: Building, map: WorldMap, b: B
       b.rotateAll(0);
       break;
     case 'trading_post':
-      cottage(b, { w: w * 0.6, d: d * 0.55, wallH: 1.0, roofH: 0.85, roof: M.roofTileDark, wall: M.plank, frame: true, x: -w * 0.15, z: -d * 0.18 });
-      b.add(GEO.box, M.wood, [w * 0.45, 0.45, 0.38], [w * 0.2, 0, d * 0.32]);
-      for (const x of [0.0, 0.42]) b.add(GEO.box, M.woodDark, [0.05, 1.0, 0.05], [w * x, 0, d * 0.45]);
-      b.add(GEO.prism, M.canvasBlue, [w * 0.5, 0.3, 0.6], [w * 0.2, 0.95, d * 0.32]);
-      crate(b, -w * 0.38, d * 0.36, 0.4);
-      barrel(b, w * 0.4, -d * 0.3, 0.32);
+      tradingPost(b, bd.id);
       break;
     // ---------- M6 ----------
     case 'builder_hut':
@@ -343,10 +338,7 @@ function modelFor(type: BuildingType, r: Rect, bd: Building, map: WorldMap, b: B
       break;
     }
     case 'school':
-      cottage(b, { w: w * 0.84, d: d * 0.64, wallH: 1.15, roofH: 0.95, wall: M.whitewash, roof: M.roofTile, frame: true, z: -d * 0.08 });
-      b.add(GEO.box, M.whitewash, [0.4, 0.5, 0.4], [w * 0.28, 2.0, -d * 0.08]);
-      b.add(GEO.pyramid, M.roofTile, [0.5, 0.45, 0.5], [w * 0.28, 2.5, -d * 0.08]);
-      b.add(GEO.box, M.wood, [0.6, 0.25, 0.3], [-w * 0.25, 0, d * 0.4]);
+      school(b, bd.id);
       break;
     case 'pasture': {
       b.add(GEO.box, SEASONAL.grass, [w - 0.2, 0.03, d - 0.2]);
@@ -369,11 +361,7 @@ function modelFor(type: BuildingType, r: Rect, bd: Building, map: WorldMap, b: B
       break;
     }
     case 'clay_pit':
-      b.add(GEO.box, M.clay, [w - 0.4, 0.04, d - 0.4]);
-      b.add(GEO.cyl6, M.water, [w * 0.35, 0.03, d * 0.3], [w * 0.15, 0.02, -d * 0.15]);
-      b.add(GEO.pyramid, M.clay, [0.9, 0.45, 0.9], [-w * 0.22, 0, -d * 0.2]);
-      for (let i = 0; i < 4; i++) b.add(GEO.box, M.clay, [0.22, 0.16, 0.32], [w * 0.15 + (i % 2) * 0.26, Math.floor(i / 2) * 0.16, d * 0.28]);
-      b.add(GEO.box, M.woodDark, [0.5, 0.25, 0.35], [-w * 0.25, 0, d * 0.28]);
+      clayPit(b, bd.id);
       break;
     case 'sawmill':
       cottage(b, { w: w * 0.55, d: d * 0.62, wallH: 0.95, roofH: 0.8, wall: M.plank, roof: M.roofTileDark, windows: false, x: -w * 0.2 });

@@ -1516,3 +1516,324 @@ export function chapel(b: B, seed: number): void {
   barrelProp(b, 1.04, -0.78, 0.24);
   steppingStones(b, 0, frontZ + 0.48, 2, seed);
 }
+
+/**
+ * Ticaret noktası (3×3): taş alt katlı ve payandalı depo evi, pedavra çatı ve çatı üstü vinç,
+ * ön (+z) yükleme iskelesinde sandıklar, çuvallar ve kumaş balyaları; sağ (+x) sundurma altında
+ * terazi ve ticaret tezgâhı, ön-sağda tenteli tüccar arabası ve terazi tabelası.
+ */
+export function tradingPost(b: B, seed: number): void {
+  const body: Body = { x: -0.42, z: -0.44, w: 1.38, d: 1.28, base: 0.2, wallH: 0.96 };
+  const top = body.base + body.wallH;
+  const frontZ = body.z + body.d / 2; // 0.20
+  const sideX = body.x + body.w / 2; // 0.27
+
+  stoneBase(b, body, seed);
+  // Alt yarı taş, üst yarı payandalı sıva
+  b.add(GEO.box, M.stone, [body.w, 0.56, body.d], [body.x, body.base, body.z]);
+  timberWalls(b, { x: body.x, z: body.z, w: body.w, d: body.d, base: body.base + 0.54, wallH: 0.42 }, { bays: 2, sideBays: 2, wall: M.plaster });
+  shingleRoof(
+    b,
+    {
+      len: body.d,
+      half: body.w / 2,
+      top,
+      rise: 0.72,
+      over: 0.18,
+      endOver: 0.14,
+      ridgeZ: true,
+      x: body.x,
+      z: body.z,
+      rows: 4,
+      gable: M.plasterWarm,
+    },
+    seed,
+  );
+
+  // Ön (+z) kapı, pencere ve çatı katı yük kapağı
+  doorUnit(b, body.x, body.base + 0.04, frontZ, 0.54);
+  windowUnit(b, body.x - 0.42, body.base + 0.24, frontZ, 'z', 1, 0.62);
+  windowUnit(b, body.x + 0.42, body.base + 0.24, frontZ, 'z', 1, 0.62);
+  // Çatı katı çift kapağı ve yük kirişi
+  b.add(GEO.box, M.door, [0.36, 0.36, 0.05], [body.x, top + 0.06, frontZ + 0.02]);
+  b.add(GEO.box, M.plank, [0.46, 0.04, 0.14], [body.x, top + 0.03, frontZ + 0.08]);
+  stick(b, M.timber, 0.055, [body.x, top + 0.52, frontZ - 0.1], [body.x, top + 0.52, frontZ + 0.36]);
+  stick(b, M.rope, 0.014, [body.x, top + 0.5, frontZ + 0.32], [body.x, top + 0.2, frontZ + 0.32]);
+
+  // Çatı üstü vinç (+x eğiminde, sarkan yük sandığı)
+  const cx = sideX + 0.08;
+  const cz = body.z - 0.04;
+  stick(b, M.timber, 0.08, [cx, top + 0.04, cz], [cx, top + 1.08, cz]);
+  stick(b, M.timber, 0.055, [cx - 0.34, top + 0.34, cz], [cx, top + 0.88, cz]);
+  stick(b, M.timber, 0.06, [cx, top + 0.44, cz], [cx + 0.58, top + 1.12, cz]);
+  stick(b, M.rope, 0.015, [cx, top + 1.04, cz], [cx + 0.56, top + 1.1, cz]);
+  stick(b, M.rope, 0.015, [cx + 0.56, top + 1.1, cz], [cx + 0.56, top + 0.44, cz]);
+  crateProp(b, cx + 0.56, cz, 0.28, top + 0.16, 0.2);
+
+  // ---------- Ön yükleme iskelesi (+z) ----------
+  const dx0 = -1.24;
+  const dx1 = 0.26;
+  const dz0 = frontZ;
+  const dz1 = 0.88;
+  const deckY = 0.22;
+  b.add(GEO.box, M.plank, [dx1 - dx0, 0.05, dz1 - dz0], [(dx0 + dx1) / 2, deckY, (dz0 + dz1) / 2]);
+  for (const px of [dx0 + 0.06, (dx0 + dx1) / 2, dx1 - 0.06]) b.add(GEO.box, M.woodDark, [0.07, deckY, 0.07], [px, 0, dz1 - 0.06]);
+  // Merdiven (+x ucunda)
+  for (let i = 0; i < 3; i++) b.add(GEO.box, M.plank, [0.36, 0.035, 0.1], [dx1 - 0.24, deckY - 0.06 - i * 0.07, dz1 + 0.06 + i * 0.1]);
+  // İskele üstünde ve önünde mallar: sandıklar, çuvallar, fıçılar, balyalar, fener direği
+  crateProp(b, -1.02, dz0 + 0.24, 0.28, deckY + 0.05, 0.1);
+  crateProp(b, -0.58, dz1 - 0.22, 0.26, deckY + 0.05, -0.15);
+  sackProp(b, -0.82, dz0 + 0.46, 0.2, 0.4, deckY + 0.05);
+  barrelProp(b, -0.14, dz0 + 0.24, 0.22);
+  barrelProp(b, 0.08, dz0 + 0.34, 0.22);
+  // Renkli kumaş balyaları (ön-sol yerde)
+  b.add(GEO.box, M.canvasRed, [0.32, 0.14, 0.24], [-1.02, 0, 1.04], 0.1);
+  b.add(GEO.box, M.cheese, [0.28, 0.13, 0.22], [-1.02, 0.14, 1.04], -0.1);
+  b.add(GEO.box, M.canvasBlue, [0.26, 0.14, 0.22], [-1.24, 0, 0.94], 0.3);
+  wheelbarrow(b, -0.96, 1.24, 0.6);
+  // Fener direği
+  stick(b, M.woodDark, 0.04, [-1.24, 0, dz1 - 0.06], [-1.24, 0.88, dz1 - 0.06]);
+  stick(b, M.woodDark, 0.03, [-1.24, 0.84, dz1 - 0.06], [-1.08, 0.84, dz1 - 0.06]);
+  b.add(GEO.box, M.glow, [0.07, 0.1, 0.07], [-1.08, 0.72, dz1 - 0.06]);
+
+  // ---------- Sağda (+x) kapalı ticaret tezgâhı sundurması ----------
+  const sx0 = sideX;
+  const sx1 = 1.22;
+  const sz0 = -1.04;
+  const sz1 = 0.26;
+  const sH = 0.84;
+  for (const pz of [sz0 + 0.06, (sz0 + sz1) / 2, sz1 - 0.06]) stick(b, M.timber, 0.065, [sx1 - 0.05, 0, pz], [sx1 - 0.05, sH, pz]);
+  stick(b, M.timber, 0.06, [sx1 - 0.05, sH - 0.03, sz0], [sx1 - 0.05, sH - 0.03, sz1]);
+  const tilt = Math.atan2(0.28, sx1 - sx0);
+  const planks = 7;
+  const pl = (sz1 - sz0 + 0.12) / planks;
+  for (let i = 0; i < planks; i++) {
+    b.add(GEO.box, i % 2 ? M.wood : M.plank, [sx1 - sx0 + 0.14, 0.038, pl - 0.012], [(sx0 + sx1) / 2 + 0.02, sH + 0.12, sz0 - 0.06 + (i + 0.5) * pl], 0, 0, -tilt);
+  }
+  // Tezgâh ve altın terazi
+  b.add(GEO.box, M.wood, [0.34, 0.4, sz1 - sz0 - 0.14], [sx1 - 0.24, 0, (sz0 + sz1) / 2]);
+  b.add(GEO.box, M.plank, [0.4, 0.04, sz1 - sz0 - 0.1], [sx1 - 0.24, 0.39, (sz0 + sz1) / 2]);
+  // Altın terazi
+  const scx = sx1 - 0.22;
+  const scz = -0.34;
+  stick(b, M.gold, 0.022, [scx, 0.43, scz], [scx, 0.68, scz]);
+  stick(b, M.gold, 0.018, [scx, 0.65, scz - 0.14], [scx, 0.65, scz + 0.14]);
+  for (const e of [-0.14, 0.14]) b.add(GEO.cyl6, M.gold, [0.09, 0.02, 0.09], [scx, 0.52, scz + e]);
+  // Renkli lonca flamaları
+  for (const [fz, fm] of [[-0.02, M.canvasRed], [0.1, M.cheese], [-0.14, M.canvasBlue]] as const) {
+    b.add(GEO.box, fm, [0.02, 0.18, 0.09], [sx1 - 0.05, sH - 0.22, fz]);
+  }
+  // Ayaklı terazi tabelası (sağ köşede)
+  stick(b, M.woodDark, 0.045, [1.34, 0, 0.12], [1.34, 0.96, 0.12]);
+  stick(b, M.woodDark, 0.035, [1.34, 0.9, 0.12], [1.34, 0.9, 0.42]);
+  b.add(GEO.box, M.plank, [0.03, 0.22, 0.22], [1.34, 0.64, 0.3]);
+
+  // ---------- Ön-sağda tenteli tüccar arabası ----------
+  const wx = 0.72;
+  const wz = 0.88;
+  const wRot = 0.35;
+  const c = Math.cos(wRot);
+  const s = Math.sin(wRot);
+  const P = (lx: number, ly: number, lz: number): [number, number, number] => [wx + lx * c + lz * s, ly, wz - lx * s + lz * c];
+  b.add(GEO.box, M.wood, [0.52, 0.18, 0.84], P(0, 0.22, 0), wRot);
+  // Tenteli üst örtü (kemerli kanvas)
+  b.add(GEO.log, M.canvas, [0.84, 0.54, 0.5], P(0, 0.36, 0), wRot + Math.PI / 2);
+  // 4 tekerlek ve çekme kolları
+  for (const ex of [-0.29, 0.29]) {
+    for (const ez of [-0.26, 0.26]) b.add(GEO.cyl, M.woodDark, [0.3, 0.045, 0.3], P(ex, 0.15, ez), wRot, 0, Math.PI / 2);
+    stick(b, M.woodDark, 0.03, P(ex * 0.6, 0.22, 0.4), P(ex * 0.6, 0.08, 0.86));
+  }
+  steppingStones(b, 0.22, 0.94, 3, seed);
+}
+
+/**
+ * Okul (3×3): taş temelli ve payandalı okul binası, pedavra çatı ve sırt ortasında altın çanlı çan kulesi;
+ * ön (+z) pedavra sundurma altında öğrenci sıraları, kitaplar ve öğretmen kürsüsü;
+ * sağ (+x) yanda alfabe tahtası, kum yazı masası, bank ve yazı tahtası fıçısı.
+ */
+export function school(b: B, seed: number): void {
+  const body: Body = { x: -0.1, z: -0.32, w: 1.96, d: 1.24, base: 0.2, wallH: 0.92 };
+  const top = body.base + body.wallH;
+  const frontZ = body.z + body.d / 2; // 0.30
+  const sideX = body.x + body.w / 2; // 0.88
+
+  stoneBase(b, body, seed);
+  timberWalls(b, body, { bays: 4, sideBays: 2, wall: M.whitewash });
+  shingleRoof(
+    b,
+    {
+      len: body.w,
+      half: body.d / 2,
+      top,
+      rise: 0.78,
+      over: 0.18,
+      endOver: 0.14,
+      x: body.x,
+      z: body.z,
+      rows: 4,
+    },
+    seed,
+  );
+
+  // Pencereler ve kapı
+  doorUnit(b, body.x + 0.36, body.base, frontZ, 0.6);
+  windowUnit(b, body.x - 0.42, body.base + 0.3, frontZ, 'z', 1, 0.78);
+  windowUnit(b, sideX, body.base + 0.3, body.z - 0.28, 'x', 1, 0.78);
+  windowUnit(b, sideX, body.base + 0.3, body.z + 0.28, 'x', 1, 0.78);
+
+  // ---------- Sırt ortasında çan kulesi ----------
+  const bx = body.x;
+  const bz = body.z;
+  const bBase = top + 0.64;
+  b.add(GEO.box, M.plank, [0.46, 0.34, 0.46], [bx, bBase - 0.08, bz]);
+  for (const sx of [-0.18, 0.18]) {
+    for (const sz of [-0.18, 0.18]) b.add(GEO.box, M.timber, [0.06, 0.46, 0.06], [bx + sx, bBase + 0.24, bz + sz]);
+  }
+  b.add(GEO.cone, M.gold, [0.2, 0.22, 0.2], [bx, bBase + 0.38, bz]);
+  stick(b, M.rope, 0.015, [bx, bBase + 0.38, bz + 0.1], [bx, bBase - 0.06, bz + 0.24]);
+  b.add(GEO.pyramid, M.shingleDark, [0.64, 0.48, 0.64], [bx, bBase + 0.68, bz]);
+
+  // ---------- Ön (+z) boydan boya pedavra veranda ----------
+  const vx0 = body.x - body.w / 2 - 0.04;
+  const vx1 = body.x + body.w / 2 + 0.04;
+  const vz0 = frontZ;
+  const vz1 = 0.98;
+  const deckY = 0.18;
+  const postH = 0.74;
+  b.add(GEO.box, M.stoneDark, [vx1 - vx0, deckY, vz1 - vz0], [(vx0 + vx1) / 2, 0, (vz0 + vz1) / 2]);
+  b.add(GEO.box, M.plank, [vx1 - vx0 + 0.04, 0.035, vz1 - vz0 + 0.04], [(vx0 + vx1) / 2, deckY, (vz0 + vz1) / 2]);
+  // Taş basamaklar (ortada)
+  b.add(GEO.box, M.stone, [0.52, deckY * 0.68, 0.15], [body.x + 0.04, 0, vz1 + 0.075]);
+  b.add(GEO.box, M.stoneDark, [0.52, deckY * 0.34, 0.14], [body.x + 0.04, 0, vz1 + 0.21]);
+  // Veranda direkleri ve kiriş
+  for (const px of [vx0 + 0.06, body.x - 0.28, body.x + 0.38, vx1 - 0.06]) {
+    stick(b, M.timber, 0.065, [px, deckY, vz1 - 0.05], [px, deckY + postH, vz1 - 0.05]);
+  }
+  stick(b, M.timber, 0.06, [vx0, deckY + postH - 0.03, vz1 - 0.05], [vx1, deckY + postH - 0.03, vz1 - 0.05]);
+  shingleRoof(
+    b,
+    {
+      len: vx1 - vx0,
+      half: vz1 - vz0,
+      top: deckY + postH,
+      rise: 0.26,
+      over: 0.12,
+      endOver: 0.08,
+      x: (vx0 + vx1) / 2,
+      z: vz0 - 0.02,
+      oneSide: 1,
+      rows: 3,
+      gable: null,
+    },
+    seed + 6,
+  );
+
+  // Verandada iki öğrenci sırası, kitaplar ve öğretmen kürsüsü
+  for (const dx of [-0.72, -0.22]) {
+    b.add(GEO.box, M.plank, [0.38, 0.035, 0.22], [dx, deckY + 0.26, vz0 + 0.34]);
+    for (const e of [-0.14, 0.14]) b.add(GEO.box, M.woodDark, [0.035, 0.26, 0.18], [dx + e, deckY + 0.03, vz0 + 0.34]);
+    b.add(GEO.box, M.wood, [0.36, 0.14, 0.12], [dx, deckY + 0.03, vz0 + 0.52]);
+    // Kitaplar ve parşömen
+    b.add(GEO.box, M.canvasRed, [0.12, 0.035, 0.09], [dx + 0.08, deckY + 0.295, vz0 + 0.34]);
+    b.add(GEO.box, M.whitewash, [0.14, 0.02, 0.1], [dx - 0.08, deckY + 0.295, vz0 + 0.34]);
+  }
+  // Öğretmen kürsüsü (sağda)
+  b.add(GEO.box, M.wood, [0.22, 0.36, 0.2], [0.64, deckY + 0.03, vz0 + 0.44]);
+  b.add(GEO.box, M.plank, [0.28, 0.035, 0.24], [0.64, deckY + 0.39, vz0 + 0.44], 0, 0.2);
+  b.add(GEO.box, M.whitewash, [0.16, 0.02, 0.12], [0.64, deckY + 0.43, vz0 + 0.44], 0, 0.2);
+
+  // ---------- Sağ bahçe (+x): alfabe tahtası, kum masası, bank ve fıçı ----------
+  const ex = 1.14;
+  const ez = 0.56;
+  stick(b, M.woodDark, 0.03, [ex - 0.12, 0, ez + 0.08], [ex - 0.06, 0.62, ez - 0.06]);
+  stick(b, M.woodDark, 0.03, [ex + 0.12, 0, ez + 0.08], [ex + 0.06, 0.62, ez - 0.06]);
+  stick(b, M.woodDark, 0.03, [ex, 0, ez - 0.18], [ex, 0.58, ez - 0.06]);
+  b.add(GEO.box, M.woodDark, [0.34, 0.38, 0.035], [ex, 0.2, ez + 0.02], 0.3, -0.2);
+  b.add(GEO.box, M.plasterWarm, [0.28, 0.32, 0.042], [ex, 0.23, ez + 0.025], 0.3, -0.2);
+  // Kum yazı masası
+  b.add(GEO.box, M.wood, [0.38, 0.08, 0.32], [1.18, 0.22, -0.26]);
+  b.add(GEO.box, M.plaster, [0.3, 0.03, 0.24], [1.18, 0.28, -0.26]);
+  for (const sx of [-0.15, 0.15]) for (const sz of [-0.12, 0.12]) b.add(GEO.box, M.woodDark, [0.035, 0.22, 0.035], [1.18 + sx, 0, -0.26 + sz]);
+  benchProp(b, 1.16, 0.16, true, false);
+  barrelProp(b, 1.14, -0.78, 0.24);
+  waterBucket(b, 0.88, 1.14, 0, 0.13);
+  steppingStones(b, body.x + 0.04, vz1 + 0.4, 2, seed);
+}
+
+/**
+ * Kil ocağı (3×3): basamaklı kil kazı çukuru ve su birikintisi, arka-solda saz çatılı kurutma sundurması ve
+ * kil tuğla rafları, ahşap kalas rampa, kil yüklü el arabası, kalıplanmış kil blokları, kürek ve su fıçısı.
+ */
+export function clayPit(b: B, seed: number): void {
+  // Taban kil zemini ve ortada çamurlu su birikintisi
+  b.add(GEO.box, M.clay, [2.74, 0.03, 2.74]);
+  b.add(GEO.cyl, M.water, [1.05, 0.02, 0.88], [0.24, 0.025, 0.04]);
+  b.add(GEO.cyl6, M.soil, [1.22, 0.015, 1.02], [0.24, 0.018, 0.04]);
+
+  // Basamaklı kazı setleri (arka -z ve sağ-arka kenar)
+  const banks: [number, number, number, number, number][] = [
+    [-0.2, -1.16, 2.35, 0.56, 0.42],
+    [1.14, -0.28, 0.44, 0.5, 1.85],
+    [0.54, -0.82, 1.0, 0.28, 0.36],
+  ];
+  for (let i = 0; i < banks.length; i++) {
+    const [bx, bz, bw, bh, bd] = banks[i]!;
+    b.add(GEO.box, i % 2 ? M.soil : M.clay, [bw, bh, bd], [bx, 0, bz]);
+    b.add(GEO.box, M.moss, [bw - 0.06, 0.04, bd - 0.06], [bx, bh, bz]);
+  }
+  // Kenarlarda kil öbekleri
+  b.add(GEO.dodeca, M.clay, [0.56, 0.42, 0.52], [-1.04, 0, -0.96], 0.4);
+  b.add(GEO.dodeca, M.soil, [0.46, 0.34, 0.44], [0.98, 0, -1.04], 1.1);
+  b.add(GEO.dodeca, M.clay, [0.44, 0.3, 0.4], [1.02, 0, 0.62], 2.0);
+
+  // ---------- Sol-arkada saz çatılı kil kurutma sundurması ----------
+  const sx0 = -1.24;
+  const sx1 = -0.34;
+  const sz0 = -0.92;
+  const sz1 = 0.08;
+  const postH = 0.82;
+  for (const px of [sx0, sx1]) for (const pz of [sz0, sz1]) stick(b, M.timber, 0.065, [px, 0, pz], [px, postH, pz]);
+  for (const pz of [sz0, sz1]) stick(b, M.timber, 0.055, [sx0 - 0.04, postH - 0.03, pz], [sx1 + 0.04, postH - 0.03, pz]);
+  thatchRoof(
+    b,
+    {
+      len: sx1 - sx0,
+      half: (sz1 - sz0) / 2,
+      top: postH,
+      rise: 0.44,
+      over: 0.16,
+      endOver: 0.12,
+      x: (sx0 + sx1) / 2,
+      z: (sz0 + sz1) / 2,
+      rows: 3,
+      gable: null,
+    },
+    seed,
+  );
+  // Sundurma altında iki katlı kil kurutma rafı
+  const rx = (sx0 + sx1) / 2;
+  const rz = (sz0 + sz1) / 2;
+  for (const ex of [-0.3, 0.3]) for (const ez of [-0.14, 0.14]) b.add(GEO.box, M.woodDark, [0.035, 0.52, 0.035], [rx + ex, 0, rz + ez]);
+  for (const ry of [0.22, 0.44]) {
+    b.add(GEO.box, M.plank, [0.66, 0.03, 0.32], [rx, ry, rz]);
+    for (let i = 0; i < 4; i++) b.add(GEO.box, M.clay, [0.12, 0.075, 0.2], [rx - 0.22 + i * 0.145, ry + 0.03, rz]);
+  }
+
+  // ---------- Ahşap kalas rampa, el arabası, kil blokları, kürek ve fıçı ----------
+  b.add(GEO.box, M.plank, [0.42, 0.04, 1.15], [-0.42, 0.04, 0.72], 0.35);
+  wheelbarrow(b, -0.58, 0.92, -0.5, M.clay);
+  // Kalıplanmış yaş kil blok istifi (ön-sağ)
+  b.add(GEO.box, M.plank, [0.66, 0.04, 0.52], [0.46, 0, 0.94]);
+  for (let l = 0; l < 2; l++) {
+    for (let i = 0; i < 3; i++) {
+      b.add(GEO.box, l % 2 ? M.brickDark : M.clay, [0.16, 0.11, 0.34], [0.26 + i * 0.2, 0.04 + l * 0.11, 0.94]);
+    }
+  }
+  // Kürek (kile saplı), su fıçısı, sepetler ve çakıllar
+  stick(b, M.woodDark, 0.03, [-0.08, 0.04, 0.88], [-0.14, 0.62, 0.82]);
+  b.add(GEO.box, M.iron, [0.12, 0.15, 0.02], [-0.08, 0, 0.88], 0.2);
+  barrelProp(b, -1.06, 0.68, 0.26);
+  b.add(GEO.cyl, M.water, [0.21, 0.012, 0.21], [-1.06, 0.34, 0.68]);
+  basketProp(b, 0.98, 0.98, 0.22, M.clay);
+  rubble(b, 0.04, 0.62, 6, 0.4, seed, 0.1);
+}
