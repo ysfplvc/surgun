@@ -145,42 +145,121 @@ export function hillConiferGeometry(): THREE.BufferGeometry {
   ]);
 }
 
-/** Kesilmiş ağaç kütükleri. */
+/** Altıgen düz kesit diski (6 üçgen): kütük üstü açık kesit halkası için. */
+function makeDisk6(): THREE.BufferGeometry {
+  const verts: number[] = [];
+  for (let i = 0; i < 6; i++) {
+    const a0 = (i / 6) * Math.PI * 2;
+    const a1 = ((i + 1) / 6) * Math.PI * 2;
+    verts.push(0, 0, 0, Math.cos(a1) * 0.5, 0, Math.sin(a1) * 0.5, Math.cos(a0) * 0.5, 0, Math.sin(a0) * 0.5);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((verts.length / 3) * 2), 2));
+  g.computeVertexNormals();
+  return g;
+}
+
+const DISK6 = makeDisk6();
+
+/**
+ * Kesilmiş ağaç kütükleri (her biri ≤ 40 üçgen):
+ * 1) Düz kesik kütük (kök genişlemeli, açık kesit halkalı), 2) Kırık / çentikli kütük.
+ */
 export function stumpModels(): THREE.BufferGeometry[] {
-  return [coloredMerge([{ geo: GEO.cyl6, color: 0x7a5a3a, s: [0.22, 0.16, 0.22], p: [0, 0, 0] }])];
+  // 1. Düz kesik kütük (40 üçgen: 24 + 10 + 6)
+  const clean = coloredMerge([
+    { geo: GEO.cyl6, color: BARK, s: [0.24, 0.16, 0.24], p: [0, 0, 0] },
+    { geo: GEO.cone4, color: BARK_DARK, s: [0.34, 0.1, 0.34], p: [0, 0, 0] },
+    { geo: DISK6, color: 0xd2ac74, s: [0.21, 1, 0.21], p: [0, 0.162, 0] },
+  ]);
+
+  // 2. Kırık / çentikli kütük (38 üçgen: 24 + 6 + 8)
+  const jagged = coloredMerge([
+    { geo: GEO.cyl6, color: 0x5e4026, s: [0.23, 0.14, 0.23], p: [0, 0, 0] },
+    { geo: DISK6, color: 0xc8a068, s: [0.2, 1, 0.2], p: [0, 0.142, 0] },
+    { geo: GEO.pyramid, color: 0xbc945e, s: [0.13, 0.15, 0.12], p: [0.04, 0.13, 0.02], rotY: 0.4, rotZ: -0.25 },
+  ]);
+
+  return [clean, jagged];
 }
 
 /**
- * Kaya karolarındaki kayalar (yaklaşık 1 karo genişliğinde). Örnek rengi (demirli kayada pas tonu)
- * köşe rengiyle çarpılır.
+ * Kaya karolarındaki kayalar (her biri ≤ 60 üçgen, ~1 karo genişliğinde).
+ * Örnek rengi (demirli kayada pas tonu) köşe rengiyle çarpılır.
+ * 1) Yassı kaya, 2) İri köşeli blok, 3) 3 taşlık küme.
  */
 export function rockModels(): THREE.BufferGeometry[] {
-  return [coloredMerge([{ geo: GEO.dodeca, color: 0x9a968e, s: [1.1, 1.1, 1.1], p: [0, -0.4, 0] }])];
+  // 1. Yassı kaya (56 üçgen: 36 + 20)
+  const flat = coloredMerge([
+    { geo: GEO.dodeca, color: 0x96928a, s: [1.18, 0.62, 1.02], p: [0, -0.18, 0] },
+    { geo: GEO.ico, color: 0xa6a29a, s: [0.72, 0.42, 0.64], p: [0.14, 0.06, -0.08], rotY: 0.7 },
+  ]);
+
+  // 2. İri köşeli blok (56 üçgen: 36 + 20)
+  const boulder = coloredMerge([
+    { geo: GEO.dodeca, color: 0x8c8880, s: [1.02, 1.08, 0.94], p: [0, -0.28, 0], rotY: 0.4 },
+    { geo: GEO.ico, color: 0x7c7870, s: [0.66, 0.68, 0.62], p: [-0.28, -0.18, 0.18], rotY: 1.5 },
+  ]);
+
+  // 3. 3 taşlık küme (60 üçgen: 20 + 20 + 20)
+  const cluster = coloredMerge([
+    { geo: GEO.ico, color: 0x96928a, s: [0.78, 0.74, 0.72], p: [-0.16, -0.18, -0.1], rotY: 0.2 },
+    { geo: GEO.ico, color: 0x827e76, s: [0.58, 0.54, 0.56], p: [0.28, -0.14, 0.16], rotY: 1.4 },
+    { geo: GEO.ico, color: 0xa4a098, s: [0.42, 0.36, 0.4], p: [-0.22, -0.08, 0.32], rotY: 2.3 },
+  ]);
+
+  return [flat, boulder, cluster];
 }
 
-/** Çalılar: orman kenarı ve kıyıda seyrek. Köşe rengi mevsim (ot) rengiyle çarpılır. */
+/**
+ * Çalılar (her biri ≤ 80 üçgen): orman kenarı ve kıyıda seyrek.
+ * Köşe rengi mevsim (ot/yaprak) rengiyle çarpılır:
+ * 1) Yuvarlak çalı, 2) Yayvan çalı, 3) Böğürtlenli çalı (koyu meyve noktalarıyla).
+ */
 export function bushModels(): THREE.BufferGeometry[] {
-  return [
-    coloredMerge([
-      { geo: GEO.ico, color: 0xc8c8c8, s: [0.5, 0.36, 0.5], p: [0, 0, 0] },
-      { geo: GEO.ico, color: 0xffffff, s: [0.36, 0.3, 0.36], p: [0.12, 0.12, 0.06] },
-    ]),
-  ];
+  // 1. Yuvarlak çalı (60 üçgen)
+  const round = coloredMerge([
+    { geo: GEO.ico, color: 0x9e9e9e, s: [0.54, 0.38, 0.52], p: [0, 0, 0] },
+    { geo: GEO.ico, color: 0xd4d4d4, s: [0.38, 0.32, 0.38], p: [-0.14, 0.08, 0.1], rotY: 0.8 },
+    { geo: GEO.ico, color: 0xffffff, s: [0.4, 0.34, 0.38], p: [0.12, 0.14, -0.06], rotY: 1.9 },
+  ]);
+
+  // 2. Yayvan çalı (60 üçgen)
+  const wide = coloredMerge([
+    { geo: GEO.ico, color: 0x9a9a9a, s: [0.72, 0.28, 0.64], p: [0, -0.02, 0] },
+    { geo: GEO.ico, color: 0xd0d0d0, s: [0.44, 0.26, 0.42], p: [0.22, 0.04, 0.14], rotY: 0.5 },
+    { geo: GEO.ico, color: 0xffffff, s: [0.46, 0.28, 0.44], p: [-0.1, 0.1, -0.06], rotY: 1.6 },
+  ]);
+
+  // 3. Böğürtlenli çalı (72 üçgen: 40 yaprak + 32 meyve noktası)
+  const berry = coloredMerge([
+    { geo: GEO.ico, color: 0xa4a4a4, s: [0.58, 0.38, 0.56], p: [0, 0, 0] },
+    { geo: GEO.ico, color: 0xf2f2f2, s: [0.42, 0.32, 0.42], p: [0.08, 0.12, 0.04], rotY: 1.1 },
+    { geo: GEO.pyramid, color: 0x782048, s: [0.09, 0.08, 0.09], p: [0.18, 0.2, 0.16] },
+    { geo: GEO.pyramid, color: 0x782048, s: [0.08, 0.07, 0.08], p: [-0.16, 0.18, 0.14], rotY: 0.7 },
+    { geo: GEO.pyramid, color: 0x782048, s: [0.08, 0.07, 0.08], p: [0.06, 0.34, -0.1], rotY: 1.4 },
+    { geo: GEO.pyramid, color: 0x782048, s: [0.08, 0.07, 0.08], p: [-0.08, 0.24, -0.18], rotY: 2.1 },
+  ]);
+
+  return [round, wide, berry];
 }
 
-/** Ot tutamı: üç ince yaprak. Köşe rengi mevsim rengiyle çarpılır (dipte koyu, uçta açık). */
+/** Ot tutamı (10 üçgen ≤ 12): boyları farklı 5 ince yaprak; dipte koyu, uçta açık. */
 export function tuftGeometry(): THREE.BufferGeometry {
   const pos: number[] = [];
   const col: number[] = [];
-  for (let k = 0; k < 3; k++) {
-    const a = (k / 3) * Math.PI * 2;
+  const heights = [0.28, 0.23, 0.31, 0.25, 0.2];
+  for (let k = 0; k < 5; k++) {
+    const a = (k / 5) * Math.PI * 2 + 0.2;
     const ca = Math.cos(a);
     const sa = Math.sin(a);
-    const lean = 0.08;
-    const w = 0.05;
-    pos.push(-w * sa, 0, w * ca, w * sa, 0, -w * ca, ca * lean, 0.28, sa * lean);
-    pos.push(w * sa, 0, -w * ca, -w * sa, 0, w * ca, ca * lean, 0.28, sa * lean);
-    for (let v = 0; v < 2; v++) col.push(0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 1, 1, 1);
+    const lean = 0.07 + (k % 2) * 0.03;
+    const w = 0.042;
+    const h = heights[k]!;
+    pos.push(-w * sa, 0, w * ca, w * sa, 0, -w * ca, ca * lean, h, sa * lean);
+    pos.push(w * sa, 0, -w * ca, -w * sa, 0, w * ca, ca * lean, h, sa * lean);
+    for (let v = 0; v < 2; v++) col.push(0.68, 0.68, 0.68, 0.68, 0.68, 0.68, 1, 1, 1);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -189,9 +268,12 @@ export function tuftGeometry(): THREE.BufferGeometry {
   return g;
 }
 
-/** Çiçek: rengi örnek renginden gelir (köşe rengi beyaz kalmalı). */
+/** Çiçek (18 üçgen ≤ 20): yeşil çanak + beyaz taç (renk örnek renginden gelir). */
 export function flowerGeometry(): THREE.BufferGeometry {
-  return coloredMerge([{ geo: GEO.ico, color: 0xffffff, s: [0.09, 0.07, 0.09], p: [0, 0, 0] }]);
+  return coloredMerge([
+    { geo: GEO.pyramid, color: 0x709840, s: [0.06, 0.05, 0.06], p: [0, -0.02, 0] },
+    { geo: GEO.cone4, color: 0xffffff, s: [0.11, 0.06, 0.11], p: [0, 0.05, 0], rotX: Math.PI },
+  ]);
 }
 
 /**
