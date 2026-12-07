@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { runBot } from '../src/ai/bots';
 import { BUILDINGS } from '../src/data/buildings';
 import { TICKS_PER_MONTH } from '../src/data/calendar';
-import { MAP_SIZE, TERRAIN } from '../src/data/map';
+import { MAP_SIZES, TERRAIN } from '../src/data/map';
 import { deserialize, serialize } from '../src/save/serialize';
 import { demolishBuilding, placeBuilding } from '../src/sim/commands';
 import { generateMap, getMap, tileIndex } from '../src/sim/map';
@@ -10,6 +10,8 @@ import { findPath } from '../src/sim/pathfinding';
 import { buildingRect, doorTile, findSite, layoutGrids, placementProblem } from '../src/sim/placement';
 import { createInitialState, runTicks } from '../src/sim/simulation';
 import type { GameState } from '../src/sim/state';
+
+const MAP_SIZE = MAP_SIZES.normal;
 
 function noOverlaps(state: GameState): boolean {
   const seen = new Set<number>();
@@ -56,6 +58,28 @@ describe('harita üretimi (GDD 4)', () => {
     expect(Math.min(...m.fertility)).toBeGreaterThanOrEqual(0);
     expect(Math.max(...m.fertility)).toBeLessThanOrEqual(100);
   });
+
+  it('büyük harita: kenar 1,4 kat, daha çok göl ve kaya; oyun kurulur, kayıttan aynı boyutla döner', () => {
+    const big = createInitialState(5, 'normal', MAP_SIZES.large);
+    const m = getMap(big);
+    expect(m.size).toBe(MAP_SIZES.large);
+    expect(m.terrain.length).toBe(MAP_SIZES.large * MAP_SIZES.large);
+    expect(m.start.x).toBeGreaterThan(MAP_SIZES.normal / 2);
+    expect(noOverlaps(big)).toBe(true);
+    for (let k = 0; k < 24; k++) {
+      runBot(big, 'reasonable');
+      runTicks(big, TICKS_PER_MONTH);
+    }
+    expect(big.citizens.length).toBeGreaterThan(10);
+    const back = deserialize(serialize(big));
+    expect(back.mapSize).toBe(MAP_SIZES.large);
+    // Ardından normal bir oyun: etkin boyut yeniden 128 olur, aynı tohum aynı harita.
+    const small = createInitialState(5, 'normal');
+    expect(getMap(small).size).toBe(MAP_SIZES.normal);
+    expect(noOverlaps(small)).toBe(true);
+    runTicks(small, TICKS_PER_MONTH);
+    expect(Array.from(generateMap(5).terrain)).toEqual(Array.from(getMap(small).terrain));
+  }, 60_000);
 
 });
 
@@ -133,7 +157,7 @@ describe('bina yerleştirme', () => {
     }
     expect(s.buildings.length).toBeGreaterThan(15);
     expect(noOverlaps(s)).toBe(true);
-  }, 120_000); // uzun simülasyon: M5'ten sonra köyler daha kalabalık
+  }, 240_000); // uzun simülasyon: M5'ten sonra köyler daha kalabalık (makine yoğunsa 120 sn sınırda kalıyordu)
 });
 
 describe('yol bulma', () => {

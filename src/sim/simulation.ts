@@ -1,4 +1,5 @@
 import { TICKS_PER_DAY, TICKS_PER_REAL_SECOND_AT_1X } from '../data/calendar';
+import { useMapOf } from './map';
 import { dateFromTick, isDayStart, isMonthStart, monthDef } from './calendar';
 import type { GameState, Speed } from './state';
 import { dailyConsumption } from './systems/consumption';
@@ -47,6 +48,7 @@ export { createInitialState } from './setup';
 
 /** Simülasyonu tam olarak bir adım ilerletir. Tek giriş noktası budur. */
 export function step(state: GameState): void {
+  useMapOf(state);
   state.tick += 1;
   if (isDayStart(state.tick)) {
     const { month } = dateFromTick(state.tick);

@@ -18,7 +18,8 @@ import {
  *  - Fare tekerleği: yakınlaştırma. WASD / oklar: kaydırma.
  */
 
-const CAMERA_DISTANCE = 120;
+// Ortografik kamerada uzaklık görüntüyü değiştirmez; dağlar kameranın arkasında kesilmesin diye uzak.
+const CAMERA_DISTANCE = 300;
 const MIN_VIEW_HEIGHT = 10;
 const MAX_VIEW_HEIGHT = 90;
 const DEFAULT_VIEW_HEIGHT = 36;
@@ -53,9 +54,10 @@ export class IsoCamera {
 
   constructor(
     private readonly dom: HTMLElement,
-    private readonly worldHalfSize: number,
+    /** Kameranın kayabileceği alanın yarı kenarı; harita boyutu değişince güncellenir. */
+    public worldHalfSize: number,
   ) {
-    this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 500);
+    this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 900);
     this.attachInput();
     this.resize(dom.clientWidth, dom.clientHeight);
   }

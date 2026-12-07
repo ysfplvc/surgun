@@ -1,5 +1,6 @@
 import { SAPLING_YEARS } from '../data/economy';
-import { MAP_SIZE, TERRAIN } from '../data/map';
+import { TERRAIN } from '../data/map';
+import { mapSize } from './map';
 import { yearsToTicks } from './calendar';
 import { inBounds, tileIndex, type WorldMap } from './map';
 import type { Grids } from './placement';
@@ -36,7 +37,7 @@ export function canPlant(state: GameState, map: WorldMap, grids: Grids, i: numbe
 
 /** Bir merkezin yarıçapı içindeki karoları uzaklık sırasıyla (deterministik) gezer. */
 export function tilesByDistance(cx: number, cy: number, radius: number): readonly number[] {
-  const tileKey = (cy * MAP_SIZE + cx) * 64 + radius;
+  const tileKey = (cy * mapSize() + cx) * 64 + radius;
   const hit = tileCache.get(tileKey);
   if (hit) return hit;
   const key = radius;
@@ -79,8 +80,6 @@ export function countWater(map: WorldMap, cx: number, cy: number, radius: number
   for (const i of tilesByDistance(cx, cy, radius)) if (map.terrain[i] === TERRAIN.water) n++;
   return n;
 }
-
-export const TILE_COUNT = MAP_SIZE * MAP_SIZE;
 
 /**
  * Bir merkezden dışa doğru arayıp, `radius` içinde en az `minTrees` olgun ağaç

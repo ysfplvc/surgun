@@ -10,6 +10,7 @@ import { AGE_WORK } from '../data/population';
 import { yearsToTicks } from './calendar';
 import { createBuilding, createCitizen, createHousehold, type Site } from './entities';
 import { getMap } from './map';
+import { MAP_SIZES } from '../data/map';
 import { maxWorkersOf } from './placement';
 import { suggestSite } from './siting';
 import { addLog } from './log';
@@ -47,11 +48,12 @@ export function newProgress(): ProgressState {
   };
 }
 
-export function createInitialState(seed: number, difficulty: Difficulty = 'normal'): GameState {
+export function createInitialState(seed: number, difficulty: Difficulty = 'normal', mapSize: number = MAP_SIZES.normal): GameState {
   const resources = Object.fromEntries(RESOURCE_IDS.map((id) => [id, 0])) as Record<ResourceId, number>;
   const state: GameState = {
     saveVersion: SAVE_VERSION,
     seed,
+    mapSize,
     difficulty,
     rng: createRng(seed),
     tick: 0,

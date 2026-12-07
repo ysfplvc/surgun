@@ -10,7 +10,7 @@ import { AnimalsView } from './animals-view';
 import { BuildingsView } from './buildings-view';
 import { IsoCamera } from './camera';
 import { CitizensView } from './citizens-view';
-import { HALF_MAP, tileToWorldX, tileToWorldZ, worldToTile } from './coords';
+import { halfMap, tileToWorldX, tileToWorldZ, worldToTile } from './coords';
 import { EffectsView, weatherFor, type Weather } from './effects';
 import { shared } from './kit';
 import { loadQuality, QUALITY_SETTINGS, type Quality } from './quality';
@@ -82,7 +82,8 @@ export class GameRenderer {
 
     this.hemi = new THREE.HemisphereLight(0xfff5e0, 0x4d6b3c, 1.3);
     this.scene.add(this.hemi);
-    this.scene.fog = new THREE.Fog(0xc6e0ef, 190, 360);
+    // Sis kameradan uzaklığa göre: kamera hedefe 300 birim uzakta (camera.ts), sis ondan ~70 birim ötede başlar.
+    this.scene.fog = new THREE.Fog(0xc6e0ef, 370, 540);
     this.sun = new THREE.DirectionalLight(0xffe8bd, 2.4);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
@@ -107,7 +108,7 @@ export class GameRenderer {
     this.tileGhost.frustumCulled = false;
     this.scene.add(this.tileGhost);
 
-    this.isoCamera = new IsoCamera(this.renderer.domElement, HALF_MAP);
+    this.isoCamera = new IsoCamera(this.renderer.domElement, halfMap());
 
     const onResize = () => {
       const w = container.clientWidth;
@@ -126,6 +127,7 @@ export class GameRenderer {
   /** Yeni oyun veya kayıt yüklendiğinde dünyayı (gerekirse) yeniden kurar. */
   setWorld(state: GameState): void {
     const map = getMap(state);
+    this.isoCamera.worldHalfSize = halfMap();
     if (this.world?.map !== map) {
       if (this.world) {
         const w = this.world;

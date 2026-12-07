@@ -4,6 +4,7 @@ import { FIELD_MAX_SIZE, FIELD_MIN_SIZE } from './data/economy';
 import type { MaterialId } from './data/resources';
 import { TICKS_PER_MONTH } from './data/calendar';
 import type { Difficulty } from './data/difficulty';
+import { MAP_SIZES, type MapSizeId } from './data/map';
 import { t } from './i18n';
 import { GameRenderer } from './render/renderer';
 import { saveCameraMode } from './render/camera-config';
@@ -62,7 +63,7 @@ import { Hud } from './ui/hud';
 import { FollowPill } from './ui/follow-pill';
 import { Tutorial } from './ui/tutorial';
 import { PerfMonitor } from './ui/perf-monitor';
-import { GameMenu, MainMenu, SavePanel, SettingsPanel } from './ui/menus';
+import { GameMenu, MainMenu, SavePanel, SettingsPanel, storedMapSize } from './ui/menus';
 
 const STEWARD_KEY = 'surgun.steward';
 const AUTO_PAUSE_KEY = 'surgun.autoPause';
@@ -126,7 +127,7 @@ export class App {
   private followId: number | null = null;
 
   constructor(canvasHost: HTMLElement, uiRoot: HTMLElement) {
-    this.state = createInitialState(randomSeed());
+    this.state = createInitialState(randomSeed(), 'normal', MAP_SIZES[storedMapSize()]);
     this.renderer = new GameRenderer(canvasHost);
     this.renderer.setWorld(this.state);
     this.renderer.isoCamera.onTap = (x, y) => this.onTap(x, y);
@@ -230,7 +231,8 @@ export class App {
     });
     this.mainMenu = new MainMenu(uiRoot, {
       continueLatest: () => void this.continueLatest(),
-      newGame: (d) => this.newGame(d),
+      newGame: (d, size) => this.newGame(d, size),
+      previewMapSize: (size) => this.previewMapSize(size),
       openLoad: () => void this.openSavePanel('load', 'main'),
       importFile: (f) => void this.importFile(f),
       openSettings: () => this.settingsPanel.open(),
@@ -390,10 +392,17 @@ export class App {
     document.body.classList.remove('in-menu');
   }
 
-  private newGame(difficulty: Difficulty): void {
+  private newGame(difficulty: Difficulty, size: MapSizeId): void {
     // Ana menünün arkasında görünen vadi, yeni oyunun haritası olur.
-    this.beginSession(createInitialState(this.state.seed, difficulty), true);
+    this.beginSession(createInitialState(this.state.seed, difficulty, MAP_SIZES[size]), true);
     this.speed = 1;
+  }
+
+  /** Ana menüde harita boyutu değişince arkadaki vadiyi o boyutta yeniden üretir. */
+  private previewMapSize(size: MapSizeId): void {
+    if (this.playing) return;
+    this.state = createInitialState(this.state.seed, 'normal', MAP_SIZES[size]);
+    this.renderer.setWorld(this.state);
   }
 
   private async showMainMenu(): Promise<void> {
@@ -409,7 +418,7 @@ export class App {
     this.gameMenu.close();
     this.savePanel.close();
     this.decisionDialog.close();
-    this.state = createInitialState(randomSeed());
+    this.state = createInitialState(randomSeed(), 'normal', MAP_SIZES[storedMapSize()]);
     this.renderer.setWorld(this.state);
     document.body.classList.add('in-menu');
     const saves = await listSaves().catch(() => []);

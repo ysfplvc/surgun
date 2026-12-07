@@ -2,13 +2,14 @@ import * as THREE from 'three';
 import type { SeasonId } from '../data/calendar';
 import { TICKS_PER_MONTH } from '../data/calendar';
 import { SAPLING_YEARS } from '../data/economy';
-import { MAP_SIZE, TERRAIN } from '../data/map';
+import { TERRAIN } from '../data/map';
+import { mapSize } from '../sim/map';
 import { yearsToTicks } from '../sim/calendar';
 import { tileIndex, type WorldMap } from '../sim/map';
 import { layoutGrids } from '../sim/placement';
 import type { GameState } from '../sim/state';
 import { hasTree } from '../sim/trees';
-import { HALF_MAP, tileHash, tileToWorldX, tileToWorldZ, valueNoise } from './coords';
+import { tileCount, tileHash, tileToWorldX, tileToWorldZ, valueNoise } from './coords';
 import { lambert, shared, SNOW_COLOR } from './kit';
 import { SEASONAL } from './materials';
 import {
@@ -16,15 +17,15 @@ import {
   bushModels,
   coniferModels,
   flowerGeometry,
-  hillConiferGeometry,
   NATURE,
   rockModels,
   stumpModels,
   tuftGeometry,
   type TreeModel,
 } from './nature-models';
+import { buildHills } from './hills-view';
 import { BRIDGE_MATERIAL, bridgeModels, bridgePieces, type BridgePieceId } from './bridge-models';
-import { buildGroundGeometry, buildWaterMesh, depth01, groundMaterial, riverStrip, ShoreDecor, ShoreSurface, waterField, waterMaterial, type WaterField } from './water-view';
+import { buildGroundGeometry, buildWaterMesh, depth01, groundMaterial, ShoreDecor, ShoreSurface, waterField, waterMaterial, type WaterField } from './water-view';
 
 /**
  * Arazi görünümü (M7): zemin dokusu ve nehir yatağı, hareketli su, vadiyi çevreleyen
@@ -60,7 +61,6 @@ const RIVERBED_SHALLOW = new THREE.Color(0x6f7a5a);
 const RIVERBED = new THREE.Color(0x2f4c46);
 const ROAD = new THREE.Color(0xa08058);
 const SAPLING_TICKS = yearsToTicks(SAPLING_YEARS);
-const TILE_COUNT = MAP_SIZE * MAP_SIZE;
 const WATER_Y = -0.14;
 const BED_Y = -0.55;
 const SUMMER_GRASS = new THREE.Color(PALETTES.summer.grass);
@@ -87,7 +87,7 @@ export class TerrainView {
   /** Köprü parçaları (bridge-models.ts), parça başına bir InstancedMesh. */
   private readonly bridges: Record<BridgePieceId, THREE.InstancedMesh>;
   /** Görünüm durumu: 1 = yol (karada), 2 = kesilmiş orman. */
-  private readonly ground = new Uint8Array(TILE_COUNT);
+  private readonly ground = new Uint8Array(tileCount());
   private syncKey = '';
   private decoKey = '';
 
@@ -104,8 +104,8 @@ export class TerrainView {
     this.palette = toColors(PALETTES.spring);
 
     // Zemin: karo köşelerinde yükseklik (nehir yatağı) + karo başına renk dokusu.
-    this.texData = new Uint8Array(MAP_SIZE * MAP_SIZE * 4);
-    this.texture = new THREE.DataTexture(this.texData, MAP_SIZE, MAP_SIZE, THREE.RGBAFormat);
+    this.texData = new Uint8Array(mapSize() * mapSize() * 4);
+    this.texture = new THREE.DataTexture(this.texData, mapSize(), mapSize(), THREE.RGBAFormat);
     this.texture.magFilter = THREE.LinearFilter;
     this.texture.minFilter = THREE.LinearFilter;
     this.texture.colorSpace = THREE.SRGBColorSpace;
@@ -116,7 +116,7 @@ export class TerrainView {
     ground.name = 'ground';
     this.group.add(ground);
 
-    this.group.add(this.buildHills());
+    this.group.add(buildHills(map, this.hillsMat, this.waterMat));
     this.group.add(buildWaterMesh(surface, this.waterMat, WATER_Y));
     this.shore = new ShoreDecor(map, this.water, WATER_Y);
     this.group.add(this.shore.group);
@@ -125,13 +125,13 @@ export class TerrainView {
     // Ağaçlar: çeşit başına gövde + taç (geometriler nature-models.ts'te).
     const treeSets = (models: TreeModel[], crownMat: THREE.Material): TreeSet[] =>
       models.map((md) => {
-        const set = { trunk: new THREE.InstancedMesh(md.trunk, NATURE.bark, TILE_COUNT), crown: new THREE.InstancedMesh(md.crown, crownMat, TILE_COUNT) };
+        const set = { trunk: new THREE.InstancedMesh(md.trunk, NATURE.bark, tileCount()), crown: new THREE.InstancedMesh(md.crown, crownMat, tileCount()) };
         for (const m of [set.trunk, set.crown]) this.addInstanced(m, true);
         return set;
       });
     this.conifers = treeSets(coniferModels(), NATURE.needles);
     this.broadleaves = treeSets(broadleafModels(), NATURE.leaves);
-    this.stumps = stumpModels().map((g) => this.addInstanced(new THREE.InstancedMesh(g, NATURE.stump, TILE_COUNT), false));
+    this.stumps = stumpModels().map((g) => this.addInstanced(new THREE.InstancedMesh(g, NATURE.stump, tileCount()), false));
     this.bushes = bushModels().map((g) => this.addInstanced(new THREE.InstancedMesh(g, NATURE.bush, 2500), true));
 
     // Ot tutamları ve çiçekler.
@@ -189,9 +189,9 @@ export class TerrainView {
     const treeMeshes = [...this.conifers, ...this.broadleaves].flatMap((t) => [t.trunk, t.crown]);
     for (const mesh of [...treeMeshes, ...this.stumps]) mesh.count = 0;
     const put = (mesh: THREE.InstancedMesh) => mesh.setMatrixAt(mesh.count++, m);
-    for (let i = 0; i < TILE_COUNT; i++) {
-      const x = i % MAP_SIZE;
-      const y = (i - x) / MAP_SIZE;
+    for (let i = 0; i < tileCount(); i++) {
+      const x = i % mapSize();
+      const y = (i - x) / mapSize();
       const p = state.trees.planted[i];
       let size = 0;
       if (p !== undefined) {
@@ -233,10 +233,10 @@ export class TerrainView {
         this.ground[i] = 1;
         continue;
       }
-      const x = i % MAP_SIZE;
-      waterRoads.push([x, (i - x) / MAP_SIZE]);
+      const x = i % mapSize();
+      waterRoads.push([x, (i - x) / mapSize()]);
     }
-    const inMap = (x: number, y: number) => x >= 0 && y >= 0 && x < MAP_SIZE && y < MAP_SIZE;
+    const inMap = (x: number, y: number) => x >= 0 && y >= 0 && x < mapSize() && y < mapSize();
     const pieces = bridgePieces(
       waterRoads,
       (x, y) => inMap(x, y) && roadSet.has(tileIndex(x, y)),
@@ -281,11 +281,11 @@ export class TerrainView {
     const tCap = this.tufts.instanceMatrix.count;
     const fCap = this.flowers.instanceMatrix.count;
     for (const b of this.bushes) b.count = 0;
-    const forestAt = (x: number, y: number) => x >= 0 && y >= 0 && x < MAP_SIZE && y < MAP_SIZE && map.forest[tileIndex(x, y)] === 1;
-    for (let i = 0; i < TILE_COUNT; i++) {
+    const forestAt = (x: number, y: number) => x >= 0 && y >= 0 && x < mapSize() && y < mapSize() && map.forest[tileIndex(x, y)] === 1;
+    for (let i = 0; i < tileCount(); i++) {
       if (map.terrain[i] !== TERRAIN.grass || occupancy[i] !== 0 || road[i]) continue;
-      const x = i % MAP_SIZE;
-      const y = (i - x) / MAP_SIZE;
+      const x = i % mapSize();
+      const y = (i - x) / mapSize();
       const forest = map.forest[i] === 1 && this.ground[i] !== 2;
       const h = tileHash(x, y, 21);
       const fert = map.fertility[i]! / 100;
@@ -336,8 +336,8 @@ export class TerrainView {
   }
 
   private treeMatrix(i: number, size: number, out: THREE.Matrix4): void {
-    const x = i % MAP_SIZE;
-    const y = (i - x) / MAP_SIZE;
+    const x = i % mapSize();
+    const y = (i - x) / mapSize();
     const s = (0.7 + tileHash(x, y, 3) * 0.55) * size;
     const pos = new THREE.Vector3(tileToWorldX(x + 0.25 + tileHash(x, y, 1) * 0.5), 0, tileToWorldZ(y + 0.25 + tileHash(x, y, 2) * 0.5));
     const quat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), tileHash(x, y, 4) * Math.PI);
@@ -396,8 +396,8 @@ export class TerrainView {
     const c = new THREE.Color();
     const snow = this.snow;
     this.paintedSnow = snow;
-    for (let y = 0; y < MAP_SIZE; y++) {
-      for (let x = 0; x < MAP_SIZE; x++) {
+    for (let y = 0; y < mapSize(); y++) {
+      for (let x = 0; x < mapSize(); x++) {
         const i = tileIndex(x, y);
         const terrain = m.terrain[i];
         if (terrain === TERRAIN.water) c.copy(RIVERBED_SHALLOW).lerp(RIVERBED, depth01(this.water, i));
@@ -415,7 +415,7 @@ export class TerrainView {
           c.lerp(SNOW_COLOR, local);
         }
         // DataTexture'ın 0. satırı +z kenarıdır.
-        const p = ((MAP_SIZE - 1 - y) * MAP_SIZE + x) * 4;
+        const p = ((mapSize() - 1 - y) * mapSize() + x) * 4;
         c.convertLinearToSRGB();
         this.texData[p] = Math.min(255, c.r * 255);
         this.texData[p + 1] = Math.min(255, c.g * 255);
@@ -428,95 +428,14 @@ export class TerrainView {
 
   private readonly hillsMat = lambert(0xffffff, { snow: true, vertexColors: true });
 
-  /** Vadiyi çevreleyen tepeler: haritanın dışında yükselir, nehrin geçtiği yerde açılır. */
-  private buildHills(): THREE.Group {
-    const g = new THREE.Group();
-    const size = MAP_SIZE * 3;
-    const seg = 96;
-    const geo = new THREE.PlaneGeometry(size, size, seg, seg);
-    geo.rotateX(-Math.PI / 2);
-    const pos = geo.getAttribute('position') as THREE.BufferAttribute;
-    // Nehrin harita kenarlarına çıktığı yerler (vadi orada açık kalır).
-    const exits: { x: number; z: number; w: number }[] = [];
-    for (const [y, dz] of [[0, -1], [MAP_SIZE - 1, 1]] as const) {
-      let sum = 0;
-      let n = 0;
-      for (let x = 0; x < MAP_SIZE; x++) if (this.map.terrain[tileIndex(x, y)] === TERRAIN.water) (sum += x), n++;
-      if (n > 0) exits.push({ x: tileToWorldX(sum / n + 0.5), z: dz, w: n + 1 });
-    }
-    const c = new THREE.Color();
-    const low = new THREE.Color(0x6a9244);
-    const high = new THREE.Color(0x4f7337);
-    const rock = new THREE.Color(0x8f8b80);
-    const treesAt: THREE.Vector3[] = [];
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const z = pos.getZ(i);
-      const edge = Math.max(Math.abs(x), Math.abs(z)) - HALF_MAP;
-      let h: number;
-      if (edge < 0) h = -0.4;
-      else {
-        const n = valueNoise(x * 0.045, z * 0.045, 51) * 0.65 + valueNoise(x * 0.12, z * 0.12, 52) * 0.35;
-        h = THREE.MathUtils.smoothstep(edge, 1, 30) * (4 + n * 16);
-        for (const e of exits) {
-          if (Math.sign(z) === e.z && Math.abs(z) > HALF_MAP - 2) {
-            const valley = THREE.MathUtils.smoothstep(Math.abs(x - e.x), 4, 16);
-            h = h * valley + (valley < 1 ? -0.35 * (1 - valley) : 0);
-          }
-        }
-      }
-      pos.setY(i, h);
-      if (edge > 3 && h > 1.5 && h < 13 && tileHash(Math.round(x * 3), Math.round(z * 3), 54) < 0.55) treesAt.push(new THREE.Vector3(x, h - 0.2, z));
-    }
-    const faceted = geo.toNonIndexed();
-    faceted.computeVertexNormals();
-    const col = new Float32Array(faceted.getAttribute('position').count * 3);
-    const fp = faceted.getAttribute('position') as THREE.BufferAttribute;
-    for (let i = 0; i < fp.count; i += 3) {
-      // Üçgen başına tek renk (yükseklik ortalamasından).
-      const h = (fp.getY(i) + fp.getY(i + 1) + fp.getY(i + 2)) / 3;
-      const t = THREE.MathUtils.clamp(h / 14, 0, 1);
-      c.copy(low).lerp(high, t);
-      if (h > 12) c.lerp(rock, THREE.MathUtils.clamp((h - 12) / 6, 0, 0.8));
-      c.multiplyScalar(0.9 + tileHash(i, 7, 55) * 0.18);
-      for (let k = 0; k < 3; k++) col.set([c.r, c.g, c.b], (i + k) * 3);
-    }
-    faceted.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    const hills = new THREE.Mesh(faceted, this.hillsMat);
-    hills.receiveShadow = true;
-    g.add(hills);
-
-    // Tepelerdeki orman (seyrek, iğne yapraklı).
-    const n = Math.min(treesAt.length, 6000);
-    const trees = new THREE.InstancedMesh(hillConiferGeometry(), NATURE.needles, n);
-    const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const s = new THREE.Vector3();
-    for (let i = 0; i < n; i++) {
-      const p = treesAt[i]!;
-      const k = 1.1 + tileHash(i, 3, 56) * 0.9;
-      trees.setMatrixAt(i, m.compose(p, q, s.set(k, k * (0.9 + tileHash(i, 4, 57) * 0.4), k)));
-    }
-    trees.castShadow = false;
-    g.add(trees);
-
-    // Vadiden çıkan nehir: harita dışına uzanan su şeridi.
-    for (const e of exits) {
-      const strip = new THREE.Mesh(riverStrip(e.w, 40, e.z), this.waterMat);
-      strip.position.set(e.x, WATER_Y - 0.05, e.z * (HALF_MAP + 20));
-      g.add(strip);
-    }
-    return g;
-  }
-
   private buildRocks(): THREE.Group {
     const g = new THREE.Group();
     const models = rockModels();
     const tiles: number[][] = models.map(() => []);
     for (let i = 0; i < this.map.terrain.length; i++) {
       if (this.map.terrain[i] !== TERRAIN.rock) continue;
-      const x = i % MAP_SIZE;
-      tiles[Math.floor(tileHash(x, (i - x) / MAP_SIZE, 14) * models.length)]!.push(i);
+      const x = i % mapSize();
+      tiles[Math.floor(tileHash(x, (i - x) / mapSize(), 14) * models.length)]!.push(i);
     }
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
@@ -528,8 +447,8 @@ export class TerrainView {
       if (list.length === 0) return;
       const mesh = new THREE.InstancedMesh(geo, NATURE.rock, list.length);
       list.forEach((i, n) => {
-        const x = i % MAP_SIZE;
-        const y = (i - x) / MAP_SIZE;
+        const x = i % mapSize();
+        const y = (i - x) / mapSize();
         const k = 0.7 + tileHash(x, y, 7) * 0.7;
         p.set(tileToWorldX(x + 0.5), 0, tileToWorldZ(y + 0.5));
         q.setFromEuler(new THREE.Euler((tileHash(x, y, 8) - 0.5) * 0.5, tileHash(x, y, 6) * 6.28, (tileHash(x, y, 15) - 0.5) * 0.5));

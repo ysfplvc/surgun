@@ -1,7 +1,7 @@
 import { BUILDINGS } from '../../data/buildings';
 import { MIN_TRAVEL_FACTOR, WALK_TILES_PER_DAY } from '../../data/economy';
 import { JOBS } from '../../data/jobs';
-import { MAP_SIZE } from '../../data/map';
+import { mapSize } from '../map';
 import { getMap } from '../map';
 import { pathCost } from '../pathfinding';
 import { doorTile, layoutGrids, villageCenter, walkKey } from '../placement';
@@ -67,9 +67,9 @@ function door(state: GameState, b: Building): Tile | null {
 export function walkCost(state: GameState, from: Tile, to: Tile): number | null {
   if (from.x === to.x && from.y === to.y) return 0;
   const tiles = tileCache(state);
-  const ia = from.y * MAP_SIZE + from.x;
-  const ib = to.y * MAP_SIZE + to.x;
-  const key = ia < ib ? ia * MAP_SIZE * MAP_SIZE + ib : ib * MAP_SIZE * MAP_SIZE + ia;
+  const ia = from.y * mapSize() + from.x;
+  const ib = to.y * mapSize() + to.x;
+  const key = ia < ib ? ia * mapSize() * mapSize() + ib : ib * mapSize() * mapSize() + ia;
   const hit = tiles.get(key);
   if (hit !== undefined) return hit;
   const [a, b] = ia < ib ? [from, to] : [to, from];

@@ -1,4 +1,5 @@
 import type { Difficulty } from '../data/difficulty';
+import { MAP_SIZES, type MapSizeId } from '../data/map';
 import { t } from '../i18n';
 import { monthDef } from '../sim/calendar';
 import type { AudioSettings } from '../audio/engine';
@@ -7,6 +8,13 @@ import { QUALITIES, type Quality } from '../render/quality';
 import { AUTO_SLOTS, MANUAL_SLOTS, type SaveMeta, type SlotId } from '../save/storage';
 import { button, el } from './dom';
 import { setTutorialEnabledForNewGames, tutorialEnabledForNewGames } from './tutorial';
+
+const MAP_SIZE_KEY = 'surgun.mapSize';
+
+/** Oyuncunun en son seçtiği harita boyutu (yeni oyun menüsü). */
+export function storedMapSize(): MapSizeId {
+  return localStorage.getItem(MAP_SIZE_KEY) === 'large' ? 'large' : 'normal';
+}
 
 /** Ekranı kaplayan menü katmanı. */
 abstract class Overlay {
@@ -52,7 +60,9 @@ function slotName(slot: SlotId): string {
 
 export interface MainMenuActions {
   continueLatest(): void;
-  newGame(difficulty: Difficulty): void;
+  newGame(difficulty: Difficulty, mapSize: MapSizeId): void;
+  /** Harita boyutu seçilince menünün arkasındaki vadi o boyutta yeniden çizilir. */
+  previewMapSize(mapSize: MapSizeId): void;
   openLoad(): void;
   importFile(file: File): void;
   openSettings(): void;
@@ -62,6 +72,8 @@ export class MainMenu extends Overlay {
   private readonly continueBtn: HTMLButtonElement;
   private readonly mainButtons = el('div', 'menu-buttons');
   private readonly difficultyBox = el('div', 'menu-buttons');
+  /** Yeni oyunun harita boyutu (son seçim tarayıcıda hatırlanır). */
+  private mapSize: MapSizeId = storedMapSize();
 
   constructor(host: HTMLElement, actions: MainMenuActions) {
     super(host);
@@ -90,9 +102,32 @@ export class MainMenu extends Overlay {
       fileInput,
     );
 
+    // Harita boyutu: iki seçenek yan yana.
+    this.difficultyBox.append(el('div', 'panel-section', t('menu.mapSize')));
+    const sizeRow = el('div', 'map-size-row');
+    const sizeBtns = (Object.keys(MAP_SIZES) as MapSizeId[]).map((id) => {
+      const b = button(
+        '',
+        () => {
+          this.mapSize = id;
+          localStorage.setItem(MAP_SIZE_KEY, id);
+          paintSize();
+          actions.previewMapSize(id);
+        },
+        'difficulty-card map-size-card',
+      );
+      b.dataset.size = id;
+      b.append(el('strong', '', t(`mapSize.${id}`)), el('span', '', t('mapSize.tiles', { n: MAP_SIZES[id] })));
+      return b;
+    });
+    const paintSize = () => sizeBtns.forEach((b) => b.classList.toggle('active', b.dataset.size === this.mapSize));
+    paintSize();
+    sizeRow.append(...sizeBtns);
+    this.difficultyBox.append(sizeRow);
+
     this.difficultyBox.append(el('div', 'panel-section', t('menu.chooseDifficulty')));
     for (const d of ['easy', 'normal', 'hard'] as Difficulty[]) {
-      const b = button('', () => actions.newGame(d), 'difficulty-card');
+      const b = button('', () => actions.newGame(d, this.mapSize), 'difficulty-card');
       b.append(el('strong', '', t(`difficulty.${d}`)), el('span', '', t(`difficulty.${d}.desc`)));
       this.difficultyBox.append(b);
     }

@@ -1,21 +1,25 @@
-import { MAP_SIZE } from '../data/map';
+import { mapSize } from '../sim/map';
 
 /**
  * Karo ↔ dünya dönüşümü. 1 karo = 1 dünya birimi; harita merkezi dünyanın (0, 0) noktası.
  * Karo (x, y) → dünya (x, z). Karonun ortası: +0,5.
  */
-export const HALF_MAP = MAP_SIZE / 2;
+/** Etkin haritanın yarı kenarı (harita boyutu oyuna göre değişir). */
+export function halfMap(): number {
+  return mapSize() / 2;
+}
 
 export function tileToWorldX(x: number): number {
-  return x - HALF_MAP;
+  return x - mapSize() / 2;
 }
 
 export function tileToWorldZ(y: number): number {
-  return y - HALF_MAP;
+  return y - mapSize() / 2;
 }
 
 export function worldToTile(wx: number, wz: number): { x: number; y: number } {
-  return { x: Math.floor(wx + HALF_MAP), y: Math.floor(wz + HALF_MAP) };
+  const h = mapSize() / 2;
+  return { x: Math.floor(wx + h), y: Math.floor(wz + h) };
 }
 
 /** Görsel çeşitlilik için karoya bağlı sabit sözde rastgele sayı 0..1 (simülasyonu etkilemez). */
@@ -39,4 +43,9 @@ export function valueNoise(x: number, y: number, salt = 0): number {
   const c = tileHash(xi, yi + 1, salt);
   const d = tileHash(xi + 1, yi + 1, salt);
   return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+}
+
+/** Etkin haritanın karo sayısı. */
+export function tileCount(): number {
+  return mapSize() * mapSize();
 }

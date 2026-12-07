@@ -1,6 +1,7 @@
 import { BUILDINGS, type BuildingType } from '../data/buildings';
 import { FIELD_MAX_SIZE, FIELD_MIN_SIZE, FIELD_TILES_PER_LOG, FIELD_TILES_PER_WORKER } from '../data/economy';
-import { MAP_SIZE, TERRAIN } from '../data/map';
+import { TERRAIN } from '../data/map';
+import { mapSize } from './map';
 import type { MaterialId } from '../data/resources';
 import type { Site } from './entities';
 import { getMap, inBounds, tileIndex, type WorldMap } from './map';
@@ -45,7 +46,7 @@ const gridCache = new WeakMap<GameState, { version: number; grids: Grids }>();
 export function layoutGrids(state: GameState): Grids {
   const cached = gridCache.get(state);
   if (cached && cached.version === state.layoutVersion) return cached.grids;
-  const n = MAP_SIZE * MAP_SIZE;
+  const n = mapSize() * mapSize();
   const grids: Grids = { occupancy: new Int32Array(n), blocking: new Int32Array(n), road: new Uint8Array(n) };
   for (const b of state.buildings) {
     const r = buildingRect(b);
@@ -161,7 +162,7 @@ export function placementProblem(
     const ok = (n: number) => Number.isInteger(n) && n >= FIELD_MIN_SIZE && n <= FIELD_MAX_SIZE;
     if (!ok(r.w) || !ok(r.h)) return 'place.fieldSize';
   }
-  if (r.x < 1 || r.y < 1 || r.x + r.w > MAP_SIZE - 1 || r.y + r.h > MAP_SIZE - 1) return 'place.outOfMap';
+  if (r.x < 1 || r.y < 1 || r.x + r.w > mapSize() - 1 || r.y + r.h > mapSize() - 1) return 'place.outOfMap';
 
   let minRock = 255;
   let minOre = 255;

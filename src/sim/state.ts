@@ -22,6 +22,8 @@ export interface GameState {
   /** Kayıt biçimi sürümü (save/version.ts içindeki SAVE_VERSION). */
   saveVersion: number;
   seed: number;
+  /** Haritanın bir kenarındaki karo sayısı (MAP_SIZES). Eski kayıtlarda yoksa normal (128). */
+  mapSize?: number;
   difficulty: Difficulty;
   rng: RngState;
   /** Oyun başından beri geçen simülasyon adımı. Takvim buradan hesaplanır. */

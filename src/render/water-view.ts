@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { MAP_SIZE, TERRAIN } from '../data/map';
+import { TERRAIN } from '../data/map';
+import { mapSize } from '../sim/map';
 import { tileIndex, type WorldMap } from '../sim/map';
-import { tileHash, tileToWorldX, tileToWorldZ } from './coords';
+import { tileCount, tileHash, tileToWorldX, tileToWorldZ } from './coords';
 import { coloredMerge, GEO, lambert, shared } from './kit';
 
 /**
@@ -22,19 +23,18 @@ export interface WaterField {
   flowZ: Float32Array;
 }
 
-const N = MAP_SIZE * MAP_SIZE;
 /** Derinlik bu karo sayısında tam koyuya ulaşır. */
 const DEEP_TILES = 3;
 
 export function waterField(map: WorldMap): WaterField {
-  const water = (x: number, y: number) => x >= 0 && y >= 0 && x < MAP_SIZE && y < MAP_SIZE && map.terrain[tileIndex(x, y)] === TERRAIN.water;
-  const depth = new Uint8Array(N);
+  const water = (x: number, y: number) => x >= 0 && y >= 0 && x < mapSize() && y < mapSize() && map.terrain[tileIndex(x, y)] === TERRAIN.water;
+  const depth = new Uint8Array(tileCount());
   // Karaya uzaklık: kıyı karolarından içe doğru genişleyen arama.
   let front: number[] = [];
-  for (let i = 0; i < N; i++) {
+  for (let i = 0; i < tileCount(); i++) {
     if (map.terrain[i] !== TERRAIN.water) continue;
-    const x = i % MAP_SIZE;
-    const y = (i - x) / MAP_SIZE;
+    const x = i % mapSize();
+    const y = (i - x) / mapSize();
     if (!water(x - 1, y) || !water(x + 1, y) || !water(x, y - 1) || !water(x, y + 1)) {
       depth[i] = 1;
       front.push(i);
@@ -43,8 +43,8 @@ export function waterField(map: WorldMap): WaterField {
   for (let d = 2; front.length > 0 && d < 250; d++) {
     const next: number[] = [];
     for (const i of front) {
-      const x = i % MAP_SIZE;
-      const y = (i - x) / MAP_SIZE;
+      const x = i % mapSize();
+      const y = (i - x) / mapSize();
       for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]] as const) {
         if (!water(nx, ny)) continue;
         const j = tileIndex(nx, ny);
@@ -58,9 +58,9 @@ export function waterField(map: WorldMap): WaterField {
   }
 
   // Akış: üst kenardaki sudan başlayan yol uzaklığının artış yönü.
-  const along = new Int32Array(N).fill(-1);
+  const along = new Int32Array(tileCount()).fill(-1);
   front = [];
-  for (let x = 0; x < MAP_SIZE; x++) {
+  for (let x = 0; x < mapSize(); x++) {
     if (water(x, 0)) {
       along[tileIndex(x, 0)] = 0;
       front.push(tileIndex(x, 0));
@@ -69,8 +69,8 @@ export function waterField(map: WorldMap): WaterField {
   for (let d = 1; front.length > 0; d++) {
     const next: number[] = [];
     for (const i of front) {
-      const x = i % MAP_SIZE;
-      const y = (i - x) / MAP_SIZE;
+      const x = i % mapSize();
+      const y = (i - x) / mapSize();
       for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]] as const) {
         if (!water(nx, ny)) continue;
         const j = tileIndex(nx, ny);
@@ -82,15 +82,15 @@ export function waterField(map: WorldMap): WaterField {
     }
     front = next;
   }
-  const flowX = new Float32Array(N);
-  const flowZ = new Float32Array(N);
-  const rawX = new Float32Array(N);
-  const rawZ = new Float32Array(N);
+  const flowX = new Float32Array(tileCount());
+  const flowZ = new Float32Array(tileCount());
+  const rawX = new Float32Array(tileCount());
+  const rawZ = new Float32Array(tileCount());
   const at = (x: number, y: number, fallback: number) => (water(x, y) && along[tileIndex(x, y)]! >= 0 ? along[tileIndex(x, y)]! : fallback);
-  for (let i = 0; i < N; i++) {
+  for (let i = 0; i < tileCount(); i++) {
     if (along[i]! < 0) continue;
-    const x = i % MAP_SIZE;
-    const y = (i - x) / MAP_SIZE;
+    const x = i % mapSize();
+    const y = (i - x) / mapSize();
     const a = along[i]!;
     let gx = at(x + 1, y, a) - at(x - 1, y, a);
     let gz = at(x, y + 1, a) - at(x, y - 1, a);
@@ -107,10 +107,10 @@ export function waterField(map: WorldMap): WaterField {
     rawZ[i] = gz * strength;
   }
   // Yumuşatma: karo karo kırık yön değişimi olmasın.
-  for (let i = 0; i < N; i++) {
+  for (let i = 0; i < tileCount(); i++) {
     if (map.terrain[i] !== TERRAIN.water) continue;
-    const x = i % MAP_SIZE;
-    const y = (i - x) / MAP_SIZE;
+    const x = i % mapSize();
+    const y = (i - x) / mapSize();
     let sx = 0;
     let sz = 0;
     let n = 0;
@@ -213,14 +213,14 @@ export const SHORE_SUB = 4;
  * Koordinatlar karo biriminde: (px, py) = (x, y) karo köşesi.
  */
 export class ShoreSurface {
-  readonly band = new Uint8Array(N);
+  readonly band = new Uint8Array(tileCount());
 
   constructor(
     private readonly map: WorldMap,
     private readonly field: WaterField,
   ) {
-    for (let y = 0; y < MAP_SIZE; y++) {
-      for (let x = 0; x < MAP_SIZE; x++) {
+    for (let y = 0; y < mapSize(); y++) {
+      for (let x = 0; x < mapSize(); x++) {
         let wet = 0;
         let dry = 0;
         for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) (this.isWater(x + dx, y + dy) ? wet++ : dry++);
@@ -231,8 +231,8 @@ export class ShoreSurface {
 
   /** Harita dışı en yakın kenar karosu sayılır (nehir dışarı akmaya devam eder). */
   isWater(x: number, y: number): boolean {
-    const cx = Math.min(MAP_SIZE - 1, Math.max(0, x));
-    const cy = Math.min(MAP_SIZE - 1, Math.max(0, y));
+    const cx = Math.min(mapSize() - 1, Math.max(0, x));
+    const cy = Math.min(mapSize() - 1, Math.max(0, y));
     return this.map.terrain[tileIndex(cx, cy)] === TERRAIN.water;
   }
 
@@ -272,7 +272,7 @@ export class ShoreSurface {
     let wsum = 0;
     for (const [x, y, k] of this.corners(px, py)) {
       if (!this.isWater(x, y)) continue;
-      const i = tileIndex(Math.min(MAP_SIZE - 1, Math.max(0, x)), Math.min(MAP_SIZE - 1, Math.max(0, y)));
+      const i = tileIndex(Math.min(mapSize() - 1, Math.max(0, x)), Math.min(mapSize() - 1, Math.max(0, y)));
       d += k * depth01(this.field, i);
       fx += k * this.field.flowX[i]!;
       fz += k * this.field.flowZ[i]!;
@@ -289,7 +289,7 @@ export class ShoreSurface {
    */
   grid(include: (x: number, y: number) => boolean, vertex: (px: number, py: number) => number): number[] {
     const S = SHORE_SUB;
-    const L = MAP_SIZE * S + 1;
+    const L = mapSize() * S + 1;
     const ids = new Int32Array(L * L).fill(-1);
     const at = (lx: number, ly: number) => {
       const k = ly * L + lx;
@@ -297,8 +297,8 @@ export class ShoreSurface {
       return ids[k]!;
     };
     const index: number[] = [];
-    for (let y = 0; y < MAP_SIZE; y++) {
-      for (let x = 0; x < MAP_SIZE; x++) {
+    for (let y = 0; y < mapSize(); y++) {
+      for (let x = 0; x < mapSize(); x++) {
         if (!include(x, y)) continue;
         const n = this.band[tileIndex(x, y)] ? S : 1;
         const step = S / n;
@@ -358,7 +358,7 @@ export function buildGroundGeometry(surface: ShoreSurface, bedY: number): THREE.
     (px, py) => {
       pos.push(tileToWorldX(px), surface.height(px, py, bedY), tileToWorldZ(py));
       // DataTexture'ın 0. satırı +z kenarıdır.
-      uv.push(px / MAP_SIZE, 1 - py / MAP_SIZE);
+      uv.push(px / mapSize(), 1 - py / mapSize());
       return uv.length / 2 - 1;
     },
   );
@@ -447,13 +447,13 @@ export class ShoreDecor {
     const p = new THREE.Vector3();
     const q = new THREE.Quaternion();
     const s = new THREE.Vector3();
-    const isWater = (x: number, y: number) => x >= 0 && y >= 0 && x < MAP_SIZE && y < MAP_SIZE && map.terrain[tileIndex(x, y)] === TERRAIN.water;
+    const isWater = (x: number, y: number) => x >= 0 && y >= 0 && x < mapSize() && y < mapSize() && map.terrain[tileIndex(x, y)] === TERRAIN.water;
 
     // Kamış ve çakıl: karada, suya komşu karolarda; suya bakan kenara yaslanır.
     const reeds: { tile: number; mt: THREE.Matrix4 }[] = [];
     const pebbles: { tile: number; mt: THREE.Matrix4 }[] = [];
-    for (let y = 0; y < MAP_SIZE; y++) {
-      for (let x = 0; x < MAP_SIZE; x++) {
+    for (let y = 0; y < mapSize(); y++) {
+      for (let x = 0; x < mapSize(); x++) {
         const i = tileIndex(x, y);
         if (map.terrain[i] !== TERRAIN.grass) continue;
         let wx = 0;
@@ -500,13 +500,13 @@ export class ShoreDecor {
 
     // Nilüfer: durgun suyun kıyıya yakın (ama kıyıda olmayan) karolarında.
     const pads: { tile: number; mt: THREE.Matrix4; flower: boolean }[] = [];
-    for (let i = 0; i < N; i++) {
+    for (let i = 0; i < tileCount(); i++) {
       if (map.terrain[i] !== TERRAIN.water) continue;
       const d = field.depth[i]!;
       if (d < 2 || d > 4) continue;
       if (Math.hypot(field.flowX[i]!, field.flowZ[i]!) > 0.45) continue;
-      const x = i % MAP_SIZE;
-      const y = (i - x) / MAP_SIZE;
+      const x = i % mapSize();
+      const y = (i - x) / mapSize();
       if (tileHash(x, y, 101) > 0.3) continue;
       const n = 1 + Math.floor(tileHash(x, y, 102) * 3);
       for (let k = 0; k < n; k++) {

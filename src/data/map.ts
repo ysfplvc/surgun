@@ -1,10 +1,14 @@
 /**
  * Harita üretimi ayarları (GDD Bölüm 4).
- * 1 karo ≈ 2 m. Arazi şimdilik düzdür; yükseklik ve tepeler görsel aşamada (M7) gelir.
+ * 1 karo ≈ 2 m. Oynanan arazi düzdür; çevredeki tepeler ve dağlar yalnızca görseldir.
  */
 
-/** Haritanın bir kenarındaki karo sayısı. */
-export const MAP_SIZE = 128;
+/**
+ * Haritanın bir kenarındaki karo sayısı, harita boyutuna göre (oyun başında seçilir).
+ * Büyük harita normalin 1,4 katı kenarlıdır (alanı ~2 kat); göl ve kaya yatağı sayısı alanla artar.
+ */
+export const MAP_SIZES = { normal: 128, large: 180 } as const;
+export type MapSizeId = keyof typeof MAP_SIZES;
 
 /** Karo türleri. Sayısal değerler sim/map.ts'deki Uint8Array'de saklanır. */
 export const TERRAIN = {

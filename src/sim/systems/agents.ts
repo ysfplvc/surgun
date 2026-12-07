@@ -35,7 +35,7 @@ import { FOOD_GROUPS, FOOD_IDS, FOODS, isFood, MATERIAL_IDS, type FoodGroup, typ
 import { accepts, depositAt, storeRoom, takeAt } from '../storage';
 import { AGE_CHILD, AGE_WORK, consumptionFactor } from '../../data/population';
 import { dateFromTick, monthDef } from '../calendar';
-import { getMap, inBounds, tileIndex, type WorldMap } from '../map';
+import { getMap, inBounds, mapSize, tileIndex, type WorldMap } from '../map';
 import { buildingRect, doorTile, isWalkable, layoutGrids, villageCenter, type Grids } from '../placement';
 import { ageOf } from '../queries';
 import { hashFloat } from '../rng';
@@ -868,7 +868,7 @@ function doorPoint(state: GameState, b: Building): AgentPoint {
   const d = door(state, b);
   if (d) return { x: d.x, y: d.y, b: b.id };
   const r = buildingRect(b);
-  return { x: r.x, y: Math.min(r.y + r.h, 127), b: b.id };
+  return { x: r.x, y: Math.min(r.y + r.h, mapSize() - 1), b: b.id };
 }
 
 /** Köylünün evinin kapısı; evsizse meydanın yakını. */

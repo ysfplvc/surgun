@@ -1,4 +1,4 @@
-import { MAP_GEN, MAP_SIZE, TERRAIN } from '../data/map';
+import { MAP_GEN, MAP_SIZES, TERRAIN } from '../data/map';
 import { createRng, nextFloat, nextInt, type RngState } from './rng';
 import type { GameState } from './state';
 
@@ -30,12 +30,24 @@ export interface WorldMap {
   start: { x: number; y: number };
 }
 
+/**
+ * Etkin haritanın kenar uzunluğu. Aynı anda tek oyun işlendiği için karo indeksleri bu
+ * değere göre hesaplanır; `getMap(state)` ve `generateMap` onu durumun boyutuna ayarlar
+ * (simülasyon adımı da her tick başında `getMap` çağırır). Durumdan türetilir, kayda girmez.
+ */
+let activeSize: number = MAP_SIZES.normal;
+
+/** Etkin haritanın bir kenarındaki karo sayısı. */
+export function mapSize(): number {
+  return activeSize;
+}
+
 export function tileIndex(x: number, y: number): number {
-  return y * MAP_SIZE + x;
+  return y * activeSize + x;
 }
 
 export function inBounds(x: number, y: number): boolean {
-  return x >= 0 && y >= 0 && x < MAP_SIZE && y < MAP_SIZE;
+  return x >= 0 && y >= 0 && x < activeSize && y < activeSize;
 }
 
 // ---------- Gürültü ----------
@@ -106,7 +118,8 @@ function paintBlob(
 
 /** Çok kaynaklı genişlik öncelikli arama: her karonun en yakın kaynağa uzaklığı. */
 function distanceField(sources: (i: number) => boolean): Uint8Array {
-  const n = MAP_SIZE * MAP_SIZE;
+  const S = activeSize;
+  const n = S * S;
   const dist = new Uint8Array(n).fill(255);
   const queue = new Int32Array(n);
   let head = 0;
@@ -121,8 +134,8 @@ function distanceField(sources: (i: number) => boolean): Uint8Array {
     const i = queue[head++]!;
     const d = dist[i]!;
     if (d >= 254) continue;
-    const x = i % MAP_SIZE;
-    const y = (i - x) / MAP_SIZE;
+    const x = i % S;
+    const y = (i - x) / S;
     for (let dy = -1; dy <= 1; dy++) {
       for (let dx = -1; dx <= 1; dx++) {
         const nx = x + dx;
@@ -139,8 +152,11 @@ function distanceField(sources: (i: number) => boolean): Uint8Array {
   return dist;
 }
 
-export function generateMap(seed: number): WorldMap {
-  const S = MAP_SIZE;
+export function generateMap(seed: number, size: number = MAP_SIZES.normal): WorldMap {
+  activeSize = size;
+  const S = size;
+  /** Alan oranı: büyük haritada göl ve kaya yatağı sayısı bununla çarpılır (normalde 1). */
+  const area = (S * S) / (MAP_SIZES.normal * MAP_SIZES.normal);
   const rng = createRng((seed ^ 0x5bd1e995) >>> 0);
   const salt = nextInt(rng, 0, 1_000_000);
   const n = S * S;
@@ -178,7 +194,7 @@ export function generateMap(seed: number): WorldMap {
   const nearStart = (x: number, y: number, r: number) => Math.hypot(x - stx, y - sty) < r;
 
   // Göller: başlangıçtan uzakta.
-  const lakeCount = Math.round(range(rng, MAP_GEN.lakes));
+  const lakeCount = Math.round(range(rng, MAP_GEN.lakes) * area);
   for (let l = 0; l < lakeCount; l++) {
     for (let attempt = 0; attempt < 20; attempt++) {
       const cx = nextInt(rng, 12, S - 12);
@@ -192,7 +208,7 @@ export function generateMap(seed: number): WorldMap {
 
   // Kayalık yataklar: kara üstünde, başlangıç açıklığının dışında.
   const deposits: { x: number; y: number }[] = [];
-  const rockCount = Math.round(range(rng, MAP_GEN.rockDeposits));
+  const rockCount = Math.round(range(rng, MAP_GEN.rockDeposits) * area);
   for (let k = 0; k < rockCount; k++) {
     for (let attempt = 0; attempt < 20; attempt++) {
       const cx = nextInt(rng, 6, S - 6);
@@ -247,6 +263,8 @@ export function generateMap(seed: number): WorldMap {
   };
   placeOre(true, 0);
   placeOre(false, 1);
+  // Büyük haritada uzakta bir demir yatağı daha.
+  if (area > 1.5) placeOre(false, 2);
 
   // Orman ve toprak verimi.
   const waterDist = distanceField((i) => map.terrain[i] === TERRAIN.water);
@@ -280,10 +298,17 @@ function paintRock(map: WorldMap, cx: number, cy: number, r: number, salt: numbe
 const cache: WorldMap[] = [];
 
 /** Durumun haritası (tohumdan üretilir, önbelleğe alınır). */
-export function getMap(state: Pick<GameState, 'seed'>): WorldMap {
-  let map = cache.find((m) => m.seed === state.seed);
+/** Etkin harita boyutunu durumunkine ayarlar (her simülasyon adımının başında). */
+export function useMapOf(state: Pick<GameState, 'mapSize'>): void {
+  activeSize = state.mapSize ?? MAP_SIZES.normal;
+}
+
+export function getMap(state: Pick<GameState, 'seed' | 'mapSize'>): WorldMap {
+  const size = state.mapSize ?? MAP_SIZES.normal;
+  activeSize = size;
+  let map = cache.find((m) => m.seed === state.seed && m.size === size);
   if (!map) {
-    map = generateMap(state.seed);
+    map = generateMap(state.seed, size);
     cache.unshift(map);
     if (cache.length > 4) cache.pop();
   }

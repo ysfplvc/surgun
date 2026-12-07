@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { TICKS_PER_REAL_SECOND_AT_1X } from '../data/calendar';
 import { ROAD_SPEED } from '../data/economy';
-import { MAP_SIZE } from '../data/map';
+import { mapSize } from '../sim/map';
 import { AGE_WORK } from '../data/population';
 import { type WorldMap } from '../sim/map';
 import { findPath, type Tile } from '../sim/pathfinding';
@@ -166,9 +166,9 @@ export class CitizensView {
   private readonly tools = {} as Record<keyof typeof TOOL_GEOMETRY, THREE.InstancedMesh>;
   private readonly carries = {} as Record<Carry, THREE.InstancedMesh>;
   private grids: Grids = {
-    occupancy: new Int32Array(MAP_SIZE * MAP_SIZE),
-    blocking: new Int32Array(MAP_SIZE * MAP_SIZE),
-    road: new Uint8Array(MAP_SIZE * MAP_SIZE),
+    occupancy: new Int32Array(mapSize() * mapSize()),
+    blocking: new Int32Array(mapSize() * mapSize()),
+    road: new Uint8Array(mapSize() * mapSize()),
   };
   private layoutVersion = -1;
   private seed = -1;
@@ -467,7 +467,7 @@ function cumulative(path: Tile[], grids: Grids): number[] {
   for (let i = 1; i < path.length; i++) {
     const a = path[i - 1]!;
     const b = path[i]!;
-    const road = grids.road[a.y * MAP_SIZE + a.x] && grids.road[b.y * MAP_SIZE + b.x];
+    const road = grids.road[a.y * mapSize() + a.x] && grids.road[b.y * mapSize() + b.x];
     const step = (a.x !== b.x && a.y !== b.y ? Math.SQRT2 : 1) / (road ? ROAD_SPEED : 1);
     out.push(out[i - 1]! + step);
   }

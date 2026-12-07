@@ -1,5 +1,5 @@
 import { ROAD_SPEED } from '../data/economy';
-import { MAP_SIZE } from '../data/map';
+import { mapSize } from './map';
 import { inBounds, tileIndex, type WorldMap } from './map';
 import { isWalkable, type Grids } from './placement';
 
@@ -15,14 +15,23 @@ export interface Tile {
 }
 
 const SQRT2 = Math.SQRT2;
-const N = MAP_SIZE * MAP_SIZE;
-
 // Tekrar tekrar ayırmamak için paylaşılan çalışma dizileri (yol bulma eşzamanlı çağrılmaz).
-const gScore = new Float32Array(N);
-const parent = new Int32Array(N);
-const visitStamp = new Uint32Array(N);
-const closedStamp = new Uint32Array(N);
+// Harita boyutu değişince yeniden ayrılır.
+let gScore = new Float32Array(0);
+let parent = new Int32Array(0);
+let visitStamp = new Uint32Array(0);
+let closedStamp = new Uint32Array(0);
 let stamp = 0;
+
+function ensureWork(): void {
+  const n = mapSize() * mapSize();
+  if (gScore.length === n) return;
+  gScore = new Float32Array(n);
+  parent = new Int32Array(n);
+  visitStamp = new Uint32Array(n);
+  closedStamp = new Uint32Array(n);
+  stamp = 0;
+}
 
 /** İkili yığın (öncelik kuyruğu): [f, düğüm] çiftleri. */
 class Heap {
@@ -102,6 +111,7 @@ export function pathCost(map: WorldMap, grids: Grids, from: Tile, to: Tile, maxE
 
 function search(map: WorldMap, grids: Grids, from: Tile, to: Tile, maxExpanded: number): boolean {
   if (!inBounds(from.x, from.y) || !inBounds(to.x, to.y)) return false;
+  ensureWork();
   stamp++;
   const start = tileIndex(from.x, from.y);
   const goal = tileIndex(to.x, to.y);
@@ -119,8 +129,8 @@ function search(map: WorldMap, grids: Grids, from: Tile, to: Tile, maxExpanded: 
     closedStamp[cur] = stamp;
     if (++expanded > maxExpanded) return false;
 
-    const cx = cur % MAP_SIZE;
-    const cy = (cur - cx) / MAP_SIZE;
+    const cx = cur % mapSize();
+    const cy = (cur - cx) / mapSize();
     for (let dy = -1; dy <= 1; dy++) {
       for (let dx = -1; dx <= 1; dx++) {
         if (dx === 0 && dy === 0) continue;
@@ -152,8 +162,8 @@ function search(map: WorldMap, grids: Grids, from: Tile, to: Tile, maxExpanded: 
 function reconstruct(goal: number): Tile[] {
   const path: Tile[] = [];
   for (let i = goal; i !== -1; i = parent[i]!) {
-    const x = i % MAP_SIZE;
-    path.push({ x, y: (i - x) / MAP_SIZE });
+    const x = i % mapSize();
+    path.push({ x, y: (i - x) / mapSize() });
   }
   return path.reverse();
 }
@@ -177,25 +187,25 @@ export function reachableFrom(
     const c = reachCache.get(cacheOwner);
     if (c && c.key === key) return c.grid;
   }
-  const n = MAP_SIZE * MAP_SIZE;
+  const n = mapSize() * mapSize();
   const grid = new Uint8Array(n);
   const queue = new Int32Array(n);
   let head = 0;
   let tail = 0;
   if (isWalkable(map, grids, from.x, from.y)) {
-    const s = from.y * MAP_SIZE + from.x;
+    const s = from.y * mapSize() + from.x;
     grid[s] = 1;
     queue[tail++] = s;
   }
   while (head < tail) {
     const i = queue[head++]!;
-    const x = i % MAP_SIZE;
-    const y = (i - x) / MAP_SIZE;
+    const x = i % mapSize();
+    const y = (i - x) / mapSize();
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
       const nx = x + dx;
       const ny = y + dy;
       if (!isWalkable(map, grids, nx, ny)) continue;
-      const j = ny * MAP_SIZE + nx;
+      const j = ny * mapSize() + nx;
       if (grid[j]) continue;
       grid[j] = 1;
       queue[tail++] = j;
