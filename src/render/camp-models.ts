@@ -306,16 +306,16 @@ export function fishingDock(b: B, lw: number, ld: number, seed: number): void {
   barrelProp(b, px + 0.2, z0 + 0.25, 0.26);
   ropeCoil(b, px + 0.15, z0 + 1.15, 0.2);
   for (const e of [0, 0.08]) stick(b, M.woodDark, 0.015, [px + pw / 2 - 0.05, deckY, z0 + 0.6 + e], [px + pw / 2 + 0.05, deckY + 0.95, z0 + 0.3 + e]);
-  // Karada: balık kurutma sehpası, ağ, sepetler
-  dryingRack(b, body.x + 0.15, edge - 0.25, 0, 0.8, M.fish, 6, seed, [0.06, 0.2, 0.03]);
+  // Karada: balık kurutma sehpası (sandık ve sepetten açıkta), ağ, sepetler
+  dryingRack(b, body.x - 0.06, edge - 0.22, 0, 0.56, M.fish, 5, seed, [0.06, 0.2, 0.03]);
   // Kurumaya asılmış ağ (iki direk arası)
   const nx = body.x + body.w / 2 + 0.3;
   stick(b, M.woodDark, 0.04, [nx, 0, body.z - 0.3], [nx, 0.66, body.z - 0.3]);
   stick(b, M.woodDark, 0.04, [nx, 0, body.z + 0.3], [nx, 0.66, body.z + 0.3]);
   b.add(GEO.box, M.rope, [0.02, 0.4, 0.58], [nx, 0.24, body.z]);
   for (let i = 0; i < 4; i++) b.add(GEO.box, M.woodDark, [0.025, 0.4, 0.012], [nx, 0.24, body.z - 0.21 + i * 0.14]);
-  basketProp(b, -lw / 2 + 0.3, edge - 0.15, 0.22, M.fish);
-  crateProp(b, -lw / 2 + 0.32, edge - 0.55, 0.28, 0, 0.5);
+  basketProp(b, -lw / 2 + 0.22, edge - 0.58, 0.2, M.fish);
+  crateProp(b, -lw / 2 + 0.24, body.z + 0.24, 0.26, 0, 0.4);
 }
 
 /** Oduncu kampı: saz çatılı açık sundurma altında tomruk istifi; kesme kütüğü ve balta, testere tezgâhı, bileği taşı. */
@@ -364,20 +364,21 @@ export function foresterLodge(b: B, seed: number): void {
   stoneBase(b, body, seed);
   const top = logWalls(b, body);
   thatchRoof(b, { len: body.w, half: body.d / 2 + 0.04, top, rise: 0.56, over: 0.2, endOver: 0.17, x: body.x, z: body.z, rows: 3, mat: M.thatchDark, dark: M.thatch }, seed);
-  doorUnit(b, body.x + 0.2, body.base, front + 0.05, 0.52);
+  doorUnit(b, body.x + 0.34, body.base, front + 0.05, 0.52);
   windowUnit(b, body.x - 0.22, body.base + 0.34, front + 0.05, 'z', 1, 0.7);
-  // Fidan yatakları
-  for (const [bz, n] of [[0.22, 4], [0.64, 4]] as const) {
-    const bx = -0.25;
-    const bl = 1.3;
-    b.add(GEO.box, M.soil, [bl - 0.04, 0.09, 0.3], [bx, 0, bz]);
+  steppingStones(b, body.x + 0.34, front + 0.28, 3, seed);
+  // Fidan yatakları (sola çekildi, kapı önü tamamen açık)
+  for (const [bz, n] of [[0.26, 3], [0.68, 3]] as const) {
+    const bx = -0.52;
+    const bl = 0.78;
+    b.add(GEO.box, M.soil, [bl - 0.04, 0.09, 0.28], [bx, 0, bz]);
     for (const e of [-1, 1]) {
-      b.add(GEO.box, M.plank, [bl, 0.1, 0.035], [bx, 0, bz + e * 0.16]);
-      b.add(GEO.box, M.plank, [0.035, 0.1, 0.33], [bx + e * bl / 2, 0, bz]);
+      b.add(GEO.box, M.plank, [bl, 0.1, 0.035], [bx, 0, bz + e * 0.15]);
+      b.add(GEO.box, M.plank, [0.035, 0.1, 0.31], [bx + e * bl / 2, 0, bz]);
     }
     for (let i = 0; i < n; i++) {
       const conifer = (i + (bz > 0.4 ? 1 : 0)) % 2 === 0;
-      sapling(b, bx - bl / 2 + 0.2 + i * ((bl - 0.4) / (n - 1)), bz, 0.75 + rnd(seed, 40 + i + bz * 10) * 0.45, conifer, conifer ? SEASONAL.needles : SEASONAL.leaves);
+      sapling(b, bx - bl / 2 + 0.16 + i * ((bl - 0.32) / (n - 1)), bz, 0.75 + rnd(seed, 40 + i + bz * 10) * 0.45, conifer, conifer ? SEASONAL.needles : SEASONAL.leaves);
     }
   }
   leafyTree(b, 0.72, -0.62, 0.75, seed);

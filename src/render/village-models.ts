@@ -19,6 +19,7 @@ import {
   stoneWall,
   steppingStones,
   thatchRoof,
+  tileRoof,
   timberWalls,
   wheelbarrow,
   windowUnit,
@@ -145,11 +146,11 @@ export function bakery(b: B, seed: number): void {
     stick(b, M.woodDark, 0.025, [dx + 0.06, dy + 0.31, dz - s * 0.09], [dx + 0.06, dy + 0.44, dz + s * 0.03]);
   }
 
-  // +x duvarında pencere ve kapı
-  windowUnit(b, wallX, body.base + 0.24, 0.08, 'x', 1, 0.72);
-  doorUnitX(b, wallX, body.base, -0.26, 0.56);
+  // +x duvarında pencere ve kapı (kapı önü açık geçiş yolu)
+  windowUnit(b, wallX, body.base + 0.24, 0.1, 'x', 1, 0.72);
+  doorUnitX(b, wallX, body.base, -0.22, 0.56);
   // Kapı eşiği taşı
-  b.add(GEO.box, M.stone, [0.16, body.base * 0.75, 0.4], [wallX + 0.09, 0, -0.26]);
+  b.add(GEO.box, M.stone, [0.18, body.base * 0.75, 0.4], [wallX + 0.09, 0, -0.22]);
 
   // ---------- Taş kaide ve tuğla kubbe fırın (+z alınlığı önünde) ----------
   const ox = -0.34;
@@ -227,11 +228,11 @@ export function bakery(b: B, seed: number): void {
     b.add(GEO.box, mat, [roofW, 0.035, plankLen - 0.012], [(ax0 + ax1) / 2 + 0.02, postH + 0.09, pz], 0, 0, -roofTilt);
   }
 
-  // Ekmek satış tezgâhı (sundurma altında, dış kenara yakın)
+  // Ekmek satış tezgâhı (sundurma altında, kapının sağında — kapı önü tamamen açık)
   const cx = 0.68;
-  const cz = -0.48;
-  const cw = 0.28;
-  const cl = 0.64;
+  const cz = -0.62;
+  const cw = 0.26;
+  const cl = 0.42;
   const ch = 0.34;
   b.add(GEO.box, M.wood, [cw - 0.03, ch - 0.03, cl - 0.03], [cx, 0, cz]);
   b.add(GEO.box, M.plank, [cw + 0.04, 0.04, cl + 0.04], [cx, ch - 0.02, cz]);
@@ -242,30 +243,30 @@ export function bakery(b: B, seed: number): void {
     }
   }
   // Arka yükseltilmiş ekmek rafı
-  b.add(GEO.box, M.plank, [0.14, 0.03, 0.34], [cx - 0.08, ch + 0.13, cz - 0.12]);
-  for (const sz of [-0.26, 0.02]) b.add(GEO.box, M.woodDark, [0.03, 0.14, 0.03], [cx - 0.08, ch, cz + sz]);
+  b.add(GEO.box, M.plank, [0.13, 0.03, 0.28], [cx - 0.07, ch + 0.13, cz - 0.04]);
+  for (const sz of [-0.15, 0.07]) b.add(GEO.box, M.woodDark, [0.03, 0.14, 0.03], [cx - 0.07, ch, cz + sz]);
 
   // Tezgâh üstündeki ekmekler (somunlar, yuvarlak ekmekler, ekmek sepeti)
-  b.add(GEO.dome, M.bread, [0.13, 0.08, 0.17], [cx + 0.02, ch + 0.02, cz + 0.08], 0.15);
-  b.add(GEO.dome, M.breadDark, [0.11, 0.075, 0.11], [cx + 0.03, ch + 0.02, cz - 0.06]);
-  b.add(GEO.dodeca, M.bread, [0.09, 0.07, 0.15], [cx + 0.02, ch + 0.02, cz + 0.24], 0.3);
+  b.add(GEO.dome, M.bread, [0.12, 0.08, 0.15], [cx + 0.02, ch + 0.02, cz + 0.06], 0.15);
+  b.add(GEO.dome, M.breadDark, [0.1, 0.075, 0.1], [cx + 0.03, ch + 0.02, cz - 0.08]);
   // Üst rafta küçük somunlar
-  b.add(GEO.dome, M.breadDark, [0.09, 0.065, 0.09], [cx - 0.08, ch + 0.16, cz - 0.18]);
-  b.add(GEO.dome, M.bread, [0.09, 0.065, 0.09], [cx - 0.08, ch + 0.16, cz - 0.06]);
+  b.add(GEO.dome, M.breadDark, [0.085, 0.06, 0.085], [cx - 0.07, ch + 0.16, cz - 0.1]);
+  b.add(GEO.dome, M.bread, [0.085, 0.06, 0.085], [cx - 0.07, ch + 0.16, cz + 0.02]);
   // Tezgâh köşesinde ekmek dolu sepet
-  basketProp(b, cx + 0.01, cz - 0.23, 0.16, M.bread, ch + 0.02);
+  basketProp(b, cx + 0.01, cz - 0.16, 0.14, M.bread, ch + 0.02);
 
-  // Tezgâh önünde tahta bank, yerde sepet ve su kovası
-  benchProp(b, 0.94, cz - 0.06, true, false);
-  basketProp(b, 0.84, -0.02, 0.18, M.bread);
-  waterBucket(b, 0.66, 0.06, 0, 0.13);
+  // Tezgâh önünde küçük bank, yerde sepet ve su kovası (kapıdan uzakta)
+  benchProp(b, 0.94, cz, true, false);
+  basketProp(b, 0.88, -0.02, 0.16, M.bread);
+  waterBucket(b, 0.66, 0.28, 0, 0.13);
 
-  // ---------- Çevre eşyaları: un çuvalları, odun yığını, fıçı, basamak taşları ----------
-  flourSack(b, 0.36, 0.24, 0.2, 0.3);
-  flourSack(b, 0.44, 0.04, 0.18, -0.6);
+  // ---------- Çevre eşyaları: un çuvalları (pencere altında), odun yığını, fıçı, basamak taşları ----------
+  flourSack(b, 0.36, 0.26, 0.18, 0.3);
+  flourSack(b, 0.42, 0.08, 0.16, -0.6);
   woodStack(b, -0.78, 0.56, 3, 2, 0.32);
   barrelProp(b, -0.84, 0.14, 0.24);
   steppingStones(b, ox + 0.05, oz + 0.38, 3, seed);
+  steppingStones(b, 0.66, -0.22, 2, seed + 2);
 }
 
 /**
@@ -594,25 +595,25 @@ export function tailor(b: B, seed: number): void {
   stick(b, M.woodDark, 0.025, [mx, deckY + 0.04, mz], [mx, deckY + 0.54, mz]);
   b.add(GEO.cyl6, M.burlap, [0.13, 0.24, 0.1], [mx, deckY + 0.26, mz]);
 
-  // ---------- Sağ (+x) ve ön çevre eşyaları ----------
-  // Kumaş sandığı (+x duvarı önünde)
-  b.add(GEO.box, M.woodDark, [0.22, 0.18, 0.3], [sideX + 0.16, 0, body.z - 0.26]);
-  b.add(GEO.box, M.canvasRed, [0.16, 0.05, 0.12], [sideX + 0.16, 0.17, body.z - 0.2]);
-  b.add(GEO.box, M.canvasBlue, [0.16, 0.05, 0.12], [sideX + 0.16, 0.17, body.z - 0.32]);
-  // Renkli iplik askısı (sağda)
-  const yx = 0.86;
-  const yz = -0.34;
+  // ---------- Sağ (+x) ve ön çevre eşyaları (kapı önü tamamen açık) ----------
+  // Kumaş sandığı (+x duvarında pencerenin altında, kapıdan uzakta)
+  b.add(GEO.box, M.woodDark, [0.22, 0.18, 0.28], [sideX + 0.16, 0, body.z - 0.34]);
+  b.add(GEO.box, M.canvasRed, [0.16, 0.05, 0.11], [sideX + 0.16, 0.17, body.z - 0.28]);
+  b.add(GEO.box, M.canvasBlue, [0.16, 0.05, 0.11], [sideX + 0.16, 0.17, body.z - 0.4]);
+  // Renkli iplik askısı (arka-sağ köşede, kapı yolundan uzakta)
+  const yx = 0.84;
+  const yz = -0.76;
   stick(b, M.woodDark, 0.035, [yx, 0, yz], [yx, 0.58, yz]);
   b.add(GEO.box, M.woodDark, [0.16, 0.03, 0.16], [yx, 0, yz]);
   for (const yy of [0.3, 0.5]) {
-    stick(b, M.wood, 0.025, [yx, yy, yz - 0.18], [yx, yy, yz + 0.18]);
-    b.add(GEO.cyl6, M.canvasRed, [0.05, 0.14, 0.05], [yx, yy - 0.12, yz - 0.1]);
-    b.add(GEO.cyl6, M.cheese, [0.05, 0.14, 0.05], [yx, yy - 0.12, yz + 0.1]);
+    stick(b, M.wood, 0.025, [yx, yy, yz - 0.16], [yx, yy, yz + 0.16]);
+    b.add(GEO.cyl6, M.canvasRed, [0.05, 0.14, 0.05], [yx, yy - 0.12, yz - 0.09]);
+    b.add(GEO.cyl6, M.cheese, [0.05, 0.14, 0.05], [yx, yy - 0.12, yz + 0.09]);
   }
-  basketProp(b, 0.52, 0.56, 0.2, M.canvasBlue);
+  basketProp(b, 0.54, 0.62, 0.18, M.canvasBlue);
   basketProp(b, -0.84, 0.68, 0.18, M.canvasRed);
   barrelProp(b, -0.88, 0.36, 0.22);
-  steppingStones(b, 0.72, 0.24, 3, seed);
+  steppingStones(b, 0.78, body.z + 0.14, 2, seed);
 }
 
 /**
@@ -776,7 +777,7 @@ export function healerHut(b: B, seed: number): void {
   stick(b, M.woodDark, 0.03, [sideX, body.base + 0.58, body.z + 0.34], [sideX + 0.2, body.base + 0.58, body.z + 0.34]);
   b.add(GEO.box, M.plank, [0.03, 0.18, 0.18], [sideX + 0.15, body.base + 0.38, body.z + 0.34]);
   b.add(GEO.box, M.herb, [0.04, 0.08, 0.08], [sideX + 0.15, body.base + 0.43, body.z + 0.34]);
-  barrelProp(b, sideX + 0.16, body.z - 0.36, 0.22);
+  barrelProp(b, sideX + 0.16, body.z - 0.42, 0.2);
 
   // ---------- Ön-solda (+z) pedavra çatılı şifacı sundurması ----------
   const sx0 = body.x - body.w / 2 - 0.06;
@@ -839,10 +840,11 @@ export function healerHut(b: B, seed: number): void {
     b.add(GEO.ico, i % 2 ? M.vegGreen : M.herb, [0.13, 0.12, 0.13], [bx, 0.1, bz]);
     if (i % 2 === 0) b.add(GEO.box, M.blossom, [0.05, 0.06, 0.05], [bx, 0.2, bz]);
   }
-  dryingRack(b, 0.84, -0.32, Math.PI / 2 - 0.2, 0.56, M.herb, 4, seed, [0.055, 0.16, 0.04]);
+  // Kurutma sehpası arka-sağ köşede (kapı önü tamamen açık)
+  dryingRack(b, 0.8, -0.78, 0.15, 0.46, M.herb, 4, seed, [0.055, 0.16, 0.04]);
   basketProp(b, -0.84, 0.62, 0.18, M.herb);
   basketProp(b, -0.62, 0.78, 0.18, M.blossom);
-  steppingStones(b, 0.7, 0.12, 3, seed);
+  steppingStones(b, 0.76, body.z + 0.08, 2, seed);
 }
 
 /**
@@ -936,24 +938,24 @@ export function brewery(b: B, seed: number): void {
   // Asılı yeşil şerbetçiotu salkımları
   for (let i = 0; i < 3; i++) b.add(GEO.ico, M.vegGreen, [0.09, 0.14, 0.09], [sideX + 0.16 + i * 0.14, postH - 0.16, az1 - 0.04]);
 
-  // ---------- Fıçı istifleri, arpa çuvalları ve basamak taşları ----------
-  // Sol-önde yatay bira fıçısı piramidi
-  const fx = -0.8;
-  const fz = 0.58;
-  b.add(GEO.box, M.woodDark, [0.48, 0.04, 0.32], [fx + 0.1, 0, fz]);
-  for (const [bx, by, bz] of [[fx, 0.04, fz], [fx + 0.22, 0.04, fz], [fx + 0.11, 0.23, fz]] as const) {
-    b.add(GEO.log, M.barrel, [0.28, 0.2, 0.2], [bx, by, bz], Math.PI / 2);
+  // ---------- Fıçı istifleri, arpa çuvalları ve basamak taşları (kapı önü açık) ----------
+  // Sol-önde yatay bira fıçısı piramidi (pencerenin soluna çekili)
+  const fx = -0.86;
+  const fz = 0.62;
+  b.add(GEO.box, M.woodDark, [0.42, 0.04, 0.28], [fx + 0.08, 0, fz]);
+  for (const [bx, by, bz] of [[fx, 0.04, fz], [fx + 0.2, 0.04, fz], [fx + 0.1, 0.22, fz]] as const) {
+    b.add(GEO.log, M.barrel, [0.26, 0.19, 0.19], [bx, by, bz], Math.PI / 2);
   }
   barrelProp(b, 0.84, 0.18, 0.22);
-  barrelProp(b, 0.28, 0.52, 0.24);
-  barrelProp(b, 0.54, 0.62, 0.22);
-  // Açık arpa/malt çuvalları
-  for (const [sx, sz] of [[-0.02, 0.62], [0.14, 0.72]] as const) {
-    b.add(GEO.cyl, M.burlap, [0.18, 0.18, 0.18], [sx, 0, sz]);
-    b.add(GEO.dome, M.hay, [0.15, 0.07, 0.15], [sx, 0.17, sz]);
+  barrelProp(b, 0.44, 0.58, 0.22);
+  barrelProp(b, 0.68, 0.68, 0.22);
+  // Açık arpa/malt çuvalları (pencere altında, kapının solunda)
+  for (const [sx, sz] of [[-0.56, 0.52], [-0.42, 0.68]] as const) {
+    b.add(GEO.cyl, M.burlap, [0.16, 0.17, 0.16], [sx, 0, sz]);
+    b.add(GEO.dome, M.hay, [0.14, 0.065, 0.14], [sx, 0.16, sz]);
   }
-  waterBucket(b, 0.78, 0.44, 0, 0.15);
-  steppingStones(b, body.x + 0.18, frontZ + 0.3, 3, seed);
+  waterBucket(b, 0.82, 0.48, 0, 0.14);
+  steppingStones(b, body.x + 0.18, frontZ + 0.28, 3, seed);
 }
 
 /**
@@ -986,7 +988,7 @@ export function smelter(b: B, seed: number): void {
   b.add(GEO.box, M.stone, [0.16, 0.14, 0.22], [fx, 0.04, fz + 0.48]);
   b.add(GEO.box, M.glow, [0.08, 0.05, 0.16], [fx, 0.16, fz + 0.5]);
 
-  // ---------- Solda (-x) saz çatılı kömür ve cevher sundurması ----------
+  // ---------- Solda (-x) kiremit çatılı kömür ve cevher sundurması ----------
   const sx0 = -0.9;
   const sx1 = -0.44;
   const sz0 = -0.82;
@@ -996,7 +998,7 @@ export function smelter(b: B, seed: number): void {
     for (const pz of [sz0, sz1]) stick(b, M.timber, 0.065, [px, 0, pz], [px, postH, pz]);
   }
   stick(b, M.timber, 0.055, [sx0, postH - 0.03, sz0], [sx0, postH - 0.03, sz1]);
-  thatchRoof(
+  tileRoof(
     b,
     {
       len: sz1 - sz0,
@@ -1008,7 +1010,7 @@ export function smelter(b: B, seed: number): void {
       ridgeZ: true,
       x: (sx0 + sx1) / 2,
       z: (sz0 + sz1) / 2,
-      rows: 2,
+      rows: 3,
       gable: null,
     },
     seed,
@@ -1171,9 +1173,9 @@ export function tavern(b: B, seed: number): void {
   b.add(GEO.box, M.door, [0.22, 0.22, 0.04], [dx, dy + 0.03, dz + 0.16]);
   shingleRoof(b, { len: 0.36, half: 0.18, top: dy + 0.28, rise: 0.18, over: 0.06, endOver: 0.05, ridgeZ: true, x: dx, z: dz + 0.02, rows: 2, gable: M.plank }, seed + 4);
 
-  // Alt ve üst kat pencereleri + kapı
-  doorUnit(b, lower.x + 0.14, lower.base, frontZ, 0.54);
-  windowUnit(b, lower.x - 0.36, lower.base + 0.2, frontZ, 'z', 1, 0.72);
+  // Alt ve üst kat pencereleri + kapı (kapı ortalı, giriş kat penceresi solda)
+  doorUnit(b, lower.x, lower.base, frontZ, 0.54);
+  windowUnit(b, lower.x - 0.56, lower.base + 0.2, frontZ, 'z', 1, 0.72);
   windowUnit(b, upper.x - 0.48, upper.base + 0.22, upper.z + upper.d / 2, 'z', 1, 0.76);
   windowUnit(b, upper.x + 0.02, upper.base + 0.22, upper.z + upper.d / 2, 'z', 1, 0.76);
   windowUnit(b, upper.x + upper.w / 2, upper.base + 0.22, upper.z + 0.12, 'x', 1, 0.76);
@@ -1185,7 +1187,7 @@ export function tavern(b: B, seed: number): void {
   b.add(GEO.box, M.plank, [0.2, 0.22, 0.03], [sgx + 0.22, upper.base - 0.16, sgz + 0.11], -0.45);
   b.add(GEO.box, M.cheese, [0.09, 0.11, 0.04], [sgx + 0.22, upper.base - 0.11, sgz + 0.11], -0.45);
 
-  // ---------- Ön veranda (+z): ahşap güverte, korkuluk, basamak, masalar ----------
+  // ---------- Ön veranda (+z): ahşap güverte, korkuluk, kapıyla hizalı basamak, masalar ----------
   const vx0 = -1.24;
   const vx1 = 0.56;
   const vz0 = frontZ;
@@ -1193,10 +1195,10 @@ export function tavern(b: B, seed: number): void {
   const deckY = 0.16;
   b.add(GEO.box, M.stoneDark, [vx1 - vx0, deckY, vz1 - vz0], [(vx0 + vx1) / 2, 0, (vz0 + vz1) / 2]);
   b.add(GEO.box, M.plank, [vx1 - vx0 + 0.04, 0.035, vz1 - vz0 + 0.04], [(vx0 + vx1) / 2, deckY, (vz0 + vz1) / 2]);
-  // Taş basamaklar (veranda ortası)
-  b.add(GEO.box, M.stone, [0.46, deckY * 0.65, 0.14], [-0.34, 0, vz1 + 0.07]);
-  b.add(GEO.box, M.stoneDark, [0.46, deckY * 0.32, 0.12], [-0.34, 0, vz1 + 0.19]);
-  // Veranda korkulukları
+  // Taş basamaklar (ortalı kapıyla tam hizalı)
+  b.add(GEO.box, M.stone, [0.46, deckY * 0.65, 0.14], [lower.x, 0, vz1 + 0.07]);
+  b.add(GEO.box, M.stoneDark, [0.46, deckY * 0.32, 0.12], [lower.x, 0, vz1 + 0.19]);
+  // Veranda korkulukları (kapı hizasında açık geçiş)
   const rail = (x0: number, z0: number, x1: number, z1: number) => {
     stick(b, M.woodDark, 0.045, [x0, deckY, z0], [x0, deckY + 0.3, z0]);
     stick(b, M.woodDark, 0.045, [x1, deckY, z1], [x1, deckY + 0.3, z1]);
@@ -1204,10 +1206,10 @@ export function tavern(b: B, seed: number): void {
     stick(b, M.wood, 0.03, [x0, deckY + 0.14, z0], [x1, deckY + 0.14, z1]);
   };
   rail(vx0 + 0.04, vz0 + 0.04, vx0 + 0.04, vz1 - 0.04);
-  rail(vx0 + 0.04, vz1 - 0.04, -0.6, vz1 - 0.04);
-  rail(-0.08, vz1 - 0.04, vx1 - 0.04, vz1 - 0.04);
+  rail(vx0 + 0.04, vz1 - 0.04, lower.x - 0.26, vz1 - 0.04);
+  rail(lower.x + 0.26, vz1 - 0.04, vx1 - 0.04, vz1 - 0.04);
 
-  // Verandada iki masa, tabureler, ekmek ve bira kupaları
+  // Verandada iki masa, tabureler, ekmek ve bira kupaları (kapının iki yanında)
   const table = (tx: number, tz: number) => {
     b.add(GEO.box, M.plank, [0.42, 0.035, 0.24], [tx, deckY + 0.25, tz]);
     for (const ex of [-0.17, 0.17]) for (const ez of [-0.08, 0.08]) b.add(GEO.box, M.woodDark, [0.03, 0.25, 0.03], [tx + ex, deckY + 0.03, tz + ez]);
@@ -1216,8 +1218,8 @@ export function tavern(b: B, seed: number): void {
     b.add(GEO.cyl6, M.woodDark, [0.1, 0.14, 0.1], [tx - 0.1, deckY + 0.03, tz + 0.18]);
     b.add(GEO.cyl6, M.woodDark, [0.1, 0.14, 0.1], [tx + 0.12, deckY + 0.03, tz + 0.18]);
   };
-  table(-0.88, 0.48);
-  table(0.22, 0.54);
+  table(-0.9, 0.48);
+  table(0.32, 0.5);
 
   // ---------- Sağda (+x) kapalı fıçı sundurması ----------
   const px0 = sideX;
@@ -1245,13 +1247,13 @@ export function tavern(b: B, seed: number): void {
   barrelProp(b, px0 + 0.38, pz1 - 0.22, 0.24);
   barrelProp(b, -1.36, 0.56, 0.24);
 
-  // At yalağı ve bağlama direği (ön-sağ)
+  // At yalağı ve bağlama direği (ön-sağ, basamaktan uzakta)
   const trx = 0.92;
   const trz = 0.82;
   b.add(GEO.box, M.wood, [0.46, 0.15, 0.2], [trx, 0.05, trz]);
   b.add(GEO.box, M.water, [0.38, 0.015, 0.14], [trx, 0.19, trz]);
-  for (const e of [-0.22, 0.22]) stick(b, M.woodDark, 0.04, [0.22 + e, 0, 0.94], [0.22 + e, 0.34, 0.94]);
-  stick(b, M.wood, 0.035, [-0.04, 0.3, 0.94], [0.48, 0.3, 0.94]);
+  for (const e of [-0.2, 0.2]) stick(b, M.woodDark, 0.04, [0.36 + e, 0, 0.94], [0.36 + e, 0.34, 0.94]);
+  stick(b, M.wood, 0.035, [0.14, 0.3, 0.94], [0.58, 0.3, 0.94]);
 }
 
 /**
@@ -1277,37 +1279,37 @@ export function mill(b: B, seed: number): void {
     stick(b, M.timber, 0.065, [Math.cos(a) * 0.64, 0.96, Math.sin(a) * 0.64], [Math.cos(a) * 0.58, 1.98, Math.sin(a) * 0.58]);
   }
   b.add(GEO.cyl, M.timber, [1.3, 0.07, 1.3], [0, 1.92, 0]);
-  // Üst pencereler
-  windowUnit(b, 0, 1.32, 0.62, 'z', 1, 0.68);
-  windowUnit(b, 0.62, 1.32, 0, 'x', 1, 0.68);
+  // Üst pencereler (yükleme sundurmasının üstünde, açık)
+  windowUnit(b, 0, 1.54, 0.62, 'z', 1, 0.66);
+  windowUnit(b, 0.62, 1.54, 0, 'x', 1, 0.66);
 
   // Konik pedavra çatı başlığı (katmanlı koniler ve külah)
   b.add(GEO.cone, M.shingleDark, [1.56, 0.52, 1.56], [0, 1.94, 0]);
   b.add(GEO.cone, M.shingle, [1.32, 0.52, 1.32], [0, 2.24, 0]);
   b.add(GEO.cone, M.shingleDark, [0.96, 0.44, 0.96], [0, 2.54, 0]);
   b.add(GEO.cone, M.iron, [0.24, 0.22, 0.24], [0, 2.92, 0]);
-  // Kanat mili yatağı (+z yüzünde)
-  b.add(GEO.box, M.timber, [0.34, 0.36, 0.38], [0, 2.02, 0.62]);
+  // Kanat mili yatağı (+z yüzünde, yükseltilmiş)
+  b.add(GEO.box, M.timber, [0.34, 0.36, 0.38], [0, 2.2, 0.62]);
   // Arka yönlendirme direği (kuyruk kirişi)
   stick(b, M.timber, 0.06, [0, 2.25, -0.56], [0, 2.38, -1.24]);
   stick(b, M.rope, 0.015, [0, 2.36, -1.2], [0, 1.0, -1.0]);
 
-  // ---------- Ön kapı sundurması ve değirmen taşı ----------
-  doorUnit(b, -0.26, 0.14, 0.72, 0.6);
-  b.add(GEO.box, M.stone, [0.46, 0.12, 0.26], [-0.26, 0, 0.85]);
-  b.add(GEO.box, M.plank, [0.64, 0.04, 0.42], [-0.26, 0.84, 0.86], 0, 0.34);
-  for (const e of [-0.28, 0.28]) stick(b, M.timber, 0.04, [-0.26 + e, 0.62, 0.72], [-0.26 + e, 0.82, 1.0]);
+  // ---------- Ön kapı sundurması (kanatlardan açıkta) ve değirmen taşı ----------
+  doorUnit(b, -0.26, 0.14, 0.72, 0.56);
+  b.add(GEO.box, M.stone, [0.46, 0.12, 0.24], [-0.26, 0, 0.84]);
+  b.add(GEO.box, M.plank, [0.56, 0.04, 0.26], [-0.26, 0.76, 0.8], 0, 0.32);
+  for (const e of [-0.24, 0.24]) stick(b, M.timber, 0.036, [-0.26 + e, 0.58, 0.72], [-0.26 + e, 0.75, 0.9]);
   // Duvara dayalı büyük yuvarlak değirmen taşı
   b.add(GEO.cyl, M.stone, [0.58, 0.13, 0.58], [0.34, 0.29, 0.84], 0.25, Math.PI / 2);
   b.add(GEO.cyl, M.charred, [0.16, 0.15, 0.16], [0.34, 0.29, 0.84], 0.25, Math.PI / 2);
 
-  // ---------- Sağda (+x) yükseltilmiş yükleme iskelesi ----------
+  // ---------- Sağda (+x) yükseltilmiş yükleme iskelesi (üst pencereyi engellemez) ----------
   const px0 = 0.64;
   const px1 = 1.36;
   const pz0 = -0.34;
   const pz1 = 0.58;
-  const deckY = 0.34;
-  const postH = 0.86;
+  const deckY = 0.32;
+  const postH = 0.72;
   b.add(GEO.box, M.plank, [px1 - px0, 0.05, pz1 - pz0], [(px0 + px1) / 2, deckY, (pz0 + pz1) / 2]);
   for (const px of [px0 + 0.06, px1 - 0.06]) {
     for (const pz of [pz0 + 0.06, pz1 - 0.06]) {
@@ -1571,7 +1573,7 @@ export function tradingPost(b: B, seed: number): void {
   stick(b, M.rope, 0.015, [cx + 0.56, top + 1.1, cz], [cx + 0.56, top + 0.44, cz]);
   crateProp(b, cx + 0.56, cz, 0.28, top + 0.16, 0.2);
 
-  // ---------- Ön yükleme iskelesi (+z) ----------
+  // ---------- Ön yükleme iskelesi (+z, kapı önü ve merdiven hizası tamamen açık) ----------
   const dx0 = -1.24;
   const dx1 = 0.26;
   const dz0 = frontZ;
@@ -1579,14 +1581,14 @@ export function tradingPost(b: B, seed: number): void {
   const deckY = 0.22;
   b.add(GEO.box, M.plank, [dx1 - dx0, 0.05, dz1 - dz0], [(dx0 + dx1) / 2, deckY, (dz0 + dz1) / 2]);
   for (const px of [dx0 + 0.06, (dx0 + dx1) / 2, dx1 - 0.06]) b.add(GEO.box, M.woodDark, [0.07, deckY, 0.07], [px, 0, dz1 - 0.06]);
-  // Merdiven (+x ucunda)
-  for (let i = 0; i < 3; i++) b.add(GEO.box, M.plank, [0.36, 0.035, 0.1], [dx1 - 0.24, deckY - 0.06 - i * 0.07, dz1 + 0.06 + i * 0.1]);
-  // İskele üstünde ve önünde mallar: sandıklar, çuvallar, fıçılar, balyalar, fener direği
-  crateProp(b, -1.02, dz0 + 0.24, 0.28, deckY + 0.05, 0.1);
-  crateProp(b, -0.58, dz1 - 0.22, 0.26, deckY + 0.05, -0.15);
-  sackProp(b, -0.82, dz0 + 0.46, 0.2, 0.4, deckY + 0.05);
-  barrelProp(b, -0.14, dz0 + 0.24, 0.22);
-  barrelProp(b, 0.08, dz0 + 0.34, 0.22);
+  // Merdiven (kapıyla tam hizalı)
+  for (let i = 0; i < 3; i++) b.add(GEO.box, M.plank, [0.42, 0.035, 0.1], [body.x, deckY - 0.06 - i * 0.07, dz1 + 0.06 + i * 0.1]);
+  // İskele üstünde ve önünde mallar: kapının sol ve sağ yanlarına toplanmış
+  crateProp(b, -1.04, dz0 + 0.22, 0.26, deckY + 0.05, 0.1);
+  crateProp(b, -1.02, dz1 - 0.2, 0.24, deckY + 0.05, -0.15);
+  sackProp(b, -0.82, dz0 + 0.46, 0.18, 0.4, deckY + 0.05);
+  barrelProp(b, 0.06, dz0 + 0.24, 0.2);
+  barrelProp(b, 0.08, dz1 - 0.22, 0.2);
   // Renkli kumaş balyaları (ön-sol yerde)
   b.add(GEO.box, M.canvasRed, [0.32, 0.14, 0.24], [-1.02, 0, 1.04], 0.1);
   b.add(GEO.box, M.cheese, [0.28, 0.13, 0.22], [-1.02, 0.14, 1.04], -0.1);
@@ -1676,9 +1678,10 @@ export function school(b: B, seed: number): void {
     seed,
   );
 
-  // Pencereler ve kapı
-  doorUnit(b, body.x + 0.36, body.base, frontZ, 0.6);
-  windowUnit(b, body.x - 0.42, body.base + 0.3, frontZ, 'z', 1, 0.78);
+  // Pencereler ve kapı (kapı veranda merdiveniyle hizalı)
+  const doorX = body.x + 0.12;
+  doorUnit(b, doorX, body.base, frontZ, 0.6);
+  windowUnit(b, body.x - 0.48, body.base + 0.3, frontZ, 'z', 1, 0.78);
   windowUnit(b, sideX, body.base + 0.3, body.z - 0.28, 'x', 1, 0.78);
   windowUnit(b, sideX, body.base + 0.3, body.z + 0.28, 'x', 1, 0.78);
 
@@ -1703,11 +1706,11 @@ export function school(b: B, seed: number): void {
   const postH = 0.74;
   b.add(GEO.box, M.stoneDark, [vx1 - vx0, deckY, vz1 - vz0], [(vx0 + vx1) / 2, 0, (vz0 + vz1) / 2]);
   b.add(GEO.box, M.plank, [vx1 - vx0 + 0.04, 0.035, vz1 - vz0 + 0.04], [(vx0 + vx1) / 2, deckY, (vz0 + vz1) / 2]);
-  // Taş basamaklar (ortada)
-  b.add(GEO.box, M.stone, [0.52, deckY * 0.68, 0.15], [body.x + 0.04, 0, vz1 + 0.075]);
-  b.add(GEO.box, M.stoneDark, [0.52, deckY * 0.34, 0.14], [body.x + 0.04, 0, vz1 + 0.21]);
-  // Veranda direkleri ve kiriş
-  for (const px of [vx0 + 0.06, body.x - 0.28, body.x + 0.38, vx1 - 0.06]) {
+  // Taş basamaklar (kapıyla tam hizalı)
+  b.add(GEO.box, M.stone, [0.52, deckY * 0.68, 0.15], [doorX, 0, vz1 + 0.075]);
+  b.add(GEO.box, M.stoneDark, [0.52, deckY * 0.34, 0.14], [doorX, 0, vz1 + 0.21]);
+  // Veranda direkleri (kapının iki yanında) ve kiriş
+  for (const px of [vx0 + 0.06, doorX - 0.32, doorX + 0.32, vx1 - 0.06]) {
     stick(b, M.timber, 0.065, [px, deckY, vz1 - 0.05], [px, deckY + postH, vz1 - 0.05]);
   }
   stick(b, M.timber, 0.06, [vx0, deckY + postH - 0.03, vz1 - 0.05], [vx1, deckY + postH - 0.03, vz1 - 0.05]);
@@ -1729,19 +1732,19 @@ export function school(b: B, seed: number): void {
     seed + 6,
   );
 
-  // Verandada iki öğrenci sırası, kitaplar ve öğretmen kürsüsü
-  for (const dx of [-0.72, -0.22]) {
-    b.add(GEO.box, M.plank, [0.38, 0.035, 0.22], [dx, deckY + 0.26, vz0 + 0.34]);
-    for (const e of [-0.14, 0.14]) b.add(GEO.box, M.woodDark, [0.035, 0.26, 0.18], [dx + e, deckY + 0.03, vz0 + 0.34]);
-    b.add(GEO.box, M.wood, [0.36, 0.14, 0.12], [dx, deckY + 0.03, vz0 + 0.52]);
+  // Verandada iki öğrenci sırası (solda) ve öğretmen kürsüsü (sağda — kapı önü tamamen açık)
+  for (const dx of [-0.84, -0.44]) {
+    b.add(GEO.box, M.plank, [0.34, 0.035, 0.22], [dx, deckY + 0.26, vz0 + 0.34]);
+    for (const e of [-0.13, 0.13]) b.add(GEO.box, M.woodDark, [0.035, 0.26, 0.18], [dx + e, deckY + 0.03, vz0 + 0.34]);
+    b.add(GEO.box, M.wood, [0.32, 0.14, 0.12], [dx, deckY + 0.03, vz0 + 0.52]);
     // Kitaplar ve parşömen
-    b.add(GEO.box, M.canvasRed, [0.12, 0.035, 0.09], [dx + 0.08, deckY + 0.295, vz0 + 0.34]);
-    b.add(GEO.box, M.whitewash, [0.14, 0.02, 0.1], [dx - 0.08, deckY + 0.295, vz0 + 0.34]);
+    b.add(GEO.box, M.canvasRed, [0.11, 0.035, 0.09], [dx + 0.07, deckY + 0.295, vz0 + 0.34]);
+    b.add(GEO.box, M.whitewash, [0.13, 0.02, 0.1], [dx - 0.07, deckY + 0.295, vz0 + 0.34]);
   }
-  // Öğretmen kürsüsü (sağda)
-  b.add(GEO.box, M.wood, [0.22, 0.36, 0.2], [0.64, deckY + 0.03, vz0 + 0.44]);
-  b.add(GEO.box, M.plank, [0.28, 0.035, 0.24], [0.64, deckY + 0.39, vz0 + 0.44], 0, 0.2);
-  b.add(GEO.box, M.whitewash, [0.16, 0.02, 0.12], [0.64, deckY + 0.43, vz0 + 0.44], 0, 0.2);
+  // Öğretmen kürsüsü (sağda, kapıdan açıkta)
+  b.add(GEO.box, M.wood, [0.22, 0.36, 0.2], [0.66, deckY + 0.03, vz0 + 0.44]);
+  b.add(GEO.box, M.plank, [0.28, 0.035, 0.24], [0.66, deckY + 0.39, vz0 + 0.44], 0, 0.2);
+  b.add(GEO.box, M.whitewash, [0.16, 0.02, 0.12], [0.66, deckY + 0.43, vz0 + 0.44], 0, 0.2);
 
   // ---------- Sağ bahçe (+x): alfabe tahtası, kum masası, bank ve fıçı ----------
   const ex = 1.14;
@@ -1918,7 +1921,7 @@ export function market(b: B, seed: number): void {
   barrelProp(b, 1.76, 0.44, 0.24);
   barrelProp(b, 0.42, 1.18, 0.24);
   benchProp(b, -0.18, 1.18, false, false);
-  wheelbarrow(b, 0.36, 0.42, 0.8, M.apple);
+  wheelbarrow(b, -0.32, -0.26, 0.55, M.apple);
 }
 
 /**

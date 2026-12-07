@@ -266,18 +266,18 @@ function modelFor(type: BuildingType, r: Rect, bd: Building, map: WorldMap, b: B
     case 'mill': {
       mill(b, bd.id);
       const hub = new THREE.Group();
-      hub.position.set(0, 2.2, 0.85);
+      hub.position.set(0, 2.38, 0.84);
       hub.userData.anim = 'spin';
       const blade = new THREE.Mesh(GEO.box, M.canvas);
       for (let i = 0; i < 4; i++) {
         const arm = new THREE.Group();
         arm.rotation.z = (i * Math.PI) / 2;
         const spar = new THREE.Mesh(GEO.box, M.woodDark);
-        spar.scale.set(0.07, 1.55, 0.05);
+        spar.scale.set(0.07, 1.28, 0.05);
         spar.userData.sharedGeometry = true;
         const sail = blade.clone();
-        sail.scale.set(0.32, 1.2, 0.03);
-        sail.position.set(0.19, 0.34, 0);
+        sail.scale.set(0.3, 0.96, 0.03);
+        sail.position.set(0.18, 0.28, 0);
         sail.userData.sharedGeometry = true;
         spar.castShadow = sail.castShadow = true;
         arm.add(spar, sail);
