@@ -47,8 +47,17 @@ export const FORESTER_RADIUS = 10;
 export const FORESTER_TILES_PER_DAY = 0.25;
 /** Fidanın kesilebilir ağaca dönüşme süresi (yıl). GDD: 4–6 yıl. */
 export const SAPLING_YEARS = 5;
-/** Kesilen ormanın kendiliğinden geri gelmesi (yıl). Ormancı bu süreyi beklemeden diker. */
-export const NATURAL_REGROWTH_YEARS = 30;
+/**
+ * Kesilen ormanın kendiliğinden geri gelmesi (yıl aralığı; her karo için tohumdan seçilir).
+ * Ormancı bu süreyi beklemeden diker. M11: 30 yıldan 10–15 yıla indi.
+ */
+export const NATURAL_REGROWTH_YEARS: readonly [number, number] = [10, 15];
+/**
+ * Ormanın yayılması (M11): her ilkbahar, en az `neighbors` olgun ağaca komşu boş ya da kesik
+ * çimen karo `chance` olasılıkla kendiliğinden fidanlanır. Fidan SAPLING_YEARS'ta büyür; kenar
+ * karoları ortalama ~13 yılda ağaçlanır. Komşu şartı açık çayırların ormana dönmesini engeller.
+ */
+export const FOREST_SPREAD = { neighbors: 3, chance: 0.12 } as const;
 
 // ---------- Yabani yiyecek, av, balık ----------
 /** Toplayıcının çalıştığı yarıçap ve tam verim için gereken ağaçlı karo. */
@@ -82,6 +91,12 @@ export const SOIL_CONDITION_MIN = 0.5;
 /** Oyuncunun çizdiği tarla boyutu sınırları (karo). */
 export const FIELD_MIN_SIZE = 4;
 export const FIELD_MAX_SIZE = 12;
+/**
+ * Modüler tarla (M11 aşama 3): oyuncu karo karo boyar, komşu tarlaya boyanan karolar ona katılır.
+ * Yeni tarla en az `FIELD_MIN_TILES`, bir tarla en çok `FIELD_MAX_TILES` karo olur.
+ */
+export const FIELD_MIN_TILES = 16;
+export const FIELD_MAX_TILES = 144;
 /** Tarlada işçi sınırı: her bu kadar karo için bir çiftçi. */
 export const FIELD_TILES_PER_WORKER = 16;
 /** Tarla maliyeti: her bu kadar karo için 1 kütük (çit ve sınır taşları). */
@@ -94,9 +109,33 @@ export const ALERT_FOOD_CRITICAL_MONTHS = 2;
 export const ALERT_FOOD_LOW_MONTHS = 6;
 /** Depo doluluğu bu oranı geçerse uyarı. */
 export const ALERT_STORAGE_FULL = 0.95;
+/** Ürün yığını kapasitesinin bu oranına gelince "ürün taşınmayı bekliyor" uyarısı (M11). */
+export const ALERT_PILE_FULL = 0.9;
 /** Bu kadar hasta olunca uyarı (salgın her zaman kritik). */
 export const ALERT_SICK = 3;
 /** Ortalama mutluluk bunun altına inerse uyarı. */
 export const ALERT_UNHAPPY = 40;
 /** Grafikler için tutulan aylık örnek sayısı (10 yıl). Daha eskisi yıllık örneklerde kalır. */
 export const HISTORY_MONTHS = 120;
+
+// ---------- Taş ve maden yatakları (M11 aşama 3, GDD 22.1) ----------
+/**
+ * Taş ocağı kayalığın, demir madeni demir damarının üstüne kurulur ve kaynağı o yataktan alır.
+ * Yatak: binanın altındaki ve çevresinde `reach` karo içindeki kaya (ya da damar) karoları.
+ * Her karonun taşı/cevheri sınırlıdır; tükenince ocak yeni bir yatağa taşınmalıdır.
+ */
+export const DEPOSIT = {
+  /** Bir kaya karosundaki taş. */
+  stonePerTile: 300,
+  /** Bir damar karosundaki demir cevheri. */
+  orePerTile: 200,
+  /** Binanın kenarından kaç karo öteye kadar kazılır. */
+  reach: 2,
+  /** Taş ocağının altında en az bu kadar kaya karosu olmalı. */
+  minRockTiles: 3,
+  /** Madenin altında en az bu kadar damar karosu olmalı. */
+  minOreTiles: 2,
+} as const;
+
+/** Bina kartındaki üretim geçmişinde tutulan ay sayısı (M11 aşama 6). */
+export const OUTPUT_LOG_MONTHS = 12;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BUILDINGS, type BuildingType } from '../data/buildings';
 import { TERRAIN } from '../data/map';
-import { inBounds, tileIndex, type WorldMap } from '../sim/map';
+import { inBounds, mapSize, tileIndex, type WorldMap } from '../sim/map';
 import { buildingRect, type Rect } from '../sim/placement';
 import type { Building, GameState } from '../sim/state';
 import { tileToWorldX, tileToWorldZ } from './coords';
@@ -17,6 +17,7 @@ import {
   granary,
   hunterCabin,
   quarry,
+  smallGranary,
   stockpile,
   storehouse,
   townSquare,
@@ -313,6 +314,9 @@ function modelFor(type: BuildingType, r: Rect, bd: Building, map: WorldMap, b: B
     case 'stockpile':
       stockpile(b, bd.id);
       break;
+    case 'small_granary':
+      smallGranary(b, bd.id);
+      break;
     case 'storehouse':
       storehouse(b, bd.id);
       break;
@@ -400,6 +404,10 @@ function modelFor(type: BuildingType, r: Rect, bd: Building, map: WorldMap, b: B
 }
 
 function fieldModel(b: B, w: number, d: number, bd: Building): void {
+  if (bd.mask) {
+    maskedField(b, w, d, bd);
+    return;
+  }
   const f = bd.field;
   b.add(GEO.box, f && f.stage !== 'fallow' ? M.soil : M.soilFallow, [w - 0.15, 0.04, d - 0.15]);
   // Sınır taşları
@@ -425,6 +433,42 @@ function fieldModel(b: B, w: number, d: number, bd: Building): void {
       for (let j = 0; j < per; j++) {
         const s = ripe ? 0.36 : 0.24;
         b.add(GEO.ico, mat, [s, s * 0.7, s], [-w / 2 + 0.5 + j * ((w - 1) / Math.max(1, per - 1)), 0.03, -d / 2 + 0.4 + i * 0.5]);
+      }
+    }
+  }
+}
+
+/**
+ * Modüler tarla (M11 aşama 3): her boyanan karoya toprak, ekili karolara iki sıra ekin.
+ * Ekili pay karoların sırasıyla dolar (ekim ve hasat tarlada ilerliyormuş gibi görünür).
+ */
+function maskedField(b: B, w: number, d: number, bd: Building): void {
+  const f = bd.field;
+  const s = mapSize();
+  const sown = f && f.stage !== 'fallow';
+  const local = bd.mask!.map((i) => [(i % s) - bd.x - w / 2 + 0.5, Math.floor(i / s) - bd.y - d / 2 + 0.5] as const);
+  for (const [x, z] of local) {
+    b.add(GEO.box, sown ? M.soil : M.soilFallow, [1.0, 0.04, 1.0], [x, 0, z]);
+    if (sown && bd.complete) for (const dz of [-0.25, 0.25]) b.add(GEO.box, M.furrow, [0.9, 0.05, 0.12], [x, 0.02, z + dz]);
+  }
+  if (!f || !bd.complete) return;
+  const standing = Math.max(0, Math.min(local.length, Math.round(f.sownTiles - f.harvestedTiles)));
+  if (standing <= 0) return;
+  const ripe = f.stage === 'ripe';
+  const height = f.stage === 'fallow' ? 0.05 : ripe ? 0.5 : 0.28;
+  const grain = f.crop === 'wheat' || f.crop === 'barley';
+  const mat = grain
+    ? f.crop === 'wheat'
+      ? ripe ? M.wheatRipe : M.wheatGreen
+      : ripe ? M.barleyRipe : M.barleyGreen
+    : ripe ? M.vegRipe : M.vegGreen;
+  for (let k = 0; k < standing; k++) {
+    const [x, z] = local[k]!;
+    for (const dz of [-0.25, 0.25]) {
+      if (grain) b.add(GEO.prism, mat, [0.9, height, 0.34], [x, 0.03, z + dz]);
+      else {
+        const sz = ripe ? 0.36 : 0.24;
+        for (const dx of [-0.25, 0.25]) b.add(GEO.ico, mat, [sz, sz * 0.7, sz], [x + dx, 0.03, z + dz]);
       }
     }
   }
@@ -633,7 +677,7 @@ function signature(b: Building): string {
   const f = b.field;
   const field = f ? `${f.crop}|${f.stage}|${Math.round(f.sownTiles / 4)}|${Math.round(f.harvestedTiles / 4)}` : '';
   const grown = b.type === 'orchard' ? Math.round(b.stock * 5) : '';
-  return `${b.type}|${b.x}|${b.y}|${b.w}|${b.h}|${b.rot}|${progress}|${field}|${b.burning > 0 ? 'fire' : ''}|${grown}|${b.upgrade ? 'up' : ''}`;
+  return `${b.type}|${b.x}|${b.y}|${b.w}|${b.h}|${b.mask ? b.mask.length + ':' + b.mask.reduce((h, i) => (h * 31 + i) | 0, 7) : ''}|${b.rot}|${progress}|${field}|${b.burning > 0 ? 'fire' : ''}|${grown}|${b.upgrade ? 'up' : ''}`;
 }
 
 /**

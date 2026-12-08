@@ -122,6 +122,7 @@ export function storeBuildings(state: GameState): Building[] {
 export function accepts(b: Building, res: ResourceId): boolean {
   const s = BUILDINGS[b.type].storage;
   if (!s) return false;
+  if (s.only) return s.only.includes(res);
   return s.kind === 'general' || (s.kind === 'food') === isFood(res);
 }
 

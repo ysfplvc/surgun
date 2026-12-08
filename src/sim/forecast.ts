@@ -1,4 +1,6 @@
 import { TICKS_PER_DAY } from '../data/calendar';
+import { buildingRect } from './placement';
+import { depositKind, depositLeft } from './deposits';
 import { BUILDINGS } from '../data/buildings';
 import { DAYS_PER_YEAR, MONTHS } from '../data/calendar';
 import {
@@ -19,10 +21,14 @@ import {
 } from '../data/population';
 import { dateFromTick } from './calendar';
 import { ageOf, foodMonthsLeft } from './queries';
-import type { GameState } from './state';
+import type { Building, GameState } from './state';
 import { storageUse } from './storage';
 import { averageHappiness } from './systems/happiness';
 import { canWork } from './systems/workforce';
+import { JOBS } from '../data/jobs';
+import { ALERT_PILE_FULL } from '../data/economy';
+import type { ResourceId } from '../data/resources';
+import { pileCapacity } from './systems/agents';
 
 /**
  * Oyuncuya görünen tahminler (GDD 17.3) ve uyarılar (GDD 18).
@@ -107,6 +113,57 @@ export interface Alert {
   params?: Record<string, string | number>;
 }
 
+/**
+ * İş yeri uyarıları (M11): işçisi eksik binalar, girdi malı biten atölyeler, ürünü taşınmadığı
+ * için duran binalar, genel işçi ve depocu kalmaması. Bina adı `place` parametresinde (metin
+ * anahtarı) verilir; birden çok bina varsa ilki ve sayısı.
+ */
+function workplaceAlerts(state: GameState, alerts: Alert[], idle: number): void {
+  const staff = new Map<number, number>();
+  for (const c of state.citizens) if (c.jobBuildingId !== null) staff.set(c.jobBuildingId, (staff.get(c.jobBuildingId) ?? 0) + 1);
+  const short: Building[] = [];
+  const starved: Building[] = [];
+  const blocked: Building[] = [];
+  const depleted: Building[] = [];
+  let haulers = 0;
+  for (const b of state.buildings) {
+    if (!b.complete) continue;
+    const id = BUILDINGS[b.type].job;
+    if (!id) continue;
+    const have = staff.get(b.id) ?? 0;
+    if (id === 'hauler') haulers += have;
+    if (b.desiredWorkers > have) short.push(b);
+    const deposit = depositKind(b.type);
+    if (deposit && depositLeft(state, buildingRect(b), deposit) < 1) depleted.push(b);
+    if (have === 0) continue;
+    const def = JOBS[id];
+    if (def.input) {
+      const inputs = [...Object.keys(def.input), ...Object.keys(def.altInput ?? {})] as ResourceId[];
+      const main = Object.keys(def.input) as ResourceId[];
+      const empty = main.every((r) => (b.input?.[r] ?? 0) < (def.input![r] ?? 0) * 0.5);
+      if (empty && inputs.every((r) => state.resources[r] < 1 && (b.input?.[r] ?? 0) < 1)) starved.push(b);
+    }
+    if (b.pile) {
+      for (const k in b.pile) {
+        const r = k as ResourceId;
+        if ((b.pile[r] ?? 0) >= pileCapacity(b, r) * ALERT_PILE_FULL) {
+          blocked.push(b);
+          break;
+        }
+      }
+    }
+  }
+  const named = (key: string, list: Building[]) => {
+    if (list.length === 0) return;
+    alerts.push({ key: list.length > 1 ? `${key}Many` : key, level: 'warning', params: { place: BUILDINGS[list[0]!.type].nameKey, count: list.length - 1 } });
+  };
+  named('alert.noWorkers', short);
+  named('alert.noInput', starved);
+  named('alert.pileFull', blocked);
+  named('alert.depleted', depleted);
+  if (idle === 0 && haulers === 0 && state.citizens.length >= 20) alerts.push({ key: 'alert.noHaulers', level: 'warning' });
+}
+
 /** Şu an geçerli uyarılar, önce kritikler. */
 export function activeAlerts(state: GameState, f: Forecast = forecast(state)): Alert[] {
   const alerts: Alert[] = [];
@@ -152,6 +209,8 @@ export function activeAlerts(state: GameState, f: Forecast = forecast(state)): A
   if (idle === 0 && !builders && state.buildings.some((b) => !b.complete || b.upgrade)) {
     alerts.push({ key: 'alert.noBuilders', level: 'warning' });
   }
+
+  workplaceAlerts(state, alerts, idle);
 
   // M5: salgın, yangın, mutsuzluk
   const burning = state.buildings.filter((b) => b.burning > 0).length;

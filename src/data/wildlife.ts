@@ -44,6 +44,11 @@ export const HERD_ARRIVAL_CHANCE = 0.25;
 export const HERD_ARRIVAL_SIZE = 0.3;
 /** Avcının sürü aradığı yarıçap (karo). */
 export const HUNT_RADIUS = 24;
+/**
+ * Sürdürülebilir av (M11): avcı sürüyü kapasitesinin bu oranının altına indirmez. Lojistik
+ * büyüme yarı dolulukta en hızlıdır; av bu yüzden sınırlı kalır ama bitmez.
+ */
+export const HUNT_QUOTA = 0.5;
 
 /** Balık sürüsü: n birim balık (gıda birimi). */
 export const FISH_SCHOOL = {
@@ -58,6 +63,8 @@ export const FISH_SCHOOL = {
   /** Balıkçının sürü aradığı yarıçap (karo). */
   radius: 12,
   min: 5,
+  /** Sürdürülebilir av: balıkçı sürüyü kapasitesinin bu oranının altına indirmez. */
+  quota: 0.5,
 } as const;
 /** Balık sürülerinin büyüdüğü aylar (0 = Mart … 8 = Kasım). */
 export const FISH_BREED_MONTHS: readonly number[] = [0, 1, 2, 3, 4, 5, 6, 7, 8];

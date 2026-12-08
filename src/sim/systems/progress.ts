@@ -1,5 +1,5 @@
 import { BUILDINGS, type BuildingType } from '../../data/buildings';
-import { TICKS_PER_DAY, TICKS_PER_MONTH, TICKS_PER_YEAR } from '../../data/calendar';
+import { MONTHS, TICKS_PER_DAY, TICKS_PER_MONTH, TICKS_PER_YEAR } from '../../data/calendar';
 import { CROPS } from '../../data/crops';
 import { JOBS } from '../../data/jobs';
 import { ANIMALS } from '../../data/livestock';
@@ -26,6 +26,7 @@ import {
   PUPILS_PER_TEACHER,
   SCHOOL_DAYS_TO_GRADUATE,
   SCHOOL_MIN_AGE,
+  SCHOOL_SESSION,
   SUPPLIES_CLOTHES,
   SUPPLIES_TOOLS,
   TAX_FAIL_PENALTY,
@@ -41,7 +42,7 @@ import { newId } from '../entities';
 import { addLog } from '../log';
 import { buildingLock, canAdvanceTier, hasTech, techProblem } from '../progress';
 import { ageOf } from '../queries';
-import { nextFloat } from '../rng';
+import { hashFloat, nextFloat } from '../rng';
 import type { Decision, GameState, LordRequest } from '../state';
 import { store } from '../storage';
 import { dietVariety } from './consumption';
@@ -70,9 +71,17 @@ export function dailyKnowledge(state: GameState, day: WorkDay): void {
   state.progress.knowledgeTotal += points;
 }
 
-/** Günlük: okulun yarıçapındaki evlerin çocukları okula gider; yeterince okuyan mezun olur. */
+/**
+ * Günlük: okulun yarıçapındaki evlerin çocukları okula gider; yeterince okuyan mezun olur.
+ * M11 okul takvimi: yazın okul yok, ilkbahar ve sonbaharda çocuk günlerin yarısında, kışın
+ * her gün okulda. Okulda olan çocuk `inSchool` ile işaretlenir; olmayan yardım eder.
+ */
 export function dailySchool(state: GameState, day: WorkDay, coverage: ServiceCoverage): void {
+  for (const c of state.citizens) if (c.inSchool) delete c.inSchool;
   if (coverage.school.size === 0) return;
+  const session = SCHOOL_SESSION[MONTHS[day.month]!.season];
+  if (session <= 0) return;
+  const dayIndex = Math.floor(state.tick / TICKS_PER_DAY);
   let seats = 0;
   for (const b of state.buildings) if (b.type === 'school' && b.complete) seats += (day.effort.get(b.id) ?? 0) * PUPILS_PER_TEACHER;
   seats = Math.floor(seats);
@@ -85,7 +94,10 @@ export function dailySchool(state: GameState, day: WorkDay, coverage: ServiceCov
     if (age < SCHOOL_MIN_AGE || age >= AGE_WORK) continue;
     const home = homeOf.get(c.householdId) ?? null;
     if (home === null || !coverage.school.has(home)) continue;
+    // Yarım dönemde çocuk günlerin yarısında okulda (çocuğa ve güne göre deterministik).
+    if (session < 1 && hashFloat(state.seed, 8300 + c.id, dayIndex) >= session) continue;
     seats--;
+    c.inSchool = true;
     c.schooling += 1;
     if (c.schooling >= SCHOOL_DAYS_TO_GRADUATE) c.educated = true;
   }

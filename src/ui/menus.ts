@@ -170,6 +170,8 @@ export interface GameMenuActions {
   restartTutorial(): void;
   mainMenu(): void;
   resume(): void;
+  /** Rehberi açar (M11 aşama 6). */
+  openGuide(): void;
 }
 
 export class GameMenu extends Overlay {
@@ -198,6 +200,7 @@ export class GameMenu extends Overlay {
       button(t('menu.importFile'), () => fileInput.click(), 'btn btn-lg btn-wide'),
       this.stewardBtn,
       el('p', 'menu-hint', t('menu.stewardHint')),
+      button(`📖 ${t('menu.guide')}`, () => actions.openGuide(), 'btn btn-lg btn-wide'),
       button(t('menu.settings'), () => actions.openSettings(), 'btn btn-lg btn-wide'),
       button(t('menu.tutorialRestart'), () => actions.restartTutorial(), 'btn btn-lg btn-wide'),
       button(t('menu.mainMenu'), () => actions.mainMenu(), 'btn btn-lg btn-wide'),

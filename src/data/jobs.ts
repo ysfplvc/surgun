@@ -35,6 +35,7 @@ export type JobId =
   | 'tavernkeeper'
   // M6
   | 'builder'
+  | 'hauler'
   | 'herder'
   | 'orchardist'
   | 'vendor'
@@ -49,7 +50,7 @@ export type JobId =
   | 'bath_attendant';
 
 /** Doğal kaynak türü: üretim bu kaynağın durumuna bağlıdır. */
-export type NaturalSource = 'forest' | 'wild' | 'game' | 'fish' | 'herbs';
+export type NaturalSource = 'forest' | 'wild' | 'game' | 'fish' | 'herbs' | 'stone' | 'ore';
 
 export interface JobDef {
   nameKey: string;
@@ -128,6 +129,7 @@ export const JOBS: Record<JobId, JobDef> = {
     output: { stone: 1 },
     monthly: [1, 1, 1, 1, 1, 1, 1, 1, 1, 0.8, 0.8, 0.8],
     food: false,
+    source: 'stone',
     storageTrips: 2,
   },
   // Ormancının işi doğa sistemi tarafından yürütülür: fidan diker (sim/systems/nature.ts).
@@ -138,6 +140,7 @@ export const JOBS: Record<JobId, JobDef> = {
     output: { iron_ore: 0.6 },
     monthly: ALL_YEAR,
     food: false,
+    source: 'ore',
     storageTrips: 1,
   },
   // Kömürcü kütüğü kömüre çevirir; izabe ocağı yalnızca kömürle yanar (yakacak odunla demir erimez).
@@ -220,6 +223,8 @@ export const JOBS: Record<JobId, JobDef> = {
   // ---------- M6 ----------
   // İnşaatçı: emeği şantiyelere gider, genel işçiden verimlidir (sim/systems/construction.ts).
   builder: { nameKey: 'job.builder', output: {}, monthly: ALL_YEAR, food: false, storageTrips: 0 },
+  // Depocu (M11): atölyelere girdi getirir, ürün yığınlarını depoya taşır (agents.ts).
+  hauler: { nameKey: 'job.hauler', output: {}, monthly: ALL_YEAR, food: false, storageTrips: 0 },
   // Çoban: sürüye bakar; ürünü hayvan sayısına bağlıdır (sim/systems/livestock.ts).
   herder: { nameKey: 'job.herder', output: {}, monthly: ALL_YEAR, food: true, storageTrips: 1 },
   // Bahçıvan: meyve bahçesi olgunlaştıkça (3 yıl) tam verim verir.

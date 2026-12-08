@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { SeasonId } from '../data/calendar';
 import { TICKS_PER_MONTH } from '../data/calendar';
-import { SAPLING_YEARS } from '../data/economy';
+import { DEPOSIT, SAPLING_YEARS } from '../data/economy';
 import { TERRAIN } from '../data/map';
 import { mapSize } from '../sim/map';
 import { yearsToTicks } from '../sim/calendar';
@@ -181,6 +181,7 @@ export class TerrainView {
    */
   sync(state: GameState): void {
     this.wild.sync(state);
+    this.syncRocks(state);
     const felled = Object.keys(state.trees.felled);
     const planted = Object.keys(state.trees.planted);
     const key = `${state.layoutVersion}|${felled.length}|${planted.length}|${Math.floor(state.tick / TICKS_PER_MONTH)}|${state.paths?.rev ?? 0}`;
@@ -437,6 +438,37 @@ export class TerrainView {
 
   private readonly hillsMat = lambert(0xffffff, { snow: true, vertexColors: true });
 
+  /** Kaya örnekleri: ağ, karo dizinleri ve tam boy matrisler (kazıldıkça küçülür; M11 aşama 3). */
+  private readonly rockSets: { mesh: THREE.InstancedMesh; tiles: number[]; base: THREE.Matrix4[] }[] = [];
+  private rockKey = '';
+
+  /** Binanın altındaki kayaları gizler, kazılan karoların kayasını küçültür. */
+  private syncRocks(state: GameState): void {
+    const dep = state.deposits ?? {};
+    let total = 0;
+    for (const k in dep) total += dep[k]!;
+    const key = `${state.layoutVersion}|${Math.floor(total / 25)}`;
+    if (key === this.rockKey) return;
+    this.rockKey = key;
+    const occ = layoutGrids(state).occupancy;
+    const m = new THREE.Matrix4();
+    const shrink = new THREE.Matrix4();
+    for (const set of this.rockSets) {
+      set.tiles.forEach((i, n) => {
+        const per = this.map.ore[i] ? DEPOSIT.orePerTile : DEPOSIT.stonePerTile;
+        const left = Math.max(0, 1 - (dep[i] ?? 0) / per);
+        const k = occ[i] !== 0 || left <= 0 ? 0 : 0.35 + 0.65 * left;
+        shrink.makeScale(k, k, k);
+        // Ölçek karonun ortasında: taban matrisinin konumunu koruyarak küçült.
+        m.copy(set.base[n]!);
+        const pos = new THREE.Vector3().setFromMatrixPosition(m);
+        m.setPosition(0, 0, 0).premultiply(shrink).setPosition(pos);
+        set.mesh.setMatrixAt(n, m);
+      });
+      set.mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
   private buildRocks(): THREE.Group {
     const g = new THREE.Group();
     const models = rockModels();
@@ -455,6 +487,8 @@ export class TerrainView {
       const list = tiles[v]!;
       if (list.length === 0) return;
       const mesh = new THREE.InstancedMesh(geo, NATURE.rock, list.length);
+      const base: THREE.Matrix4[] = [];
+      this.rockSets.push({ mesh, tiles: list, base });
       list.forEach((i, n) => {
         const x = i % mapSize();
         const y = (i - x) / mapSize();
@@ -463,6 +497,7 @@ export class TerrainView {
         q.setFromEuler(new THREE.Euler((tileHash(x, y, 8) - 0.5) * 0.5, tileHash(x, y, 6) * 6.28, (tileHash(x, y, 15) - 0.5) * 0.5));
         s.set(k, k * 0.8, k);
         mesh.setMatrixAt(n, m.compose(p, q, s));
+        base.push(m.clone());
         // Demirli kayalar pas rengine çalar.
         mesh.setColorAt(n, this.map.ore[i] ? c.setHex(0xa48a78) : c.setScalar(0.9 + tileHash(x, y, 10) * 0.2));
       });

@@ -119,20 +119,16 @@ Her köylü ayrı bir varlık olarak simüle edilir. Mobil hedef 500 köylü, ma
 | Evre | Yaş | Tüketim (yetişkin = 1,0) | İş |
 |---|---|---|---|
 | Bebek | 0–4 | 0,4 | Yok |
-| Çocuk | 5–11 | 0,6 | Okul varsa öğrenci, yoksa küçük ev işleri |
-| Çırak | 12–15 | 0,8 | Yarım verimle çalışır veya okula devam eder |
-
-💡 **M11'de değişecek (kullanıcı kararı, 2026-12-08):**
-- **Okul çağı 5–9.** Okul yazın kapalı, ilkbahar ve sonbaharda yarım dönem, kışın tam dönem. Okul yoksa ya da okulda değilken çocuk genel işçi gibi hafif işlerde çalışır (düşük verim, küçük yük; önerilen verim ~%30).
-- **Gençlik 10–14.** Mesleğe atanabilir, çalışır (önerilen verim ~%70); evlenmez.
-- **15 ve üstü** tam çalışır ve evlenebilir (evlilik yaşı 18 → 15). Doğum için alt yaş şimdilik 18'de kalır; nüfus artışı denge koşusuyla izlenir.
-- Tüketim oranları yeni evrelere uyarlanır; mezuniyet süresi yeni okul takvimine göre yeniden ayarlanır.
-| Yetişkin | 16–54 | 1,0 | Tam verim |
+| Çocuk | 5–9 | 0,6 | Okul çağı. Okul gününde okulda; okulda değilse genel işçi gibi hafif işlerde yardım eder (%30 verim, yarım yük, el arabası ve alet yok). Mesleğe atanmaz |
+| Genç | 10–14 | 0,8 | Mesleğe atanabilir, %70 verimle çalışır; evlenmez |
+| Yetişkin | 15–54 | 1,0 | Tam verim; evlenebilir |
 | Yaşlı | 55+ | 0,8 | Verim yıl başına %3 düşer. İsterse emekli olur ve aile içinde çocuk bakımına katkı sağlar. |
+
+✅ **M11 (kullanıcı kararı, 2026-12-08):** okul yazın kapalı, ilkbahar ve sonbaharda yarım dönem (çocuk günlerin yarısında okulda), kışın tam dönem; yılda ~180 okul günü, mezuniyet 720 gün (~4 yıl). Evlilik yaşı 18 → 15. Doğum için alt yaş 18'de kaldı. Okuldaki çocuk okul binasına yürür.
 
 ### 5.3 Evlilik
 - 💡 **Koşullar:**
-  - İki taraf da en az 18 yaşında ve bekâr.
+  - İki taraf da en az 15 yaşında ve bekâr (M11; önce 18).
   - Yaş farkı en fazla 12.
   - Kardeş veya birinci derece kuzen değiller (soy ağacından kontrol edilir).
   - **Boş bir ev var.** Banished'ın nüfus freni: Doğum oranını oyuncu dolaylı olarak ev inşa ederek yönetir.
@@ -746,7 +742,8 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için (✅ Ekonomi → Tahminler, M4
 - 8x ve 16x hız (deneme için).
 - Avcı kotası: avcı, kapasitesinin yarısının altına inmiş sürüye dokunmaz; dolu sürüleri seçer. Av aşırı kullanılmadıkça bitmez.
 - Orman kendiliğinden yenilenir: olgun ağacın yanındaki boş ve kesik karolar 10–15 yılda ağaçlanır (şu an kesik karo 30 yılda, boş karo hiç). Ormancı hızlandırır.
-- Yaş evreleri ve okul takvimi (Bölüm 5.2'deki 💡 notu).
+- Yaş evreleri ve okul takvimi (Bölüm 5.2).
+- ✅ **Kodlandı (2026-12-08).** Denge (makul bot, 8 tohum × 100 yıl): 8/8 hayatta; giysisiz %28,8 → %11,8; açlık+soğuk ölümleri %44,6 → %32,0; lord istekleri %67 → %71,7 (geçti); ömür 49,1 → 47,7 (geçmiyor). 40 yıllık bir koşu nüfus artışı ve çocuk seferleri yüzünden ~2 kat yavaşladı (yol bulma ağırlıklı); duman testi süresi 120 sn'ye çıkarıldı.
 
 **Aşama 2 — Depocular ve taşıma**
 - Stok alanı ve ambara işçi (depocu) atanır. İlk görevi atölyelere girdi malı getirmek, ikincisi çıktıları depoya toplamak.
@@ -754,6 +751,8 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için (✅ Ekonomi → Tahminler, M4
 - Genel işçiler inşaat, topla/kes emirleri ve depocuların yetişemediği taşımayla uğraşır.
 - 2×2 küçük tahıl ambarı: yalnızca tahıl, tarla kenarına kurulur.
 - Uyarılar: işçi yok, girdi malı yok, depo doldu, taşınmayı bekleyen ürün birikti, genel işçi kalmadı.
+- ✅ **Kodlandı (2026-12-08):** depocu mesleği (stok alanı 2, ambar 3, depo 3, meydan 2, küçük ambar 1 işçi; hizmet yarıçapı 24 karo), üretici kuralları (tarla hariç: hasat çürümeden bitsin diye çiftçi yine taşır), küçük tahıl ambarı (2×2, 400, yalnızca buğday ve arpa), uyarılar. Bot: ürün çıkaran/girdi isteyen 6 binaya bir depocu, en çok nüfusun %5'i, gıda 6 aydan azsa hiç. Denge (makul bot, Aşama 1'e göre): 8/8 hayatta; son nüfus medyanı 134,5 → 157,5; lord istekleri %71,7 → %76,8; açlık+soğuk %32 → %29,6; ömür 47,7 → 49,5; giysisiz %11,8 → %15,8. Ölçüm (tohum 1000, 40. yıl): üreticinin yolda geçen zamanı %70,1 → %68,6, iş başında %24,8 → %26,7; yürüyüşün çoğu evden işe yol (Aşama 3, yerleşim).
+- ⏸ **Dinlenme denemesi (2026-12-08):** evde enerji dolumu yavaşlatıldı (dinlenme ~%5 → ~%14) ve emek eşikleri %10 düşürüldü; iş başında geçen zaman ~%25 azaldı, 8 köyün 1–2'si yok oldu, açlık+soğuk ölümleri %53–56'ya çıktı. Geri alındı. **Karar:** çalışma ve dinlenme süreleri olduğu gibi kalır; 12/6/6 hedefi uygulanmaz.
 - Ardından iş–dinlenme düzeni kademeli değişir: önce dinlenme ~%15, ölçülür; sonra 12/6/6 hedefi (%50 iş = iş başı + işe yürüme + taşıma; %25 ev işleri ve serbest zaman; %25 dinlenme). Emek ölçüsü köylü başına yıllık üretimi koruyacak biçimde ayarlanır; işine yakın oturan tam verimle, uzakta oturan daha düşük verimle çalışır.
 
 **Aşama 3 — Yerleşim**
@@ -763,22 +762,33 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için (✅ Ekonomi → Tahminler, M4
 - Mesafeye göre atama: işçi atanırken binaya en yakın oturan uygun köylü seçilir.
 - Depo kapsama alanı: depo yerleştirirken hizmet edeceği binalar görünür.
 - Bot yerleşimi: evleri, depoları ve atölyeleri iş kümelerinin yanına kurar.
+- ✅ **Kodlandı (2026-12-08):**
+  - Modüler tarla: `Building.mask` (boyanan karolar), `sim/fields.ts` (boyama planı), `paintField` komutu; yeni tarla en az 16, tarla en çok 144 karo; ekleme kütük ister (16 karoya 1), silme bedava; aynı ürün ve evredeki komşu tarlalar birleşir. Silinen karoyla ekili pay orantılı azalır.
+  - Taş ocağı ve maden yatağın üstüne kurulur (`onStone`/`onOre`; en az 3 kaya / 2 damar karosu, bir kenarı yürünebilir). Yatak: binanın altı ve 2 karo çevresi; kaya karosu 300 taş, damar karosu 200 cevher (`DEPOSIT`). Çıkarılan miktar `GameState.deposits`. Kaya görüntüsü kazıldıkça küçülür. Bot tükenen ocağı yıkıp yenisini kurar. (Maden damarlarını tepe eteklerine taşımak yapılmadı: oynanan arazi düz, tepeler yalnızca görsel.)
+  - Mesafeye göre atama: boş işçilerden binaya en yakın oturan seçilir (verim payı: tam verimden her %10 eksik 4 karo sayılır); ay başında iki işçi işlerini değiştirince toplam yol en az 4 karo kısalıyorsa değişir; aile, yolu en az 10 karo kısaltan küçük olmayan boş eve taşınır; yeni ve büyüyen aileler işe yakın evi seçer (`COMMUTE`).
+  - İş yeri kartında işçi uzaklıkları ve "Ev yolları" (harita katmanı `render/overlay-view.ts`); depo yerleştirirken ve seçiliyken hizmet alanı.
+  - Bot: evi çalışanları en uzaktan gelen iş yerinin yanına, depoyu depoya en uzak üreticinin yanına kurar.
+  - Ölçüm (tohum 1000, 40. yıl, makul bot): ortalama ev–iş mesafesi 56,9 → 15 karo; işçilerin yolda geçen zamanı %74,5 → %60,1. Denge (8 tohum × 100 yıl, makul bot, Aşama 2'ye göre): 8/8 hayatta; açlık+soğuk %29,6 → %2,7 (geçti); giysisiz %15,8 → %8,5; ömür 49,5 → 54,1; lord istekleri %80,2; son nüfus medyanı 143. Hâlâ geçmeyen: giysisiz (%5 altı) ve ömür (55–68).
 
 **Aşama 4 — Ticaret**
 - Ticaret itibarı: tüccarla alışveriş hacmi ve depodaki mal zenginliği itibarı artırır; itibar arttıkça tüccar daha sık gelir, daha çok mal getirir, fiyatlar biraz iyileşir.
 - Bot bir mala yatırım yapıp onu satar, eksiğini (ör. giysi) alır.
 - Denge denetimleri ithalatla karşılanan ihtiyacı da başarı sayar. Köy kendi kendine yetmek zorunda değildir.
+- ✅ **Kodlandı (2026-12-08):** itibar 0–100 = alışveriş itibarı (takas değeri × 0,04, en çok 70, ayda %3 söner; `GameState.trade`) + zenginlik (depodaki malın takas değeri / 400, en çok 30). Tam itibarda tüccar 2 kat mal getirir, fiyatlar %12 iyileşir; itibar 20'yi geçince Mayıs, Ağustos ve Kasım'da da gelebilir (`REPUTATION`). Yeni tüccar türü kumaşçı (giysi, kumaş, yün, deri). Bot: kişi başına 1 giysi hedefiyle alır, gıda 6 aydan azsa erzak alır, dokumacısı varsa yün alır; ticaret karakolu olan, 50+ nüfuslu, gıdası 8 ayı geçen köy her 50 kişiye bir (en çok 3) ek taşçıyla taşa yatırım yapar ve fazlayı satar; stok hedefini aşan öteki malları (değerlisi önce) satar, alet/giysi/ot/demir/dokuma zincirini satmaz. Denge: alet-giysi denetimi ithal payını da gösterir, üretim zinciri denetimi kullanılan (üretilen ya da ithal) alet ve giysiyi sayar, yeni "ticaret" denetimi (oyun boyunca en az 20 takas). Denge (8 tohum × 100 yıl, makul bot, Aşama 3'e göre): 8/8 hayatta; giysisiz %8,5 → %6,1 (alet %30, giysi %21 ithal); ömür 54,1 → 55,4 (geçti); açlık+soğuk %1,2; lord istekleri %81,3; medyan 195 takas. Geçmeyen tek denetim: giysisiz (%5 altı).
 
 **Aşama 5 — Köylüler ve aileler**
 - Türkçe ad ve soyadı; soyadları meslek ve lakap kökenli (Demirci, Değirmenci, Karaoğlu…). Kadın evlenince eşinin soyadını alır.
 - Köylü listesi haneye göre gruplanır (başlıkta soyadı); aileye dokununca bireyleri görünür (başka evdeki anne, baba, çocuklar dahil).
 - Yaş piramidi açılıp kapanır.
 - Köylü kartında yaşadığı ev ve çalıştığı iş yeri düğmeleri.
+- ✅ **Kodlandı (2026-12-08):** 48 erkek, 46 kadın adı; 30 meslek (Demirci, Değirmenci, Çoban…) ve 20 lakap (Uzun, Kara, Topal…) soyadı (`data/names.ts`). Evlenen kadın ve hane kocanın soyadını alır; bebek babanın soyadını taşır (dul annenin önceki çocukları kendi soyadını korur). Köy panelinde liste hanelere göre gruplanır: aile satırı (soyadı, kişi sayısı, ev) dokununca açılır; altında hanedekiler, soluk yazıyla da başka evde oturan anne, baba ve çocuklar. Aramada eşleşen aileler açık gelir. Yaş piramidi başlığa dokununca açılıp kapanır (tercih `surgun.pyramid`, varsayılan kapalı). Köylü kartında "Haritada göster" yerine "🏠 Evi" ve "🔨 İş yeri" düğmeleri: kamera binaya gider, bina kartı açılır. Denge (8 tohum × 100 yıl, makul bot): isim listesi rastgele sırayı kaydırdığı için sonuçlar biraz oynadı; giysisiz %6,1 → %3,8 (geçti), ömür 55,4 → 54,5 (sınırın hemen altında, geçmedi), açlık+soğuk %0,7. Oyun kuralı değişmedi; fark tohum gürültüsü.
 
 **Aşama 6 — Bina kartları, üretim ağacı, rehber**
 - İş yeri kartı: işçi eklerken istenirse köylü seçilir (eve yakınlığa göre sıralı); bina deposu (girdi ve çıktı miktarı); verim oranı; son 12 ayın üretimi.
 - Üretim ağacı: mal nereden gelir, neye dönüşür; mala dokununca üreten ve kullanan binalar.
 - Rehber: binalar, üretim zincirleri, oyun mekanikleri (mevsim, kiler, enerji, giysi, ticaret, nüfus). Öğretici adımlar korunur.
+- Ev kartı: evde oturanların tam listesi; kişiye dokununca köylü kartı açılır (kullanıcı isteği, 2026-12-08).
+- ✅ **Kodlandı (2026-12-08):** Ev kartında "Oturanlar" listesi (ad, yaş, meslek; dokununca köylü kartı). İş yeri kartında çalışanlar dokunulabilir satırlar (eve uzaklık karo olarak, 📌 = oyuncunun seçtiği; ✕ işten çıkarır ve istenen işçi sayısını bir azaltır). "👤 İşçi seç": eve en yakın 15 aday (meslek, uzaklık); seçilen köylü işe girer (`assignCitizen`); `Citizen.pinned` ile otomatik atama onu fazla işçi olarak en son çıkarır ve ay başı iş takasına sokmaz; bina doluysa seçilmemiş bir işçinin yerine geçer. Kartta işçi verimi (yaş, sağlık, alet, tokluk, mutluluk, eğitim ortalaması), atölye girdisi ve yığını, son 12 ayın üretimi (aylık çubuk ve mal toplamları; `Building.made` ayın üretimi, ay başında `madeLog` dizisine geçer). Rehber paneli (oyun menüsünden, ekonomi panelinden ya da H; bina kartında 📖): üretim ağacı (mal → üreten ve kullanan binalar, tarif, diğer kullanımlar; veri tablolarından türetilir), bina sayfaları (açıklama, maliyet, boyut, kademe/teknoloji, işçi, tarif, girdi/çıktı malları), "Nasıl işler" (13 başlık). Öğretici adımlar değişmedi.
 
 Her aşamadan sonra test, tip kontrolü ve denge koşusu çalıştırılır. Vardiya başına üretim artışı şimdilik yapılmaz; krize sürüklenirse kullanıcı karar verir. Giysi sorununu kullanıcı oyunda deneyerek değerlendirecek.
 
@@ -906,6 +916,12 @@ Her aşamadan sonra test, tip kontrolü ve denge koşusu çalıştırılır. Var
 - İş–dinlenme hedefi 12/6/6 (zaman oranı olarak; 1 gün 20 tick olduğu için saat olarak kurulamaz). Geçiş kademeli, depocular eklendikten sonra ölçülerek. Enerji düşüşü şimdilik değişmez.
 - Yaş evreleri: okul 5–9 (yaz yok, bahar ve güz yarım, kış tam), gençlik 10–14 (çalışır, evlenmez), 15+ çalışır ve evlenir.
 - Türkçe ad ve soyadı; aileler listede gruplanır.
+- Aşama 2 uygulamasında: tarlalar depocu kuralının dışında (hasat zamana bağlı); bot gıda 6 aydan azken depocu atamaz.
+- Çalışma ve dinlenme süreleri değiştirilmez (kullanıcı kararı). 12/6/6 hedefi ve dinlenme artışı denemesi rafa kalktı; vardiya başına üretim de aynı kalır.
+- Aşama 3 uygulamasında: işçi ve ev seçimi bina merkezleri arası karo uzaklığına bakar (yol bulma değil; hızlı). Taş ve maden yatakları sınırlıdır, tükenen ocak yeni yatağa taşınır. Modüler tarlada genişletme yalnızca tamamlanmış tarlaya yapılır; bitmemiş tarlanın yanına boyanan alan ayrı tarla olur.
+- Aşama 4 uygulamasında: ihracat yatırımı taş (ormanı tüketmez, yatak tükenince ocak taşınır). Tüccar türlerine kumaşçı eklendi (giysi ithalatı için).
+- Aşama 5 uygulamasında: çocuk babanın soyadını alır; aile grubu haneyi esas alır (aynı soyadlı ayrı haneler ayrı satırdır), akrabalar ayrıca gösterilir.
+- Aşama 6 uygulamasında: oyuncunun elle seçtiği işçi kalıcıdır (otomatik takas yok). Rehber ayrı bir paneldir; alt çubukta yer olmadığı için oyun menüsünden ve ekonomi panelinden açılır. Üretim ağacı tablolardan türetilir, ayrıca bakım istemez. Ev kartına oturanlar listesi eklendi (kullanıcı isteği).
 
 ## 24. Açık sorular
 

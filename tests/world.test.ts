@@ -157,7 +157,7 @@ describe('bina yerleştirme', () => {
     }
     expect(s.buildings.length).toBeGreaterThan(15);
     expect(noOverlaps(s)).toBe(true);
-  }, 240_000); // uzun simülasyon: M5'ten sonra köyler daha kalabalık (makine yoğunsa 120 sn sınırda kalıyordu)
+  }, 480_000); // uzun simülasyon: köyler kalabalıklaştıkça süre uzadı (M11 aşama 5'te ~260 sn)
 });
 
 describe('yol bulma', () => {

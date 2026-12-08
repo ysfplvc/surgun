@@ -42,6 +42,8 @@ export const STAY = {
   play: { base: 10, random: 30 },
   /** Kapı önünde oyalanma. */
   idle: { base: 30, random: 30 },
+  /** Okulda bir ders günü (M11). */
+  school: { base: 120, random: 40 },
   /** Hastanın şifacı kulübesinde muayenesi. */
   healer: { base: 15, random: 10 },
   /** İş binasına uğrama (alet bırakma). */
@@ -152,7 +154,10 @@ export const ENERGY = {
   carry: 0.09,
   walk: 0.045,
   idle: 0.03,
-  /** Evde tick başına dolum (ahşap evde, kiler dolu, hizmetsiz). */
+  /**
+   * Evde tick başına dolum (ahşap evde, kiler dolu, hizmetsiz). M11'de 0,35 denendi (dinlenme
+   * ~%5 → ~%14) ama iş başında geçen zaman ~%25 düşüp köyler çöktü; kullanıcı kararına kadar 1,1.
+   */
   regen: 1.1,
   /** Bu enerjinin altında verim düşer: 0'da bu kadarına iner. */
   tiredBelow: 15,
@@ -231,3 +236,36 @@ export const OBSTACLE_COST = {
  * oranında kalkar (1 = yolda yüklü de yüksüz kadar hızlı).
  */
 export const WHEELBARROW = { load: 1.5, roadRelief: 1 } as const;
+
+// ---------- M11 aşama 2: depocular ----------
+
+/**
+ * Depocu (depo binalarının işçisi). İlk görevi yarıçapındaki atölyelere girdi getirmek,
+ * ikincisi ürün yığınlarını depoya taşımaktır. Yakınında depocusu olan üretici malı yalnızca
+ * girdisi bitmek üzereyken (`producerInputDays` günden az) ya da yığını dolmak üzereyken
+ * (`producerPileShare` doluluk) kendisi taşır.
+ */
+export const HAULER = {
+  /** Depocunun hizmet yarıçapı (depo merkezinden karo, Manhattan). */
+  radius: 24,
+  /** Depocunun alacağı en küçük yığın (yük oranı); işçisi olmayan binada her miktar. */
+  minPile: 0.5,
+  /** Yapacak iş yoksa depoda bekleme (tick). */
+  wait: { base: 20, random: 20 },
+  /** Depocusu olan üretici girdiyi ancak bu kadar günlük girdisi kalmışsa kendisi getirir. */
+  producerInputDays: 1,
+  /** Depocusu olan üretici yığını ancak kapasitesinin bu oranı dolunca kendisi taşır. */
+  producerPileShare: 0.75,
+} as const;
+
+// ---------- M11 aşama 3: yerleşim ----------
+
+/**
+ * Ev–iş mesafesi (GDD 22.1). Atama ve taşınma bina merkezleri arası Manhattan karo uzaklığına bakar.
+ * Ay başında iki işçi işlerini değiştirince toplam yol en az `swapMin` karo kısalıyorsa değişirler.
+ * Bir hane, oturduğu evden küçük olmayan boş bir eve taşınınca çalışanlarının toplam yolu
+ * en az `moveMin` karo kısalıyorsa taşınır. Boş işçi seçilirken verim de sayılır: tam verimden
+ * her %10 eksik `efficiencyWeight`/10 karo uzaklık gibi tartılır (genç ya da aletsiz işçi uzaktaki
+ * usta işçiden ancak bu kadar yakınsa önce gelir).
+ */
+export const COMMUTE = { swapMin: 4, moveMin: 10, efficiencyWeight: 40 } as const;

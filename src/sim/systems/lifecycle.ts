@@ -28,7 +28,9 @@ import { addLog } from '../log';
 import { ageOf, emptyHomes, findBuilding, findCitizen, occupancyByHome } from '../queries';
 import { chance, nextFloat, pick } from '../rng';
 import { HAPPINESS_FERTILITY_MIN, HAPPINESS_FERTILITY_RANGE } from '../../data/society';
-import type { Citizen, DeathCause, GameState, Household } from '../state';
+import type { Building, Citizen, DeathCause, GameState, Household } from '../state';
+import { COMMUTE } from '../../data/agents';
+import { buildingDistance } from '../placement';
 import { mourn, weddingJoy } from './happiness';
 import { hasPriest } from './services';
 
@@ -132,15 +134,40 @@ export function monthlyMortality(state: GameState): void {
 
 // ------------------------------------------------------------------ Konut
 
-/** Evi olmayan haneler boş evlere yerleşir. */
+/** Hane çalışanlarının bu evden iş yerlerine toplam karo uzaklığı (M11 aşama 3). */
+function jobDistance(state: GameState, members: readonly Citizen[], home: Building): number {
+  let sum = 0;
+  for (const c of members) {
+    if (c.jobBuildingId === null) continue;
+    const job = findBuilding(state, c.jobBuildingId);
+    if (job) sum += buildingDistance(home, job);
+  }
+  return sum;
+}
+
+/** Listeden işlere en yakın evin sırası (eşitlikte listedeki sıra). */
+function nearestHome(state: GameState, members: readonly Citizen[], homes: readonly Building[]): number {
+  let best = homes.length > 0 ? 0 : -1;
+  let bestDist = Infinity;
+  for (let i = 0; i < homes.length; i++) {
+    const d = jobDistance(state, members, homes[i]!);
+    if (d < bestDist) {
+      bestDist = d;
+      best = i;
+    }
+  }
+  return best;
+}
+
+/** Evi olmayan haneler boş evlere yerleşir: çalışanlarının işine en yakın olanına. */
 export function settleHomeless(state: GameState): void {
   const homeless = state.households.filter((h) => h.homeId === null);
   if (homeless.length === 0) return;
   const empty = emptyHomes(state);
   for (const h of homeless) {
-    const home = empty.shift();
-    if (!home) break;
-    h.homeId = home.id;
+    if (empty.length === 0) break;
+    const [home] = empty.splice(nearestHome(state, householdOf(state, h), empty), 1);
+    h.homeId = home!.id;
     addLog(state, 'log.movedIn', 'good', { family: h.familyName });
   }
 }
@@ -164,14 +191,38 @@ export function monthlyHomeUpgrades(state: GameState): void {
     .sort((a, b) => b.people / b.cap - a.people / a.cap || a.h.id - b.h.id);
 
   for (const { h, cap } of candidates) {
-    const idx = empty.findIndex((b) => (BUILDINGS[b.type].housing?.capacity ?? 0) > cap);
-    if (idx === -1) continue;
-    const [newHome] = empty.splice(idx, 1);
+    const bigger = empty.filter((b) => (BUILDINGS[b.type].housing?.capacity ?? 0) > cap);
+    if (bigger.length === 0) continue;
+    const newHome = bigger[nearestHome(state, householdOf(state, h), bigger)]!;
+    empty.splice(empty.indexOf(newHome), 1);
     const oldHome = findBuilding(state, h.homeId!);
-    h.homeId = newHome!.id;
+    h.homeId = newHome.id;
     if (oldHome) empty.push(oldHome);
     addLog(state, 'log.movedUp', 'good', { family: h.familyName });
   }
+
+  // İşe yakın taşınma: küçük olmayan boş bir ev çalışanların yolunu belirgin kısaltıyorsa.
+  for (const h of state.households) {
+    if (h.homeId === null || empty.length === 0) continue;
+    const oldHome = findBuilding(state, h.homeId);
+    if (!oldHome) continue;
+    const cap = capacityOf(oldHome.id);
+    const members = householdOf(state, h);
+    const now = jobDistance(state, members, oldHome);
+    if (now < COMMUTE.moveMin) continue;
+    const fits = empty.filter((b) => (BUILDINGS[b.type].housing?.capacity ?? 0) >= cap);
+    const idx = nearestHome(state, members, fits);
+    if (idx === -1) continue;
+    const newHome = fits[idx]!;
+    if (now - jobDistance(state, members, newHome) < COMMUTE.moveMin) continue;
+    empty.splice(empty.indexOf(newHome), 1, oldHome);
+    h.homeId = newHome.id;
+    addLog(state, 'log.movedCloser', 'info', { family: h.familyName });
+  }
+}
+
+function householdOf(state: GameState, h: Household): Citizen[] {
+  return state.citizens.filter((c) => c.householdId === h.id);
 }
 
 // ------------------------------------------------------------------ Evlilik
@@ -225,8 +276,8 @@ export function monthlyMarriages(state: GameState): void {
       household = state.households.find((h) => h.id === head.householdId);
     } else if (freeHomes.length > 0) {
       if (!chance(state.rng, MARRIAGE_MONTHLY_CHANCE)) continue;
-      const home = freeHomes.shift()!;
-      household = createHousehold(state, best.familyName, home.id);
+      const [home] = freeHomes.splice(nearestHome(state, [woman, best], freeHomes), 1);
+      household = createHousehold(state, best.familyName, home!.id);
     }
     if (!household) continue;
     if ((womanHead || manHead) && !chance(state.rng, MARRIAGE_MONTHLY_CHANCE)) continue;
@@ -241,8 +292,10 @@ function marry(state: GameState, woman: Citizen, man: Citizen, household: Househ
   const oldHouseholds = [woman.householdId, man.householdId];
   woman.spouseId = man.id;
   man.spouseId = woman.id;
-  woman.familyName = household.familyName;
-  man.familyName = household.familyName;
+  // Kadın kocasının soyadını alır; hane de o adla anılır (dulun evine gelen koca da olsa).
+  // Kadının önceki evlilikten çocukları kendi soyadlarını korur.
+  woman.familyName = man.familyName;
+  household.familyName = man.familyName;
   woman.householdId = household.id;
   man.householdId = household.id;
   state.stats.marriages++;
@@ -304,7 +357,7 @@ export function dailyBirths(state: GameState): void {
       const father = findCitizen(state, fatherId) ?? null;
       const baby = createCitizen(state, {
         firstName: pick(state.rng, gender === 'M' ? MALE_NAMES : FEMALE_NAMES) ?? 'Bebek',
-        familyName: mother.familyName,
+        familyName: father?.familyName ?? mother.familyName,
         gender,
         age: 0,
         householdId: mother.householdId,

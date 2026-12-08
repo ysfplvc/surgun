@@ -4,6 +4,7 @@ import {
   FISH_FULL_WATER,
   FISH_RADIUS,
   FISH_REGROWTH,
+  FOREST_SPREAD,
   FORESTER_RADIUS,
   FORESTER_TILES_PER_DAY,
   GAME_CAPACITY,
@@ -19,7 +20,8 @@ import {
   WOODCUTTER_RADIUS,
 } from '../../data/economy';
 import { yearsToTicks } from '../calendar';
-import { getMap } from '../map';
+import { getMap, inBounds } from '../map';
+import { hashFloat } from '../rng';
 import { buildingRect, layoutGrids } from '../placement';
 import type { Building, GameState } from '../state';
 import { canPlant, countTrees, countWater, hasTree, tilesByDistance } from '../trees';
@@ -143,8 +145,8 @@ export function plantTrees(state: GameState, b: Building, effort: number): numbe
   return planted;
 }
 
-/** Ay başı: av ve balık stoğu toparlanır, kesilen orman çok yavaş geri gelir. */
-export function monthlyNature(state: GameState): void {
+/** Ay başı: av ve balık stoğu toparlanır; kesilen orman geri gelir, ilkbaharda orman yayılır. */
+export function monthlyNature(state: GameState, month = -1): void {
   for (const b of state.buildings) {
     const job = BUILDINGS[b.type].job;
     if (job === 'gatherer' || job === 'hunter') b.nearTrees = -1;
@@ -152,9 +154,42 @@ export function monthlyNature(state: GameState): void {
     const r = job === 'hunter' ? GAME_REGROWTH : FISH_REGROWTH;
     b.stock = Math.min(1, b.stock + r * b.stock * (1 - b.stock));
   }
-  const regrow = yearsToTicks(NATURAL_REGROWTH_YEARS);
+  const [minYears, maxYears] = NATURAL_REGROWTH_YEARS;
   for (const key of Object.keys(state.trees.felled)) {
     const i = Number(key);
-    if (state.tick - state.trees.felled[i]! >= regrow) delete state.trees.felled[i];
+    const felled = state.trees.felled[i]!;
+    const years = minYears + (maxYears - minYears) * hashFloat(state.seed, 8100, i, felled);
+    if (state.tick - felled >= yearsToTicks(years)) delete state.trees.felled[i];
+  }
+  if (month === 0) spreadForest(state);
+}
+
+/**
+ * Orman yayılması (M11): olgun ağaçlara komşu boş ya da kesik çimen karolar kendiliğinden
+ * fidanlanır. Patika karolarına tohum tutmaz (sürekli çiğnenir).
+ */
+function spreadForest(state: GameState): void {
+  const map = getMap(state);
+  const grids = layoutGrids(state);
+  const size = map.size;
+  const trodden = new Set(state.paths?.on ?? []);
+  const seeded: number[] = [];
+  for (let i = 0; i < size * size; i++) {
+    if (!canPlant(state, map, grids, i) || trodden.has(i)) continue;
+    const x = i % size;
+    const y = (i - x) / size;
+    let n = 0;
+    for (let dy = -1; dy <= 1 && n < FOREST_SPREAD.neighbors; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if ((dx || dy) && inBounds(x + dx, y + dy) && hasTree(state, map, grids, i + dy * size + dx)) n++;
+      }
+    }
+    if (n < FOREST_SPREAD.neighbors) continue;
+    if (hashFloat(state.seed, 8200, i, state.tick) < FOREST_SPREAD.chance) seeded.push(i);
+  }
+  // Önce hepsi seçilir, sonra dikilir: aynı baharda yeni fidan komşusunu tohumlamaz.
+  for (const i of seeded) {
+    delete state.trees.felled[i];
+    state.trees.planted[i] = state.tick;
   }
 }

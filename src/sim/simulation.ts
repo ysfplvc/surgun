@@ -25,7 +25,7 @@ import {
   monthlyMortality,
   settleHomeless,
 } from './systems/lifecycle';
-import { runProduction, type WorkDay } from './systems/production';
+import { monthlyOutputLog, runProduction, type WorkDay } from './systems/production';
 import { homeOf, travelFactor } from './systems/logistics';
 import { recordHistory } from './systems/history';
 import { monthlyNature } from './systems/nature';
@@ -33,7 +33,7 @@ import { monthlySpoilage } from './systems/spoilage';
 import { equipCitizens, wearOut } from './systems/wear';
 import { monthlyWeather } from './systems/weather';
 import { monthlyOrders, producesGoods, stepAgents } from './systems/agents';
-import { assignWorkers, efficiency, laborers } from './systems/workforce';
+import { assignWorkers, canHelp, efficiency, laborers, monthlyCommute } from './systems/workforce';
 
 /**
  * Simülasyon çekirdeği.
@@ -63,16 +63,18 @@ export function step(state: GameState): void {
 
 function runMonth(state: GameState, month: number): void {
   recordHistory(state);
+  monthlyOutputLog(state);
   monthlyWeather(state, month);
   monthlyFarming(state, month);
   monthlyLivestock(state, month);
-  monthlyNature(state);
+  monthlyNature(state, month);
   monthlyWild(state, month);
   monthlyOrders(state);
   monthlyWildlife(state, month);
   monthlyPaths(state);
   monthlySpoilage(state);
   monthlyMortality(state);
+  monthlyCommute(state);
   monthlyHomeUpgrades(state);
   monthlyMarriages(state);
   monthlyConceptions(state);
@@ -107,6 +109,8 @@ function runDay(state: GameState, month: number): void {
     expected.set(job.id, (expected.get(job.id) ?? 0) + e);
   }
   for (const c of idle) if (c.agent) c.agent.eff = efficiency(state, c);
+  // Okulda olmayan çocuklar da genel işçi gibi yardım eder (M11).
+  for (const c of state.citizens) if (c.agent && c.jobBuildingId === null && canHelp(state, c)) c.agent.eff = efficiency(state, c);
   const siteEffort = new Map<number, number>();
   for (const b of state.buildings) {
     const today = (b.shift ?? 0) / TICKS_PER_DAY;

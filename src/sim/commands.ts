@@ -11,12 +11,14 @@ import { addLog } from './log';
 import { TERRAIN } from '../data/map';
 import { getMap, inBounds, mapSize, tileIndex } from './map';
 import { ORDER_MAX_SIDE } from '../data/wild';
-import { costOf, maxWorkersOf, placementProblem } from './placement';
+import { buildingTiles, costOf, layoutGrids, maxWorkersOf, placementProblem } from './placement';
+import { fieldPaintPlan, setFieldTiles, type Tile } from './fields';
 import { bridgeCost, planRoad, roadLine } from './roads';
 import { findBuilding } from './queries';
 import type { GameState } from './state';
 import { siteRefund } from './systems/construction';
 import { releaseStall } from './systems/agents';
+import { canWork } from './systems/workforce';
 import { applyDecision, applyTrade, merchantArrives, offerMigrants, validChoice, type DecisionChoice } from './systems/events';
 import type { Bundle } from './trade';
 
@@ -90,6 +92,46 @@ export function setWorkers(state: GameState, buildingId: number, count: number):
 }
 
 /**
+ * Belirli bir köylüyü bu binaya işçi yapar (M11 aşama 6). Bina doluysa olmaz; istenen
+ * işçi sayısı gerekirse bir artar. Köylü eski işinden ayrılır (orası başka biriyle
+ * dolar). Seçilen işçi otomatik takasla yer değiştirmez.
+ */
+export function assignCitizen(state: GameState, citizenId: number, buildingId: number): CommandResult {
+  const b = findBuilding(state, buildingId);
+  if (!b || !b.complete || !BUILDINGS[b.type].job) return { ok: false, reason: 'cmd.noSuchBuilding' };
+  const c = state.citizens.find((x) => x.id === citizenId);
+  if (!c || !canWork(state, c)) return { ok: false, reason: 'cmd.cannotWork' };
+  if (c.jobBuildingId === b.id) {
+    c.pinned = true;
+    return { ok: true };
+  }
+  const here = state.citizens.filter((x) => x.jobBuildingId === b.id);
+  const max = maxWorkersOf(b);
+  if (here.length >= max) {
+    // Dolu binada seçilmemiş biri varsa onun yerine geçer.
+    const out = here.filter((x) => !x.pinned).sort((x, y) => y.id - x.id)[0];
+    if (!out) return { ok: false, reason: 'cmd.buildingFull' };
+    out.jobBuildingId = null;
+  }
+  c.jobBuildingId = b.id;
+  c.pinned = true;
+  const count = state.citizens.filter((x) => x.jobBuildingId === b.id).length;
+  if (b.desiredWorkers < count) b.desiredWorkers = Math.min(max, count);
+  return { ok: true };
+}
+
+/** Köylüyü binadaki işinden çıkarır; istenen işçi sayısı bir azalır (yerine kimse gelmez). */
+export function releaseCitizen(state: GameState, citizenId: number): CommandResult {
+  const c = state.citizens.find((x) => x.id === citizenId);
+  if (!c || c.jobBuildingId === null) return { ok: false, reason: 'cmd.noSuchBuilding' };
+  const b = findBuilding(state, c.jobBuildingId);
+  c.jobBuildingId = null;
+  delete c.pinned;
+  if (b) b.desiredWorkers = Math.max(0, b.desiredWorkers - 1);
+  return { ok: true };
+}
+
+/**
  * Bir bina türündeki toplam işçi isteğini ayarlar (İşler paneli).
  * Artış en boş binaya (istenen / en çok oranı en düşük), azalış en kalabalık
  * binadan yapılır; eşitlikte kimlik sırası (deterministik).
@@ -118,6 +160,91 @@ export function setJobWorkers(state: GameState, type: BuildingType, total: numbe
     current--;
   }
   return { ok: true };
+}
+
+/**
+ * Modüler tarla boyama (M11 aşama 3): dikdörtgendeki boş çimen karolar bitişik tarlaya katılır
+ * (ya da yeni tarla olur); silme kipinde tarlalardan karo çıkar. Bütün karoları çıkan tarla yıkılır.
+ */
+export function paintField(state: GameState, a: Tile, b: Tile, remove: boolean): CommandResult {
+  const lock = buildingLock(state, 'field');
+  if (lock) return { ok: false, reason: 'cmd.lockedTier' };
+  const plan = fieldPaintPlan(state, a, b, remove);
+  if (plan.problem) return { ok: false, reason: plan.problem };
+
+  if (remove) {
+    const byField = new Map<number, Set<number>>();
+    const grids = layoutGrids(state);
+    for (const i of plan.tiles) {
+      const id = grids.occupancy[i]!;
+      (byField.get(id) ?? byField.set(id, new Set()).get(id)!).add(i);
+    }
+    for (const [id, gone] of byField) {
+      const f = findBuilding(state, id)!;
+      const before = buildingTiles(f);
+      const left = before.filter((i) => !gone.has(i));
+      if (left.length === 0) {
+        demolishBuilding(state, id);
+        continue;
+      }
+      const share = left.length / before.length;
+      if (f.field) {
+        f.field.sownTiles *= share;
+        f.field.harvestedTiles *= share;
+      }
+      setFieldTiles(f, left);
+      f.desiredWorkers = Math.min(f.desiredWorkers, maxWorkersOf(f));
+    }
+    state.layoutVersion += 1;
+    return { ok: true };
+  }
+
+  state.resources.logs -= plan.logs;
+  if (plan.target === null) {
+    const s = mapSize();
+    const xs = plan.tiles.map((i) => i % s);
+    const ys = plan.tiles.map((i) => Math.floor(i / s));
+    const x = Math.min(...xs);
+    const y = Math.min(...ys);
+    const f = createBuilding(state, 'field', false, { x, y, rot: 0, w: Math.max(...xs) - x + 1, h: Math.max(...ys) - y + 1 });
+    setFieldTiles(f, plan.tiles);
+    state.layoutVersion += 1;
+    addLog(state, 'log.constructionStarted', 'info', { building: BUILDINGS.field.nameKey });
+    return { ok: true, id: f.id };
+  }
+
+  const target = findBuilding(state, plan.target)!;
+  const tiles = [...buildingTiles(target), ...plan.tiles];
+  const tf = target.field!;
+  let soilSum = tf.soil * buildingTiles(target).length;
+  let soilTiles = buildingTiles(target).length;
+  for (const id of plan.merge) {
+    const m = findBuilding(state, id)!;
+    const n = buildingTiles(m).length;
+    tiles.push(...buildingTiles(m));
+    if (m.field) {
+      tf.sownTiles += m.field.sownTiles;
+      tf.harvestedTiles += m.field.harvestedTiles;
+      soilSum += m.field.soil * n;
+      soilTiles += n;
+    }
+    for (const k in m.pile ?? {}) {
+      const res = k as keyof NonNullable<typeof m.pile>;
+      (target.pile ??= {})[res] = (target.pile[res] ?? 0) + (m.pile![res] ?? 0);
+    }
+    target.desiredWorkers += m.desiredWorkers;
+    for (const c of state.citizens) if (c.jobBuildingId === id) c.jobBuildingId = target.id;
+    for (const c of state.citizens) if (c.agent?.load?.to === id) c.agent.load.to = target.id;
+    state.buildings = state.buildings.filter((x) => x.id !== id);
+  }
+  // Yeni karolar nadas toprağıdır (yorgunluk yok).
+  soilSum += plan.tiles.length;
+  soilTiles += plan.tiles.length;
+  tf.soil = soilSum / Math.max(1, soilTiles);
+  setFieldTiles(target, tiles);
+  target.desiredWorkers = Math.min(target.desiredWorkers, maxWorkersOf(target));
+  state.layoutVersion += 1;
+  return { ok: true, id: target.id };
 }
 
 /** Tarlanın gelecek ekim döneminde ekeceği ürünü seçer. */

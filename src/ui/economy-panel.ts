@@ -8,11 +8,13 @@ import type { GameState, HistorySample } from '../sim/state';
 import { storageUse } from '../sim/storage';
 import { MATERIAL_ICONS } from './build-menu';
 import { lineChart, type LinePoint } from './chart';
-import { el } from './dom';
+import { button, el } from './dom';
 import { Panel, section, segmented } from './panel';
 
 export interface EconomyPanelActions {
   close(): void;
+  /** Rehberin üretim ağacını açar. */
+  openTree(): void;
 }
 
 type Tab = 'stocks' | 'forecast' | 'charts';
@@ -57,7 +59,7 @@ export class EconomyPanel extends Panel {
 
   constructor(root: HTMLElement, actions: EconomyPanelActions) {
     super(root, t('economy.title'), () => actions.close());
-    this.body.append(this.tabs, this.content);
+    this.body.append(this.tabs, button(`🌳 ${t('economy.tree')}`, () => actions.openTree(), 'btn btn-wide tree-btn'), this.content);
   }
 
   protected override key(state: GameState): string {

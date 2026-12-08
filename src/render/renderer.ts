@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { OverlayView } from './overlay-view';
 import type { BuildingType } from '../data/buildings';
 import { DAYS_PER_MONTH, TICKS_PER_DAY, type SeasonId } from '../data/calendar';
 import type { Site } from '../sim/entities';
@@ -67,6 +68,8 @@ export class GameRenderer {
   private readonly ghostMat = new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.45, depthWrite: false });
   /** Yol önizlemesi: karo karo yarı saydam döşeme. */
   private readonly tileGhost: THREE.InstancedMesh;
+  /** Ev yolları ve depo hizmet alanı (M11 aşama 3). */
+  private readonly overlay = new OverlayView();
   private readonly raycaster = new THREE.Raycaster();
   private readonly groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
@@ -107,6 +110,7 @@ export class GameRenderer {
     this.tileGhost.renderOrder = 10;
     this.tileGhost.frustumCulled = false;
     this.scene.add(this.tileGhost);
+    this.scene.add(this.overlay.group);
 
     this.isoCamera = new IsoCamera(this.renderer.domElement, halfMap());
 
@@ -343,6 +347,16 @@ export class GameRenderer {
 
   select(buildingId: number | null): void {
     this.world?.buildings.select(buildingId);
+  }
+
+  /** İş yerinden işçilerin evlerine giden yollar (anahtar değişmedikçe yeniden çizilmez). */
+  showRoutes(key: string, routes: readonly Int32Array[]): void {
+    this.overlay.setRoutes(key, routes);
+  }
+
+  /** Depo hizmet alanı; null gizler. */
+  showArea(key: string, area: Parameters<OverlayView['setArea']>[1]): void {
+    this.overlay.setArea(key, area);
   }
 
   /** Kayıt önizlemesi için küçük ekran görüntüsü (JPEG data URL). */

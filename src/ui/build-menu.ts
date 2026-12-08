@@ -25,6 +25,7 @@ export const BUILDING_ICONS: Record<BuildingType, string> = {
   firewood_splitter: '🪵',
   quarry: '⛏️',
   granary: '🏚️',
+  small_granary: '🌾',
   mill: '🌀',
   bakery: '🍞',
   forester_lodge: '🌱',
@@ -95,6 +96,7 @@ export function costText(type: BuildingType, site?: Pick<Site, 'w' | 'h'>): stri
 export interface BuildMenuActions {
   startPlacing(type: BuildingType): void;
   startRoad(remove: boolean): void;
+  startFieldErase(): void;
   startOrder(remove: boolean): void;
   close(): void;
 }
@@ -124,6 +126,12 @@ export class BuildMenu extends Panel {
         this.cards.set(type, card);
         this.locks.set(type, lock);
         grid.append(card);
+        // Modüler tarla (M11 aşama 3): tarladan karo silme aracı tarlanın yanında.
+        if (type === 'field') {
+          const erase = button('', () => actions.startFieldErase(), 'build-card');
+          erase.append(el('span', 'build-icon', '🚫'), el('span', 'build-name', t('ui.fieldErase')), el('span', 'build-cost', '—'));
+          grid.append(erase);
+        }
       }
       this.body.append(grid);
     }

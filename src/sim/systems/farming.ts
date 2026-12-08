@@ -20,8 +20,8 @@ import {
 import { addLog } from '../log';
 import { ROTATION_GAIN_FACTOR, ROTATION_SAME_CROP_LOSS_FACTOR } from '../../data/tech';
 import { hasTech } from '../progress';
-import { getMap, tileIndex } from '../map';
-import { buildingRect } from '../placement';
+import { getMap } from '../map';
+import { buildingTiles, tileCountOf } from '../placement';
 import type { Building, GameState } from '../state';
 import { CARRY_LOAD_FOOD, FIELD_PILE_LOADS } from '../../data/agents';
 import { toPile, type WorkDay } from './production';
@@ -32,17 +32,17 @@ import { toPile, type WorkDay } from './production';
  */
 
 /** Tarlanın karo sayısı (oyuncu alanı kendisi çizer). */
-export function fieldTiles(b: Pick<Building, 'w' | 'h'>): number {
-  return b.w * b.h;
+export function fieldTiles(b: Pick<Building, 'w' | 'h' | 'mask'>): number {
+  return tileCountOf(b);
 }
 
 /** Haritadaki ortalama toprak verimine göre çarpan (yorgunluk hariç). */
 export function landFertility(state: GameState, b: Building): number {
   const map = getMap(state);
-  const r = buildingRect(b);
+  const tiles = buildingTiles(b);
   let sum = 0;
-  for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) sum += map.fertility[tileIndex(x, y)]!;
-  const avg = sum / (r.w * r.h);
+  for (const i of tiles) sum += map.fertility[i]!;
+  const avg = sum / Math.max(1, tiles.length);
   return Math.max(SOIL_FACTOR_MIN, Math.min(SOIL_FACTOR_MAX, avg / SOIL_REFERENCE));
 }
 

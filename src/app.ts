@@ -1,7 +1,9 @@
 import { runBot } from './ai/bots';
 import { BUILDINGS, type BuildingType } from './data/buildings';
 import { ORDER_MAX_SIDE } from './data/wild';
-import { FIELD_MAX_SIZE, FIELD_MIN_SIZE } from './data/economy';
+import { FIELD_TILES_PER_WORKER } from './data/economy';
+import { fieldPaintPlan } from './sim/fields';
+import { mapSize } from './sim/map';
 import type { MaterialId } from './data/resources';
 import { TICKS_PER_MONTH } from './data/calendar';
 import type { Difficulty } from './data/difficulty';
@@ -26,6 +28,7 @@ import {
   buildRoad,
   canAfford,
   demolishBuilding,
+  paintField,
   placeBuilding,
   removeRoad,
   addGatherOrder,
@@ -39,13 +42,17 @@ import {
   setFieldCrop,
   setJobWorkers,
   setWorkers,
+  assignCitizen,
+  releaseCitizen,
   tradeWithMerchant,
 } from './sim/commands';
 import { activeAlerts, type Alert } from './sim/forecast';
 import type { Site } from './sim/entities';
-import { buildingAt, footprintOf, maxWorkersOf, placementProblem } from './sim/placement';
-import { findCitizen } from './sim/queries';
-import { agentActivity } from './sim/systems/agents';
+import { buildingAt, buildingRect, footprintOf, maxWorkersOf, placementProblem, type Rect } from './sim/placement';
+import { findBuilding, findCitizen } from './sim/queries';
+import { agentActivity, haulerArea } from './sim/systems/agents';
+import { commuteRoutes } from './sim/systems/logistics';
+import { HAULER } from './data/agents';
 import { planRoad, roadLine } from './sim/roads';
 import { createInitialState, FixedStepClock, runTicks } from './sim/simulation';
 import type { GameState, Speed } from './sim/state';
@@ -56,6 +63,7 @@ import { JobsPanel } from './ui/jobs-panel';
 import { NavBar, PANEL_SHORTCUTS } from './ui/nav-bar';
 import type { Panel, PanelId } from './ui/panel';
 import { VillagePanel } from './ui/village-panel';
+import { GuidePanel } from './ui/guide-panel';
 import { TradePanel } from './ui/trade-panel';
 import { ProgressPanel } from './ui/progress-panel';
 import { DecisionDialog } from './ui/decision-dialog';
@@ -85,7 +93,7 @@ type Tile = { x: number; y: number };
  */
 type Placing =
   | { kind: 'building'; type: BuildingType; site: Site }
-  | { kind: 'field'; a: Tile; b: Tile; taps: number }
+  | { kind: 'field'; a: Tile; b: Tile; taps: number; remove: boolean }
   | { kind: 'road'; remove: boolean; a: Tile | null; b: Tile | null }
   | { kind: 'order'; remove: boolean; a: Tile | null; b: Tile | null };
 
@@ -103,6 +111,8 @@ export class App {
   private lastStewardMonth = -1;
   private lastSeasonKey = -1;
   private placing: Placing | null = null;
+  private routesKey = '';
+  private areaKey = '';
   private savePanelFrom: 'main' | 'game' = 'game';
   private autoPause = localStorage.getItem(AUTO_PAUSE_KEY) !== '0';
   private autoAccept = localStorage.getItem(AUTO_ACCEPT_KEY) === '1';
@@ -117,6 +127,7 @@ export class App {
   private readonly nav: NavBar;
   private readonly panels: Record<PanelId, Panel>;
   private readonly villagePanel: VillagePanel;
+  private readonly guidePanel: GuidePanel;
   private readonly alertsPanel: AlertsPanel;
   private readonly placementBar: PlacementBar;
   private readonly card: BuildingCard;
@@ -149,6 +160,7 @@ export class App {
     this.buildMenu = new BuildMenu(uiRoot, {
       startPlacing: (type) => this.startPlacing(type),
       startRoad: (remove) => this.startRoad(remove),
+      startFieldErase: () => this.startFieldErase(),
       startOrder: (remove) => this.startOrder(remove),
       close: () => this.openPanel(null),
     });
@@ -161,6 +173,13 @@ export class App {
       activity: (id) => this.citizenActivity(id),
       selectCitizen: (id) => this.renderer.selectCitizen(id ?? this.followId),
       follow: (id) => this.startFollow(id),
+      showBuilding: (id) => {
+        const b = findBuilding(this.state, id);
+        if (!b) return;
+        this.renderer.focusTile(b.x + Math.floor(b.w / 2), b.y + Math.floor(b.h / 2));
+        if (MOBILE_QUERY.matches) this.openPanel(null);
+        this.selectBuilding(id);
+      },
       close,
     });
     this.alertsPanel = new AlertsPanel(uiRoot, {
@@ -171,11 +190,19 @@ export class App {
       autoPause: () => this.autoPause,
       close,
     });
+    this.guidePanel = new GuidePanel(uiRoot, { close });
     this.panels = {
+      guide: this.guidePanel,
       build: this.buildMenu,
       jobs: new JobsPanel(uiRoot, { setJobWorkers: (type, n) => setJobWorkers(this.state, type, n), close }),
       village: this.villagePanel,
-      economy: new EconomyPanel(uiRoot, { close }),
+      economy: new EconomyPanel(uiRoot, {
+        close,
+        openTree: () => {
+          this.openPanel('guide');
+          this.guidePanel.showResource('bread');
+        },
+      }),
       alerts: this.alertsPanel,
       progress: new ProgressPanel(uiRoot, {
         unlockTech: (id) => {
@@ -233,6 +260,22 @@ export class App {
         const r = setPastureAnimal(this.state, id, kind);
         if (!r.ok) toast(t(r.reason), 'error');
       },
+      showCitizen: (id) => {
+        this.openPanel('village');
+        this.villagePanel.showCitizen(id);
+      },
+      assignCitizen: (cid, bid) => {
+        const r = assignCitizen(this.state, cid, bid);
+        if (!r.ok) toast(t(r.reason), 'error');
+      },
+      releaseCitizen: (cid) => {
+        const r = releaseCitizen(this.state, cid);
+        if (!r.ok) toast(t(r.reason), 'error');
+      },
+      openGuide: (type) => {
+        this.openPanel('guide');
+        this.guidePanel.showBuilding(type);
+      },
       close: () => this.selectBuilding(null),
     });
     this.mainMenu = new MainMenu(uiRoot, {
@@ -255,6 +298,10 @@ export class App {
         this.gameMenu.open(this.steward);
       },
       openSettings: () => this.settingsPanel.open(),
+      openGuide: () => {
+        this.gameMenu.close();
+        this.openPanel('guide');
+      },
       restartTutorial: () => {
         this.tutorial.restart();
         this.gameMenu.close();
@@ -338,6 +385,7 @@ export class App {
     if (this.playing) {
       this.hud.update(this.state, this.speed);
       this.card.update(this.state);
+      this.updateOverlay();
       this.updateAlerts();
       this.updateDecisions();
       if (this.openPanelId) this.panels[this.openPanelId].update(this.state);
@@ -603,7 +651,7 @@ export class App {
         if (p.taps % 2 === 0) {
           p.a = tile;
           p.b = { x: tile.x + 7, y: tile.y + 7 };
-        } else p.b = clampCorner(p.a, tile);
+        } else p.b = tile;
         p.taps++;
       } else if (p.a === null || p.b !== null) {
         // Yeni çizgi başlar.
@@ -655,6 +703,44 @@ export class App {
     this.followPill.show(`${c.firstName} ${c.familyName}`, what, () => this.selectCitizen(id));
   }
 
+  /**
+   * Harita katmanı (M11 aşama 3): iş yeri kartında "ev yolları" açıksa işçilerin evden işe
+   * yolları; depo yerleştirilirken ya da depo seçiliyken depocuların hizmet alanı.
+   */
+  private updateOverlay(): void {
+    const s = this.state;
+    const sel = this.card.selected;
+    const routesKey = sel !== null && this.card.routesOn ? `${sel}:${Math.floor(s.tick / TICKS_PER_DAY)}:${s.layoutVersion}` : '';
+    if (routesKey !== this.routesKey) {
+      this.routesKey = routesKey;
+      const b = sel !== null && routesKey ? findBuilding(s, sel) : undefined;
+      this.renderer.showRoutes(routesKey, b ? commuteRoutes(s, b) : []);
+    }
+    let rect: Rect | null = null;
+    let areaKey = '';
+    const p = this.placing;
+    if (p?.kind === 'building' && BUILDINGS[p.type].job === 'hauler') {
+      rect = footprintOf(p.type, p.site);
+      areaKey = `p:${rect.x}:${rect.y}:${rect.w}:${s.layoutVersion}`;
+    } else if (!p && sel !== null) {
+      const b = findBuilding(s, sel);
+      if (b && BUILDINGS[b.type].job === 'hauler') {
+        rect = buildingRect(b);
+        areaKey = `b:${b.id}:${s.layoutVersion}`;
+      }
+    }
+    if (areaKey === this.areaKey) return;
+    this.areaKey = areaKey;
+    if (!rect) {
+      this.renderer.showArea('', null);
+      return;
+    }
+    const cx = rect.x + rect.w / 2;
+    const cy = rect.y + rect.h / 2;
+    const marks = haulerArea(s, cx, cy).map(buildingRect);
+    this.renderer.showArea(areaKey, { cx, cy, radius: HAULER.radius, marks });
+  }
+
   private selectBuilding(id: number | null): void {
     if (id !== null && MOBILE_QUERY.matches && this.openPanelId) this.openPanel(null);
     this.card.show(id);
@@ -668,10 +754,18 @@ export class App {
       const c = this.renderer.centerTile();
       const { w, h } = BUILDINGS.field.size;
       const a = { x: c.x - Math.floor(w / 2), y: c.y - Math.floor(h / 2) };
-      this.placing = { kind: 'field', a, b: { x: a.x + w - 1, y: a.y + h - 1 }, taps: 0 };
+      this.placing = { kind: 'field', a, b: { x: a.x + w - 1, y: a.y + h - 1 }, taps: 0, remove: false };
       return;
     }
     this.placing = { kind: 'building', type, site: centeredSite(type, this.renderer.centerTile(), 0) };
+  }
+
+  /** Tarla karosu silme (M11 aşama 3): dikdörtgendeki tarla karoları çıkarılır. */
+  private startFieldErase(): void {
+    this.openPanel(null);
+    this.selectBuilding(null);
+    const c = this.renderer.centerTile();
+    this.placing = { kind: 'field', a: c, b: { x: c.x + 3, y: c.y + 3 }, taps: 0, remove: true };
   }
 
   private startRoad(remove: boolean): void {
@@ -723,7 +817,7 @@ export class App {
       }
       return;
     }
-    const r = p.kind === 'field' ? placeBuilding(this.state, 'field', fieldSite(p.a, p.b)) : placeBuilding(this.state, p.type, p.site);
+    const r = p.kind === 'field' ? paintField(this.state, p.a, p.b, p.remove) : placeBuilding(this.state, p.type, p.site);
     if (!r.ok) toast(t(r.reason), 'error');
     else this.audio.ui('place');
   }
@@ -775,15 +869,31 @@ export class App {
       if (!p.b) this.placementBar.disableConfirm();
       return;
     }
-    const type = p.kind === 'field' ? 'field' : p.type;
-    const site = p.kind === 'field' ? fieldSite(p.a, p.b) : p.site;
+    if (p.kind === 'field') {
+      // Modüler tarla (M11 aşama 3): boyanacak ya da silinecek karolar.
+      const plan = fieldPaintPlan(this.state, p.a, p.b, p.remove);
+      const s = mapSize();
+      const tiles = plan.tiles.map((i) => ({ x: i % s, y: Math.floor(i / s) }));
+      if (tiles.length) this.renderer.showTileGhost(tiles, plan.problem === null);
+      else this.renderer.hideGhost();
+      const info = p.remove
+        ? t('ui.fieldEraseInfo', { tiles: plan.tiles.length })
+        : plan.target !== null
+          ? t('ui.fieldExtendInfo', { tiles: plan.tiles.length })
+          : t('ui.fieldNewInfo', { tiles: plan.tiles.length, workers: Math.max(1, Math.ceil(plan.tiles.length / FIELD_TILES_PER_WORKER)) });
+      this.placementBar.show({
+        title: p.remove ? `🚫 ${t('ui.fieldErase')}` : `${BUILDING_ICONS.field} ${t(BUILDINGS.field.nameKey)}  ${plan.logs > 0 ? materialsText({ logs: plan.logs }) : ''}`,
+        info: `${info} · ${t('ui.fieldHint')}`,
+        problem: plan.problem,
+        canRotate: false,
+      });
+      return;
+    }
+    const type = p.type;
+    const site = p.site;
     const problem = placementProblem(this.state, type, site) ?? (canAfford(this.state, type, site) ? null : 'cmd.notEnoughMaterials');
     this.renderer.showGhost(type, site, problem === null);
-    const r = footprintOf(type, site);
-    const info =
-      p.kind === 'field'
-        ? `${t('ui.fieldInfo', { w: r.w, h: r.h, workers: maxWorkersOf({ type, w: r.w, h: r.h }) })} · ${t('ui.fieldHint')}`
-        : t('ui.placeHint');
+    const info = t('ui.placeHint');
     this.placementBar.show({
       title: `${BUILDING_ICONS[type]} ${t(BUILDINGS[type].nameKey)}  ${costText(type, site)}`,
       info,
@@ -801,6 +911,8 @@ export class App {
     } else if (e.code === 'Digit1') this.speed = 1;
     else if (e.code === 'Digit2') this.speed = 2;
     else if (e.code === 'Digit3') this.speed = 4;
+    else if (e.code === 'Digit4') this.speed = 8;
+    else if (e.code === 'Digit5') this.speed = 16;
     else if (e.code === 'KeyR' && this.placing) this.rotatePlacement();
     else if (e.code === 'KeyY') this.startRoad(false);
     else if (e.code === 'Enter' && this.placing) this.confirmPlacement();
@@ -848,19 +960,6 @@ function centeredSite(type: BuildingType, tile: { x: number; y: number }, rot: 0
   return { x: tile.x - Math.floor(r.w / 2), y: tile.y - Math.floor(r.h / 2), rot };
 }
 
-/** Tarla köşelerinden yer: kenarlar 4–12 karo arasında tutulur. */
-function fieldSite(a: Tile, b: Tile): Site {
-  return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), rot: 0, w: Math.abs(b.x - a.x) + 1, h: Math.abs(b.y - a.y) + 1 };
-}
-
-function clampCorner(a: Tile, b: Tile): Tile {
-  const clamp = (from: number, to: number) => {
-    const d = to - from;
-    const len = Math.max(FIELD_MIN_SIZE, Math.min(FIELD_MAX_SIZE, Math.abs(d) + 1)) - 1;
-    return from + (d < 0 ? -len : len);
-  };
-  return { x: clamp(a.x, b.x), y: clamp(a.y, b.y) };
-}
 
 function seasonKey(state: GameState): number {
   const d = dateFromTick(state.tick);

@@ -576,6 +576,38 @@ export function granary(b: B, seed: number): void {
 }
 
 /**
+ * Küçük tahıl ambarı (M11, 2×2): fare taşları üstünde yükseltilmiş tahta ambar, saz çatı,
+ * küçük kapı ve merdiven; yanında çuvallar ve demetler. Tarla kenarına kurulur.
+ */
+export function smallGranary(b: B, seed: number): void {
+  const body: Body = { x: 0, z: -0.12, w: 1.3, d: 1.0, base: 0.38, wallH: 0.72 };
+  const front = body.z + body.d / 2;
+  const top = body.base + body.wallH;
+  for (const fx of [-1, 1]) {
+    for (const fz of [-1, 1]) {
+      const sx = body.x + fx * (body.w / 2 - 0.08);
+      const sz = body.z + fz * (body.d / 2 - 0.08);
+      b.add(GEO.cyl6, M.stoneDark, [0.16, 0.05, 0.16], [sx, 0, sz]);
+      b.add(GEO.cyl6, M.stone, [0.11, 0.22, 0.11], [sx, 0.04, sz]);
+      b.add(GEO.cyl, M.stone, [0.24, 0.07, 0.24], [sx, 0.26, sz]);
+    }
+  }
+  b.add(GEO.box, M.timber, [body.w + 0.06, 0.06, body.d + 0.06], [body.x, 0.32, body.z]);
+  boardWalls(b, body, seed);
+  thatchRoof(b, { len: body.w, half: body.d / 2, top, rise: 0.66, over: 0.2, endOver: 0.16, x: body.x, z: body.z, rows: 3 }, seed);
+  // Küçük kapı, sahanlık ve merdiven
+  b.add(GEO.box, M.door, [0.36, 0.52, 0.05], [body.x, body.base + 0.02, front + 0.02]);
+  b.add(GEO.box, M.iron, [0.28, 0.03, 0.06], [body.x, body.base + 0.32, front + 0.03]);
+  for (let i = 0; i < 3; i++) b.add(GEO.box, M.plank, [0.34, 0.04, 0.1], [body.x, body.base - 0.1 - i * 0.11, front + 0.12 + i * 0.12]);
+  for (const e of [-1, 1]) stick(b, M.woodDark, 0.035, [body.x + e * 0.18, 0, front + 0.44], [body.x + e * 0.18, body.base - 0.02, front + 0.06]);
+  // Çuvallar ve demetler
+  sackProp(b, -0.62, 0.62, 0.22, 1, 0);
+  sackProp(b, -0.4, 0.74, 0.2, -2, 0);
+  sheaf(b, 0.6, 0.6);
+  sheaf(b, 0.72, 0.36, 0.85);
+}
+
+/**
  * Depo: taş temelli tahta gövde, pedavra çatı (alınlığı öne bakar), açık çift kanatlı büyük kapı,
  * yan sundurma ve altında mallar, yük kirişinden sarkan sandık, el arabası ve taş döşeme.
  */

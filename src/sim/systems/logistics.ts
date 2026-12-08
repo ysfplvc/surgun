@@ -184,3 +184,27 @@ export function homeOf(state: GameState, c: Citizen, byId?: Map<number, Building
   if (!h || h.homeId === null) return null;
   return (byId ? byId.get(h.homeId) : state.buildings.find((b) => b.id === h.homeId)) ?? null;
 }
+
+/**
+ * İş yeri kartındaki "ev yolları" (M11 aşama 3): binada çalışan her köylünün evinden işe
+ * yürüdüğü rota (karo dizinleri). Evi olmayan ya da ulaşamayan köylü atlanır.
+ */
+export function commuteRoutes(state: GameState, b: Building): Int32Array[] {
+  const map = getMap(state);
+  const grids = layoutGrids(state);
+  const work = doorTile(b, map, grids);
+  if (!work) return [];
+  const byId = new Map(state.buildings.map((x) => [x.id, x]));
+  const seen = new Set<number>();
+  const routes: Int32Array[] = [];
+  for (const c of state.citizens) {
+    if (c.jobBuildingId !== b.id) continue;
+    const home = homeOf(state, c, byId);
+    if (!home || seen.has(home.id)) continue;
+    seen.add(home.id);
+    const door = doorTile(home, map, grids);
+    const r = door ? walkRoute(state, door, work) : null;
+    if (r && r.tiles.length > 1) routes.push(r.tiles);
+  }
+  return routes;
+}

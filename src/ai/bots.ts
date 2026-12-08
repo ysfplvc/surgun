@@ -22,18 +22,21 @@ import { ANIMALS, type AnimalId } from '../data/livestock';
 import type { TechId } from '../data/tech';
 import { buildingLock, techProblem } from '../sim/progress';
 import type { LordRequest } from '../sim/state';
-import { maxWorkersOf } from '../sim/placement';
+import { buildingDistance, buildingRect, maxWorkersOf } from '../sim/placement';
+import { depositKind, depositLeft } from '../sim/deposits';
 import { annualFoodNeed, countBuildings, emptyHomes, foodMonthsLeft, housingCapacity, occupancyByHome, totalFood } from '../sim/queries';
 import { suggestSite } from '../sim/siting';
 import type { Building, GameState } from '../sim/state';
 import { storageUse } from '../sim/storage';
 import { fieldTiles, yieldPerTile } from '../sim/systems/farming';
 import { treesAround } from '../sim/systems/nature';
-import { canWork } from '../sim/systems/workforce';
+import { canWork, commuteOf } from '../sim/systems/workforce';
+import { HAULER } from '../data/agents';
 import { forecast } from '../sim/forecast';
 import { centerDistance, inServiceRange } from '../sim/systems/services';
 import { buyValue, sellValue, type Bundle } from '../sim/trade';
-import { isFood, type ResourceId } from '../data/resources';
+import { isFood, RESOURCE_IDS, type ResourceId } from '../data/resources';
+import { TRADE_VALUE } from '../data/trade';
 
 /**
  * Denge testi botları (GDD 17.2). Botlar durumu YALNIZCA komutlarla değiştirir,
@@ -65,6 +68,19 @@ const FOOD_PER_WORKER_YEAR = 400;
 /** Bot bu stokların üstünde malzeme üretimini kısar. */
 const LOG_TARGET = 250;
 const STONE_TARGET = 120;
+// ---- Ticaret (M11 aşama 4) ----
+/** Taş ihracatı: bu nüfustan sonra, gıda bu kadar aylıkken; her bu kadar kişiye bir taşçı (en çok). */
+const EXPORT_MIN_POP = 50;
+const EXPORT_MIN_FOOD_MONTHS = 8;
+const EXPORT_POP_PER_WORKER = 50;
+const EXPORT_MAX_WORKERS = 3;
+/** Satmak için biriktirilen taş (stok hedefinin üstüne). */
+const EXPORT_STONE_STOCK = 400;
+/** Tüccardan alınan giysi hedefi (kişi başına) ve erzak alımının başladığı gıda ayı. */
+const BOT_TRADE_CLOTHES_PER_PERSON = 1;
+const BOT_TRADE_FOOD_MONTHS = 6;
+/** Bot bunları hiç satmaz (köyün ihtiyacı). */
+const NEVER_SELL: readonly ResourceId[] = ['tools', 'clothes', 'herbs', 'iron', 'iron_ore', 'coal', 'wool', 'cloth', 'hide', 'leather'];
 /** Bot bu nüfusa ulaşınca yeni ev kurmayı bırakır (yalnızca evsiz kalırsa kurar). */
 const POPULATION_TARGET = 150;
 /** Bot bu nüfusun üstünde göçmen kabul etmez. */
@@ -173,9 +189,17 @@ function decide(state: GameState, p: BotParams): void {
 
   // ---------- Taş ----------
   const stoneTarget = STONE_TARGET + lordNeed(state, 'stone');
-  const quarriers = Math.min(budget, state.resources.stone < stoneTarget * 0.5 || lordNeed(state, 'stone') > state.resources.stone ? 2 : state.resources.stone < stoneTarget ? 1 : 0);
+  // M11 aşama 4: ticaret karakolu olan doymuş köy taşa yatırım yapar ve fazlasını satar
+  // (taş ormanı tüketmez; yatak tükenince ocak yenisine taşınır).
+  const exportQuarriers = exportsStone(state) && state.resources.stone < STONE_TARGET * 1.5 + EXPORT_STONE_STOCK
+    ? Math.min(EXPORT_MAX_WORKERS, Math.floor(state.citizens.length / EXPORT_POP_PER_WORKER))
+    : 0;
+  const quarriers = Math.min(budget, (state.resources.stone < stoneTarget * 0.5 || lordNeed(state, 'stone') > state.resources.stone ? 2 : state.resources.stone < stoneTarget ? 1 : 0) + exportQuarriers);
   budget -= quarriers;
   staff(state, 'quarry', quarriers);
+
+  // ---------- Depocular (M11) ----------
+  budget -= haulers(state, budget);
 
   // ---------- Zanaat zincirleri ----------
   budget -= crafts(state, budget, workforce);
@@ -190,6 +214,44 @@ function decide(state: GameState, p: BotParams): void {
 
   // ---------- Depolama ----------
   storage(state);
+}
+
+/** Bot bu kadar ürün çıkaran ya da girdi isteyen binaya bir depocu ayırır (M11). */
+const PRODUCERS_PER_HAULER = 6;
+/** Depocu bu nüfustan sonra atanır (küçük kampta herkes kendi taşır). */
+const HAULER_MIN_POPULATION = 30;
+/** Gıda bu kadar aydan azsa bot depocu atamaz (işçiler tarlaya). */
+const HAULER_MIN_FOOD_MONTHS = 6;
+/** Depocular nüfusun bu oranını geçmez. */
+const HAULER_MAX_SHARE = 0.05;
+/** Ev, çalışanlarının toplam ev–iş yolu bu kadar karoyu geçen iş yerinin yanına kurulur (M11 aşama 3). */
+const BOT_HOME_ANCHOR_MIN = 40;
+
+/**
+ * Depocular: ürün taşıyan ve girdi isteyen binaların sayısına göre, depolara (en büyük
+ * depolar önce) dağıtılır. Kullanılan işçi sayısını döndürür.
+ */
+function haulers(state: GameState, budget: number): number {
+  const stores = state.buildings.filter((b) => b.complete && BUILDINGS[b.type].job === 'hauler');
+  let producers = 0;
+  for (const b of state.buildings) {
+    if (!b.complete || b.desiredWorkers <= 0) continue;
+    const id = BUILDINGS[b.type].job;
+    if (!id || id === 'hauler') continue;
+    const def = JOBS[id];
+    if (def.input || Object.keys(def.output).length > 0 || b.field || b.type === 'pasture') producers++;
+  }
+  const fed = foodMonthsLeft(state) >= HAULER_MIN_FOOD_MONTHS;
+  const want = state.citizens.length < HAULER_MIN_POPULATION || !fed ? 0 : Math.min(Math.round(producers / PRODUCERS_PER_HAULER), Math.floor(state.citizens.length * HAULER_MAX_SHARE));
+  let left = Math.min(budget, want);
+  const used = left;
+  const order = [...stores].sort((a, b) => BUILDINGS[b.type].storage!.capacity - BUILDINGS[a.type].storage!.capacity || a.id - b.id);
+  for (const b of order) {
+    const n = Math.min(maxWorkersOf(b), left);
+    setWorkers(state, b.id, n);
+    left -= n;
+  }
+  return used - left;
 }
 
 /** Bir yıllık alet/giysi ihtiyacının bu oranı stokta tutulur. */
@@ -453,31 +515,67 @@ function progress(state: GameState, budget: number): number {
   return used;
 }
 
-/** Tüccar varsa fazlayı satıp eksik alet, giysi ve şifalı otu alır. */
+/** Taş ihracatına yatırım yapılır mı? (karakol var, köy kalabalık ve doymuş) */
+function exportsStone(state: GameState): boolean {
+  return (
+    state.citizens.length >= EXPORT_MIN_POP &&
+    state.buildings.some((b) => b.type === 'trading_post' && b.complete) &&
+    foodMonthsLeft(state) >= EXPORT_MIN_FOOD_MONTHS
+  );
+}
+
+/**
+ * Tüccar varsa fazlayı satıp eksiği alır (M11 aşama 4): alet, giysi, şifalı ot, demir, dokuma
+ * girdisi; gıda azsa erzak. Satış: yatırım yapılan taş, sonra stok hedefini aşan her mal
+ * (değerlisi önce). Alet, giysi, ot ve demir zinciri hiç satılmaz.
+ */
 function trade(state: GameState, workforce: number): void {
   const m = state.merchant;
   if (!m || m.plague) return;
   const r = state.resources;
+  const pop = state.citizens.length;
+  const monthNeed = annualFoodNeed(state) / 12;
+  const foodShort = Math.max(0, (BOT_TRADE_FOOD_MONTHS - foodMonthsLeft(state)) * monthNeed);
   const want: [ResourceId, number][] = [
     ['tools', workforce * 0.8 - r.tools],
-    ['clothes', state.citizens.length * 0.7 - r.clothes],
+    ['clothes', pop * BOT_TRADE_CLOTHES_PER_PERSON - r.clothes],
     ['herbs', 20 - r.herbs],
     ['iron', 10 - r.iron],
+    ['wool', countBuildings(state, 'weaver') > 0 ? 40 - r.wool : 0],
     // Kasabada lordun vergisi için gümüş biriktirir.
-    ['silver', state.progress.tier >= 2 ? state.citizens.length * 0.5 - r.silver : 0],
+    ['silver', state.progress.tier >= 2 ? pop * 0.5 - r.silver : 0],
   ];
+  // Gıda azsa erzak tüccarından alır (ucuzdan pahalıya).
+  let food = foodShort;
+  for (const res of ['vegetable', 'fish', 'fruit', 'meat'] as const) {
+    if (food <= 0) break;
+    const n = Math.min(food, m.stock[res] ?? 0);
+    if (n >= 1) want.push([res, n]);
+    food -= n;
+  }
   const take: Bundle = {};
   for (const [res, n] of want) {
     const amount = Math.floor(Math.min(n, m.stock[res] ?? 0));
     if (amount > 0) take[res] = amount;
   }
   if (Object.keys(take).length === 0) return;
-  const surplus: [ResourceId, number][] = [
-    ['logs', r.logs - LOG_TARGET * 1.5],
-    ['stone', r.stone - STONE_TARGET * 1.5],
-    ['wheat', r.wheat - annualFoodNeed(state) * 0.6],
-    ['firewood', r.firewood - 400],
-  ];
+  const keep = (res: ResourceId): number => {
+    switch (res) {
+      case 'logs': return LOG_TARGET * 1.5 + lordNeed(state, 'logs');
+      case 'stone': return STONE_TARGET * 1.5 + lordNeed(state, 'stone');
+      case 'firewood': return 400 + lordNeed(state, 'firewood');
+      case 'silver': return Infinity;
+      default:
+        if (NEVER_SELL.includes(res)) return Infinity;
+        // Gıda: bir yıllık ihtiyacın üstü satılabilir (toplam gıda 14 aydan çoksa).
+        if (isFood(res)) return foodMonthsLeft(state) > 14 ? r[res] - (foodMonthsLeft(state) - 14) * monthNeed : Infinity;
+        return 30 + pop * 0.3 + lordNeed(state, res);
+    }
+  };
+  const surplus = (RESOURCE_IDS as readonly ResourceId[])
+    .map((res): [ResourceId, number] => [res, Math.floor(r[res] - keep(res))])
+    .filter(([, n]) => n >= 1)
+    .sort((a, b) => (a[0] === 'stone' ? -1 : b[0] === 'stone' ? 1 : TRADE_VALUE[b[0]] - TRADE_VALUE[a[0]] || a[0].localeCompare(b[0])));
   let cost = 0;
   for (const [res, n] of Object.entries(take) as [ResourceId, number][]) cost += buyValue(res, n, state);
   const give: Bundle = {};
@@ -592,6 +690,13 @@ function fieldSeason(state: GameState, farmers: number, budget: number): number 
  * (ve malzeme varsa) yeni bina inşaatı başlatır.
  */
 function staff(state: GameState, type: BuildingType, workers: number, perBuilding?: number): void {
+  // Yatağı tükenen taş ocağı ve maden yıkılır, yenisi kurulur (M11 aşama 3).
+  const deposit = depositKind(type);
+  if (deposit) {
+    for (const b of state.buildings.filter((x) => x.type === type && x.complete)) {
+      if (depositLeft(state, buildingRect(b), deposit) < 1) demolishBuilding(state, b.id);
+    }
+  }
   const all = state.buildings.filter((b) => b.type === type);
   let done = all.filter((b) => b.complete);
   const unfinished = all.length - done.length;
@@ -611,9 +716,59 @@ function staff(state: GameState, type: BuildingType, workers: number, perBuildin
   }
 }
 
-/** Köy meydanına en yakın uygun yere inşaat başlatır (oyuncunun yapacağı gibi). */
+/**
+ * Uygun yere inşaat başlatır (oyuncunun yapacağı gibi). M11 aşama 3: evler çalışanları en uzaktan
+ * gelen iş yerinin yanına, depolar depoya en uzak kalan üreticilerin yanına kurulur; ötekiler
+ * köy meydanının yakınına.
+ */
 function build(state: GameState, type: BuildingType): boolean {
   if (!canAfford(state, type)) return false;
-  const site = suggestSite(state, type);
+  const near = anchorFor(state, type);
+  const site = (near ? suggestSite(state, type, { near }) : null) ?? suggestSite(state, type);
   return site !== null && placeBuilding(state, type, site).ok;
+}
+
+/** Bina türüne göre yerleşim odağı (yoksa köy meydanı). */
+function anchorFor(state: GameState, type: BuildingType): { x: number; y: number } | undefined {
+  const def = BUILDINGS[type];
+  const center = (b: Building) => {
+    const r = buildingRect(b);
+    return { x: r.x + Math.floor(r.w / 2), y: r.y + Math.floor(r.h / 2) };
+  };
+  if (def.housing) {
+    // Çalışanlarının toplam yolu en uzun iş yeri.
+    const total = new Map<number, number>();
+    for (const c of state.citizens) {
+      const d = commuteOf(state, c);
+      if (d !== null && c.jobBuildingId !== null) total.set(c.jobBuildingId, (total.get(c.jobBuildingId) ?? 0) + d);
+    }
+    let best: Building | undefined;
+    let bestSum = BOT_HOME_ANCHOR_MIN;
+    for (const b of state.buildings) {
+      const sum = total.get(b.id) ?? 0;
+      if (sum > bestSum) {
+        bestSum = sum;
+        best = b;
+      }
+    }
+    return best ? center(best) : undefined;
+  }
+  if (def.storage && def.job === 'hauler') {
+    // Depoya en uzak kalan çalışan üretici (tahıl ambarı için tarla ve gıda üreticileri).
+    const stores = state.buildings.filter((b) => BUILDINGS[b.type].storage);
+    let best: Building | undefined;
+    let bestDist = HAULER.radius / 2;
+    for (const b of state.buildings) {
+      const job = BUILDINGS[b.type].job;
+      if (!b.complete || !job || b.desiredWorkers <= 0 || BUILDINGS[b.type].storage || BUILDINGS[b.type].housing) continue;
+      if (def.storage.kind === 'food' && !JOBS[job].food) continue;
+      const d = stores.reduce((m, s) => Math.min(m, buildingDistance(s, b)), Infinity);
+      if (d > bestDist) {
+        bestDist = d;
+        best = b;
+      }
+    }
+    return best ? center(best) : undefined;
+  }
+  return undefined;
 }

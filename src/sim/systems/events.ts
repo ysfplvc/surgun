@@ -28,6 +28,7 @@ import {
   MERCHANT_CHANCE,
   MERCHANT_DISFAVOR_FACTOR,
   MERCHANT_GOODS,
+  REPUTATION,
   MERCHANT_SILVER,
   MERCHANT_INFECT_CHANCE,
   MERCHANT_KINDS,
@@ -43,7 +44,7 @@ import { ageOf, storedFood } from '../queries';
 import { chance, nextFloat, nextInt, pick } from '../rng';
 import type { Citizen, Decision, GameState, MigrantFamily, MigrantPerson } from '../state';
 import { returnLoad, store } from '../storage';
-import { bundleSellValue, tradeProblem, type Bundle } from '../trade';
+import { bundleBuyValue, bundleSellValue, reputation, tradeProblem, type Bundle } from '../trade';
 import { infect } from './disease';
 import { averageHappiness } from './happiness';
 import { acceptLordRequest } from './progress';
@@ -220,8 +221,10 @@ export function applyDecision(state: GameState, d: Decision, choice: DecisionCho
 export function merchantArrives(state: GameState): void {
   const kind = pick(state.rng, MERCHANT_KINDS)!;
   const stock: Bundle = {};
+  // İtibar arttıkça tüccar daha çok mal getirir (M11 aşama 4).
+  const more = 1 + (reputation(state) / 100) * REPUTATION.stockBonus;
   for (const [res, range] of Object.entries(MERCHANT_GOODS[kind]) as [keyof Bundle, [number, number]][]) {
-    stock[res] = nextInt(state.rng, range[0], range[1]);
+    stock[res] = Math.round(nextInt(state.rng, range[0], range[1]) * more);
   }
   // Kasabada tüccar mal karşılığı gümüş de öder (GDD 15).
   if (state.progress.tier >= 2) stock.silver = nextInt(state.rng, MERCHANT_SILVER[0], MERCHANT_SILVER[1]);
@@ -238,16 +241,23 @@ export function applyTrade(state: GameState, give: Bundle, take: Bundle): Return
   if (problem) return problem;
   const m = state.merchant!;
   const value = bundleSellValue(state, give);
+  const tr = (state.trade ??= { rep: 0, volume: 0, imported: {}, exported: {} });
   for (const [r, amount] of Object.entries(give) as [keyof Bundle, number][]) {
     if (!amount) continue;
     state.resources[r] -= amount;
     state.saturation[r] = (state.saturation[r] ?? 0) + amount;
+    if (r !== 'silver') tr.exported[r] = (tr.exported[r] ?? 0) + amount;
   }
   for (const [r, amount] of Object.entries(take) as [keyof Bundle, number][]) {
     if (!amount) continue;
     state.resources[r] += amount;
     m.stock[r] = (m.stock[r] ?? 0) - amount;
+    if (r !== 'silver') tr.imported[r] = (tr.imported[r] ?? 0) + amount;
   }
+  // Ticaret itibarı (M11 aşama 4): alışverişin değeri kadar artar.
+  const traded = value + bundleBuyValue(take, state);
+  tr.volume += traded;
+  tr.rep = Math.min(REPUTATION.tradeMax, tr.rep + traded * REPUTATION.perValue);
   state.stats.trades++;
   addLog(state, 'log.trade.done', 'good', { value: Math.round(value) });
   if (m.plague && chance(state.rng, MERCHANT_INFECT_CHANCE)) {
@@ -284,6 +294,8 @@ function monthlyLeaving(state: GameState): void {
 }
 
 export function monthlyEvents(state: GameState, month: number): void {
+  // Ticaret itibarı söner (M11 aşama 4).
+  if (state.trade) state.trade.rep *= 1 - REPUTATION.monthlyDecay;
   // Doygunluk toparlanır.
   for (const k of Object.keys(state.saturation) as (keyof Bundle)[]) {
     const v = (state.saturation[k] ?? 0) * (1 - SATURATION_MONTHLY_RECOVERY);
@@ -317,6 +329,10 @@ export function monthlyEvents(state: GameState, month: number): void {
   const merchantChance = MERCHANT_CHANCE * (state.progress.favor < 0 ? MERCHANT_DISFAVOR_FACTOR : 1);
   if (post && !state.merchant && MERCHANT_MONTHS.includes(month) && chance(state.rng, merchantChance)) {
     merchantArrives(state);
+  } else if (post && !state.merchant && REPUTATION.extraMonths.includes(month)) {
+    // İtibarlı köye tüccar ara aylarda da uğrar.
+    const rep = reputation(state);
+    if (rep > REPUTATION.extraMinRep && chance(state.rng, merchantChance * ((rep - REPUTATION.extraMinRep) / (100 - REPUTATION.extraMinRep)))) merchantArrives(state);
   }
 }
 

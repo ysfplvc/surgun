@@ -1,8 +1,10 @@
 import { BUILDINGS } from '../../data/buildings';
+import { extractDeposit } from '../deposits';
 import { JOBS } from '../../data/jobs';
 import { isFood, type ResourceId } from '../../data/resources';
 import { YEAR_TYPES } from '../../data/weather';
 import { PILE_LOADS } from '../../data/agents';
+import { OUTPUT_LOG_MONTHS } from '../../data/economy';
 import type { Building, GameState } from '../state';
 import { loadOf } from './agents';
 import { cutWood, plantTrees } from './nature';
@@ -37,6 +39,28 @@ export function toPile(b: Building, res: ResourceId, n: number): void {
   if (n <= 0) return;
   const pile = (b.pile ??= {});
   pile[res] = (pile[res] ?? 0) + n;
+  // Bina kartındaki üretim geçmişi için (M11 aşama 6).
+  const made = (b.made ??= {});
+  made[res] = (made[res] ?? 0) + n;
+}
+
+/**
+ * Ay başı: her binanın geçen ay ürettiği `madeLog`'a eklenir (son 12 ay). Hiç üretim
+ * kaydı olmayan binalara (ev, hizmet) dokunulmaz.
+ */
+export function monthlyOutputLog(state: GameState): void {
+  for (const b of state.buildings) {
+    if (!b.made && !b.madeLog) continue;
+    const month: Partial<Record<ResourceId, number>> = {};
+    for (const k in b.made ?? {}) {
+      const v = Math.round((b.made![k as ResourceId] ?? 0) * 10) / 10;
+      if (v > 0) month[k as ResourceId] = v;
+    }
+    const log = (b.madeLog ??= []);
+    log.push(month);
+    if (log.length > OUTPUT_LOG_MONTHS) log.splice(0, log.length - OUTPUT_LOG_MONTHS);
+    delete b.made;
+  }
 }
 
 /**
@@ -127,6 +151,15 @@ export function runProduction(state: GameState, day: WorkDay): void {
         for (const [res, v] of Object.entries(got) as [ResourceId, number][]) toPile(b, res, v);
       } else toPile(b, 'fish', catchFish(state, cx, cy, (job.output.fish ?? 0) * techOutputBonus(state, 'fish') * scale));
       continue;
+    }
+
+    // Taş ocağı ve maden: ancak yatakta kalan kadar (M11 aşama 3).
+    if (job.source === 'stone' || job.source === 'ore') {
+      const [res, perDay] = (Object.entries(job.output) as [ResourceId, number][])[0]!;
+      const per = perDay * techOutputBonus(state, res);
+      const got = extractDeposit(state, b, buildingRect(b), per * scale);
+      scale = per > 0 ? got / per : 0;
+      if (scale <= 1e-9) continue;
     }
 
     // Oduncu: ancak kesilecek ağaç kadar.

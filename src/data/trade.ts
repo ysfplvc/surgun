@@ -61,8 +61,8 @@ export const MERCHANT_STAY_DAYS = 30;
 export const MERCHANT_PLAGUE_CHANCE = 0.06;
 export const MERCHANT_INFECT_CHANCE = 0.6;
 
-export type MerchantKind = 'smith' | 'grocer' | 'herbalist' | 'builder';
-export const MERCHANT_KINDS: readonly MerchantKind[] = ['smith', 'grocer', 'herbalist', 'builder'];
+export type MerchantKind = 'smith' | 'grocer' | 'herbalist' | 'builder' | 'clothier';
+export const MERCHANT_KINDS: readonly MerchantKind[] = ['smith', 'grocer', 'herbalist', 'builder', 'clothier'];
 
 /** Tüccar türlerinin getirdiği mallar: [en az, en çok] adet. */
 export const MERCHANT_GOODS: Record<MerchantKind, Partial<Record<ResourceId, [number, number]>>> = {
@@ -70,6 +70,8 @@ export const MERCHANT_GOODS: Record<MerchantKind, Partial<Record<ResourceId, [nu
   grocer: { meat: [80, 200], fish: [80, 200], fruit: [60, 160], vegetable: [100, 250] },
   herbalist: { herbs: [30, 80], clothes: [10, 25], leather: [10, 30] },
   builder: { stone: [100, 250], logs: [100, 250], tools: [4, 10], lumber: [20, 60], bricks: [20, 60] },
+  // M11 aşama 4: kumaşçı (giysi ve dokuma girdileri).
+  clothier: { clothes: [15, 40], cloth: [20, 60], wool: [30, 90], leather: [10, 30] },
 };
 
 /** Kasaba kademesinde tüccarlar mal karşılığı gümüş de öder: kesesindeki gümüş [en az, en çok]. */
@@ -79,3 +81,29 @@ export const DISCOUNT_BUY_FACTOR = 0.85;
 export const DISCOUNT_SELL_FACTOR = 1.1;
 /** Lordun gözünden düşen köye (iyilik puanı < 0) tüccar daha az gelir. */
 export const MERCHANT_DISFAVOR_FACTOR = 0.5;
+
+// ---------- M11 aşama 4: ticaret itibarı (GDD 15, 22.1) ----------
+
+/**
+ * Ticaret itibarı 0–100. İki parçadan oluşur:
+ *  - Alışveriş itibarı (`GameState.trade.rep`): her takasın değeri × `perValue` kadar artar,
+ *    her ay `monthlyDecay` oranında söner (tüccarla iş yapmayan köy unutulur).
+ *  - Zenginlik: depodaki malların takas değeri / `wealthScale` (en çok `wealthMax`).
+ * İtibar arttıkça tüccar daha sık gelir, daha çok mal getirir, fiyatlar biraz iyileşir.
+ */
+export const REPUTATION = {
+  perValue: 0.04,
+  /** Alışveriş itibarının üst sınırı. */
+  tradeMax: 70,
+  monthlyDecay: 0.03,
+  wealthScale: 400,
+  wealthMax: 30,
+  /** Tam itibarda tüccarın getirdiği mal çarpanı (1 → 1 + stockBonus). */
+  stockBonus: 1,
+  /** Tam itibarda alış ve satış fiyatı bu oranda iyileşir. */
+  priceBonus: 0.12,
+  /** Ek ziyaret ayları (0 = Mart): tam itibarda gelme olasılığı MERCHANT_CHANCE. */
+  extraMonths: [2, 5, 8] as readonly number[],
+  /** Ek aylar ancak bu itibarın üstünde açılır. */
+  extraMinRep: 20,
+} as const;

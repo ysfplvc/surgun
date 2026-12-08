@@ -1,5 +1,6 @@
 import { BUILDINGS, type BuildingType } from '../data/buildings';
-import { FIELD_MAX_SIZE, FIELD_MIN_SIZE, FIELD_TILES_PER_LOG, FIELD_TILES_PER_WORKER } from '../data/economy';
+import { DEPOSIT, FIELD_MAX_SIZE, FIELD_MIN_SIZE, FIELD_TILES_PER_LOG, FIELD_TILES_PER_WORKER } from '../data/economy';
+import { depositLeft, depositTilesUnder } from './deposits';
 import { TERRAIN } from '../data/map';
 import { mapSize } from './map';
 import type { MaterialId } from '../data/resources';
@@ -29,6 +30,27 @@ export function buildingRect(b: Building): Rect {
   return footprintOf(b.type, b);
 }
 
+/** Binanın kapladığı karolar (modüler tarlada boyanan karolar, ötekilerde dikdörtgen). */
+export function buildingTiles(b: Building): readonly number[] {
+  if (b.mask) return b.mask;
+  const r = buildingRect(b);
+  const out: number[] = [];
+  for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (inBounds(x, y)) out.push(tileIndex(x, y));
+  return out;
+}
+
+/** Kapladığı karo sayısı. */
+export function tileCountOf(b: { w: number; h: number; mask?: readonly number[] }): number {
+  return b.mask ? b.mask.length : b.w * b.h;
+}
+
+/** İki binanın merkezleri arası Manhattan karo uzaklığı (ev–iş mesafesi, depo yarıçapı). */
+export function buildingDistance(a: Building, b: Building): number {
+  const ra = buildingRect(a);
+  const rb = buildingRect(b);
+  return Math.abs(ra.x + ra.w / 2 - (rb.x + rb.w / 2)) + Math.abs(ra.y + ra.h / 2 - (rb.y + rb.h / 2));
+}
+
 // ---------- Yerleşim ızgaraları (önbellekli) ----------
 
 /** Yerleşimden türetilen ızgaralar. layoutVersion değişince yeniden hesaplanır. */
@@ -49,15 +71,10 @@ export function layoutGrids(state: GameState): Grids {
   const n = mapSize() * mapSize();
   const grids: Grids = { occupancy: new Int32Array(n), blocking: new Int32Array(n), road: new Uint8Array(n) };
   for (const b of state.buildings) {
-    const r = buildingRect(b);
     const blocks = !BUILDINGS[b.type].walkable;
-    for (let y = r.y; y < r.y + r.h; y++) {
-      for (let x = r.x; x < r.x + r.w; x++) {
-        if (!inBounds(x, y)) continue;
-        const i = tileIndex(x, y);
-        grids.occupancy[i] = b.id;
-        if (blocks) grids.blocking[i] = b.id;
-      }
+    for (const i of buildingTiles(b)) {
+      grids.occupancy[i] = b.id;
+      if (blocks) grids.blocking[i] = b.id;
     }
   }
   for (const i of state.roads) grids.road[i] = 1;
@@ -117,16 +134,16 @@ export function buildingAt(state: GameState, x: number, y: number): Building | u
 // ---------- Maliyet ve işçi sınırı ----------
 
 /** Binanın maliyeti. Tarlanın maliyeti alanına göredir. */
-export function costOf(type: BuildingType, site?: Pick<Site, 'w' | 'h'>): Partial<Record<MaterialId, number>> {
+export function costOf(type: BuildingType, site?: { w?: number; h?: number; mask?: readonly number[] }): Partial<Record<MaterialId, number>> {
   if (type === 'field' && site?.w && site.h) {
-    return { logs: Math.max(1, Math.round((site.w * site.h) / FIELD_TILES_PER_LOG)) };
+    return { logs: Math.max(1, Math.round(tileCountOf({ w: site.w, h: site.h, mask: site.mask }) / FIELD_TILES_PER_LOG)) };
   }
   return BUILDINGS[type].cost;
 }
 
 /** Binanın alabileceği en fazla işçi. Tarlada alanla orantılıdır. */
-export function maxWorkersOf(b: Pick<Building, 'type' | 'w' | 'h'>): number {
-  if (b.type === 'field') return Math.max(1, Math.ceil((b.w * b.h) / FIELD_TILES_PER_WORKER));
+export function maxWorkersOf(b: Pick<Building, 'type' | 'w' | 'h' | 'mask'>): number {
+  if (b.type === 'field') return Math.max(1, Math.ceil(tileCountOf(b) / FIELD_TILES_PER_WORKER));
   return BUILDINGS[b.type].maxWorkers ?? 0;
 }
 
@@ -144,7 +161,9 @@ export type PlacementProblem =
   | 'place.needsStone'
   | 'place.needsOre'
   | 'place.needsForest'
-  | 'place.needsWaterOrRoad';
+  | 'place.needsWaterOrRoad'
+  | 'place.depleted'
+  | 'place.noAccess';
 
 /**
  * Bina bu yere kurulabilir mi? Kurulabiliyorsa null, kurulamıyorsa sebebi.
@@ -164,36 +183,44 @@ export function placementProblem(
   }
   if (r.x < 1 || r.y < 1 || r.x + r.w > mapSize() - 1 || r.y + r.h > mapSize() - 1) return 'place.outOfMap';
 
-  let minRock = 255;
-  let minOre = 255;
+  const rule = BUILDINGS[type].placement;
+  const onDeposit = rule?.kind === 'onStone' || rule?.kind === 'onOre';
   let minForest = 255;
   for (let y = r.y; y < r.y + r.h; y++) {
     for (let x = r.x; x < r.x + r.w; x++) {
       const i = tileIndex(x, y);
       if (map.terrain[i] === TERRAIN.water) return 'place.water';
-      if (map.terrain[i] === TERRAIN.rock) return 'place.rock';
+      if (map.terrain[i] === TERRAIN.rock && !onDeposit) return 'place.rock';
       if (grids.occupancy[i] !== 0) return 'place.occupied';
       if (grids.road[i]) return 'place.road';
-      minRock = Math.min(minRock, map.distRock[i]!);
-      minOre = Math.min(minOre, map.distOre[i]!);
       minForest = Math.min(minForest, map.distForest[i]!);
     }
   }
 
-  const rule = BUILDINGS[type].placement;
   if (!rule) return null;
   switch (rule.kind) {
     case 'waterEdge':
       return touchesWater(map, r) ? null : 'place.needsWater';
-    case 'nearStone':
-      return minRock <= rule.distance ? null : 'place.needsStone';
-    case 'nearOre':
-      return minOre <= rule.distance ? null : 'place.needsOre';
+    case 'onStone':
+    case 'onOre': {
+      // M11 aşama 3: taş ocağı ve maden yatağın üstüne kurulur, bir kenarı yürünebilir olmalı.
+      const kind = rule.kind === 'onStone' ? 'stone' : 'ore';
+      const under = depositTilesUnder(map, r, kind);
+      if (under.length < (kind === 'stone' ? DEPOSIT.minRockTiles : DEPOSIT.minOreTiles)) return kind === 'stone' ? 'place.needsStone' : 'place.needsOre';
+      if (!touchesWalkable(map, grids, r)) return 'place.noAccess';
+      return depositLeft(state, r, kind) >= 1 ? null : 'place.depleted';
+    }
     case 'nearForest':
       return minForest <= rule.distance ? null : 'place.needsForest';
     case 'waterOrRoad':
       return touchesWater(map, r) || touchesRoad(grids, r) ? null : 'place.needsWaterOrRoad';
   }
+}
+
+function touchesWalkable(map: WorldMap, grids: Grids, r: Rect): boolean {
+  for (let x = r.x; x < r.x + r.w; x++) if (isWalkable(map, grids, x, r.y - 1) || isWalkable(map, grids, x, r.y + r.h)) return true;
+  for (let y = r.y; y < r.y + r.h; y++) if (isWalkable(map, grids, r.x - 1, y) || isWalkable(map, grids, r.x + r.w, y)) return true;
+  return false;
 }
 
 function touchesRoad(grids: Grids, r: Rect): boolean {

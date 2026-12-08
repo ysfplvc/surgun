@@ -54,20 +54,26 @@ export function runChecks(byBot: Record<string, RunResult[]>, years: number): Ch
     const late = (r: RunResult) => r.samples.filter((s) => s.year >= 3 && s.population > 0);
     const noTools = median(reasonable.map((r) => avg(late(r).map((s) => s.noTools))));
     const noClothes = median(reasonable.map((r) => avg(late(r).map((s) => s.noClothes))));
+    // M11 aşama 4: ihtiyaç ithalatla da karşılanabilir; kullanılanın ne kadarı ithal (bilgi için).
+    const share = (res: 'tools' | 'clothes', used: (r: RunResult) => number) =>
+      median(reasonable.map((r) => (used(r) > 0 ? (r.final.trade?.imported[res] ?? 0) / used(r) : NaN)));
+    const toolsImported = share('tools', (r) => r.final.stats.toolsUsed);
+    const clothesImported = share('clothes', (r) => r.final.stats.clothesUsed);
     results.push({
       name: 'Makul oyuncu: alet ve giysi (3. yıldan sonra)',
-      target: 'aletsiz çalışan ve giysisiz köylü %5 altında',
-      actual: `aletsiz ${pct(noTools)}, giysisiz ${pct(noClothes)}`,
+      target: 'aletsiz çalışan ve giysisiz köylü %5 altında (ithal edilen de sayılır)',
+      actual: `aletsiz ${pct(noTools)}, giysisiz ${pct(noClothes)} · ithal payı: alet ${pct(toolsImported)}, giysi ${pct(clothesImported)}`,
       pass: noTools < 0.05 && noClothes < 0.05,
     });
     const alive30 = reasonable.filter((r) => (at(r.samples, 30)?.population ?? 0) > 0);
+    // Alet ve giysi köyde üretilmiş ya da ithal edilmiş olabilir: kullanılmış olması yeter.
     const chains = alive30.filter((r) => {
       const st = r.final.stats;
       return st.toolsUsed > 12 && st.clothesUsed > 12 && r.samples.some((s) => s.bread > 0);
     }).length;
     results.push({
       name: 'Makul oyuncu: üretim zincirleri çalışır',
-      target: '30 yılı gören her köyde alet, giysi ve ekmek üretilir',
+      target: '30 yılı gören her köyde alet ve giysi kullanılır (üretilen ya da ithal), ekmek üretilir',
       actual: `${chains}/${alive30.length} köyde`,
       pass: alive30.length > 0 && chains === alive30.length,
     });
@@ -162,6 +168,16 @@ export function runChecks(byBot: Record<string, RunResult[]>, years: number): Ch
       target: "en az %70'i yerine getirilir",
       actual: `medyan ${pct(lordShare)}`,
       pass: lordShare >= 0.7,
+    });
+
+    // M11 aşama 4: ticaret (köy kendine yetmek zorunda değil; takas oyunun parçası).
+    const trades = median(reasonable.map((r) => r.final.stats.trades));
+    const volume = median(reasonable.map((r) => r.final.trade?.volume ?? 0));
+    results.push({
+      name: 'Makul oyuncu: ticaret',
+      target: 'köy tüccarla düzenli takas yapar (oyun boyunca en az 20 takas)',
+      actual: `medyan ${trades} takas, toplam değer ${Math.round(volume)}`,
+      pass: trades >= 20,
     });
 
     results.push({

@@ -47,6 +47,8 @@ export interface GameState {
   trees: TreeState;
   /** Toplanabilir harita nesnelerinin durumu (M10 aşama 2). Eski kayıtta yok. */
   wild?: WildState;
+  /** Taş ve maden yataklarından çıkarılan miktar: karo dizini → miktar (M11 aşama 3). Eski kayıtta yok. */
+  deposits?: Record<string, number>;
   /** Oyuncunun topla / kes emirleri (M10 aşama 2). */
   orders?: GatherOrder[];
   /** Yabani hayvan ve balık sürüleri (M10 aşama 3). İlk ay başında kurulur. */
@@ -63,6 +65,8 @@ export interface GameState {
   merchant: Merchant | null;
   /** Takas doygunluğu: köyün yakın zamanda sattığı mal miktarı (fiyatı düşürür). */
   saturation: Partial<Record<ResourceId, number>>;
+  /** Ticaret itibarı ve hacmi (M11 aşama 4). Eski kayıtta yok. */
+  trade?: TradeState;
   /** Süreli köy etkileri ve olay zamanlayıcıları. */
   events: VillageEvents;
   /** İlerleme (M6): kademe, bilgi ve teknoloji, lord istekleri, başarımlar. */
@@ -75,7 +79,7 @@ export interface GameState {
 
 /**
  * Kesilen ve dikilen ağaçlar. Anahtar: karo dizini.
- *  - felled: kesildiği adım. Doğal olarak NATURAL_REGROWTH_YEARS sonra geri gelir.
+ *  - felled: kesildiği adım. Doğal olarak NATURAL_REGROWTH_YEARS aralığında (karoya göre) geri gelir; ilkbaharda orman komşu karolara yayılır (planted).
  *  - planted: fidanın dikildiği adım. SAPLING_YEARS sonra kesilebilir ağaç olur.
  */
 export interface TreeState {
@@ -165,6 +169,11 @@ export interface Citizen {
   nourishment: number;
   /** Çalıştığı binanın kimliği. null = genel işçi (inşaat, taşıma) veya çalışmıyor. */
   jobBuildingId: number | null;
+  /**
+   * Oyuncu bu köylüyü bu işe kendisi seçti (M11 aşama 6): otomatik atama onu fazla
+   * işçi olarak en son çıkarır, ay başı iş takasına sokmaz. İş bitince silinir.
+   */
+  pinned?: boolean;
   pregnancy: { conceivedTick: number; fatherId: number } | null;
   lastBirthTick: number | null;
   widowedTick: number | null;
@@ -183,6 +192,8 @@ export interface Citizen {
   immunity: Partial<Record<DiseaseId, number>>;
   /** Okulda geçen gün (M6). */
   schooling: number;
+  /** Bugün okulda mı (M11; günlük okul sistemi yazar). Okulda olmayan 5–9 yaş çocuk yardım eder. */
+  inSchool?: boolean;
   /** Okuldan mezun mu? (Eğitimli yetişkin daha verimlidir, GDD 6.) */
   educated: boolean;
   /** Enerji 0–100 (M10, GDD 7.8): azalınca eve dinlenmeye gider. Eski kayıtta ve çocuklarda yok (= dolu). */
@@ -192,7 +203,7 @@ export interface Citizen {
 }
 
 /** Köylünün gittiği yerin türü (köylü kartındaki "şu an" metni bundan kurulur). */
-export type GoalKind = 'home' | 'work' | 'store' | 'site' | 'water' | 'square' | 'play' | 'hunt' | 'idle' | 'healer' | 'market';
+export type GoalKind = 'home' | 'work' | 'store' | 'site' | 'water' | 'square' | 'play' | 'hunt' | 'idle' | 'healer' | 'market' | 'school';
 /** Elde ya da sırtta taşınan yük. */
 export type Carry = 'log' | 'sack' | 'stone' | 'bucket' | 'basket' | 'bundle';
 /** Varınca yapılan iş (aletli hareket). */
@@ -287,6 +298,11 @@ export interface Building {
   /** Döndürülmemiş boyut (karo). Çoğu bina için tanımdaki boyut; tarlayı oyuncu çizer. */
   w: number;
   h: number;
+  /**
+   * Modüler tarlanın karoları (harita karo dizinleri, artan sırada; M11 aşama 3). x/y/w/h bu
+   * karoların çevreleyen dikdörtgenidir. Yoksa dikdörtgenin tamamı.
+   */
+  mask?: number[];
   /** Av / balık stoğu (kapasiteye oranı, 0..1). Diğer binalarda 0. */
   stock: number;
   /** Oduncunun şu an kestiği karo ve o karodan çıkan kütük. */
@@ -321,6 +337,10 @@ export interface Building {
   duty?: number;
   /** İş yerinde biriken, depoya taşınmayı bekleyen ürün. */
   pile?: Partial<Record<ResourceId, number>>;
+  /** Bu ay üretilen (yığına konan) mal (M11 aşama 6; bina kartı). */
+  made?: Partial<Record<ResourceId, number>>;
+  /** Son 12 ayın üretimi, eskiden yeniye (ay başında `made` buraya geçer). */
+  madeLog?: Partial<Record<ResourceId, number>>[];
   /** Atölyeye depodan getirilmiş, işlenmeyi bekleyen girdi. */
   input?: Partial<Record<ResourceId, number>>;
   /** Deponun kendi envanteri. Toplamı GameState.resources'tır (storage.syncStores). */
@@ -440,6 +460,16 @@ export interface ProgressState {
   achievements: Partial<Record<AchievementId, number>>;
 }
 
+export interface TradeState {
+  /** Alışveriş itibarı (0..REPUTATION.tradeMax); her ay biraz söner. */
+  rep: number;
+  /** Oyun boyunca takasların toplam değeri. */
+  volume: number;
+  /** İthal edilen ve satılan mal miktarı (denge raporu ve ekonomi paneli için). */
+  imported: Partial<Record<ResourceId, number>>;
+  exported: Partial<Record<ResourceId, number>>;
+}
+
 export interface Merchant {
   kind: MerchantKind;
   leavesTick: number;
@@ -481,5 +511,7 @@ export interface LogEntry {
   severity: 'info' | 'good' | 'warn' | 'bad';
 }
 
-export type Speed = 0 | 1 | 2 | 4;
-export const SPEEDS: readonly Speed[] = [0, 1, 2, 4];
+export type Speed = 0 | 1 | 2 | 4 | 8 | 16;
+export const SPEEDS: readonly Speed[] = [0, 1, 2, 4, 8, 16];
+/** Deneme hızları: arayüzde tek düğmede dönüşümlü (telefonda yer dar). */
+export const FAST_SPEEDS: readonly Speed[] = [8, 16];

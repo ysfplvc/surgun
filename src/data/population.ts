@@ -4,9 +4,12 @@
  */
 
 // ---------- Yaş evreleri (GDD 5.2) ----------
+/** Okul çağı ve çocuk yardımı başlar (5–9). */
 export const AGE_CHILD = 5;
-export const AGE_WORK = 12; // çırak: yarım verim
-export const AGE_ADULT = 16;
+/** Gençlik (10–14): mesleğe atanabilir, YOUTH_EFFICIENCY ile çalışır, evlenmez. */
+export const AGE_WORK = 10;
+/** Tam verim ve evlilik yaşı. */
+export const AGE_ADULT = 15;
 export const AGE_ELDER = 55;
 export const AGE_RETIRE = 65;
 
@@ -79,7 +82,7 @@ export function baseAnnualMortality(age: number): number {
 }
 
 // ---------- Evlilik (GDD 5.3) ----------
-export const MARRIAGE_MIN_AGE = 18;
+export const MARRIAGE_MIN_AGE = 15;
 export const MARRIAGE_MAX_AGE_GAP = 12;
 export const WIDOW_MOURNING_YEARS = 1;
 /** Boş ev ve uygun çift varken bir ayda evlenme olasılığı. */
@@ -115,7 +118,13 @@ export function crowdingFactor(occupants: number, capacity: number): number {
 }
 
 // ---------- Verim (GDD 6) ----------
-export const APPRENTICE_EFFICIENCY = 0.5;
+/** Genç (10–14) köylünün verimi. */
+export const YOUTH_EFFICIENCY = 0.7;
+/**
+ * Okulda olmayan çocuk (5–9) genel işçi gibi hafif işlerde yardım eder (M11): verimi ve
+ * taşıdığı yük (el arabası yok) bu oranlardadır; alet gerekmez.
+ */
+export const CHILD_HELP = { efficiency: 0.3, load: 0.5 } as const;
 export const ELDER_EFFICIENCY_LOSS_PER_YEAR = 0.03;
 export const ELDER_MIN_EFFICIENCY = 0.4;
 /** Gebeliğin son iki ayında verim. */

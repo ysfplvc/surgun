@@ -60,7 +60,7 @@ export class AlertsPanel extends Panel {
     const active = el('div', 'alert-list');
     if (this.alerts.length === 0) active.append(el('div', 'alert-row ok', `✔ ${t('alerts.none')}`));
     for (const a of this.alerts) {
-      active.append(el('div', `alert-row ${a.level}`, `${a.level === 'critical' ? '⛔' : '⚠'} ${t(a.key, a.params)}`));
+      active.append(el('div', `alert-row ${a.level}`, `${a.level === 'critical' ? '⛔' : '⚠'} ${t(a.key, a.params?.place ? { ...a.params, place: t(String(a.params.place)) } : a.params)}`));
     }
 
     const log = el('div', 'log-list');

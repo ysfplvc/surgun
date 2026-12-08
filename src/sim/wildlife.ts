@@ -8,6 +8,7 @@ import {
   HERD_MIN,
   HERD_MOVE_CHANCE,
   HERD_MOVE_RANGE,
+  HUNT_QUOTA,
   HUNT_RADIUS,
   WILD_ANIMALS,
   WILDLIFE,
@@ -141,6 +142,16 @@ export function herdsNear(state: GameState, x: number, y: number, radius = HUNT_
   return w.herds.filter((h) => dist2(h, x, y) <= radius * radius).sort((a, b) => dist2(a, x, y) - dist2(b, x, y) || a.id - b.id);
 }
 
+/** Kotanın üstünde avlanabilecek hayvan sayısı (M11: sürü yarı doluluğun altına inmez). */
+export function huntableCount(herd: WildHerd): number {
+  return Math.max(0, herd.n - WILDLIFE[herd.kind].capacity * HUNT_QUOTA);
+}
+
+/** Kotanın üstünde en az bir hayvanı olan yakın sürüler (en yakın önce); avcı bunlara yürür. */
+export function huntableHerdsNear(state: GameState, x: number, y: number, radius = HUNT_RADIUS): WildHerd[] {
+  return herdsNear(state, x, y, radius).filter((h) => huntableCount(h) >= 1);
+}
+
 export function fishNear(state: GameState, x: number, y: number, radius: number = FISH_SCHOOL.radius): FishSchool[] {
   const w = ensureWildlife(state);
   return w.fish.filter((s) => dist2(s, x, y) <= radius * radius).sort((a, b) => dist2(a, x, y) - dist2(b, x, y) || a.id - b.id);
@@ -157,7 +168,7 @@ export function hunt(state: GameState, x: number, y: number, meat: number): Part
     if (left <= 1e-9) break;
     const def = WILDLIFE[herd.kind];
     const per = def.yield.meat ?? 1;
-    const k = Math.min(herd.n, left / per);
+    const k = Math.min(huntableCount(herd), left / per);
     if (k <= 0) continue;
     herd.n -= k;
     left -= k * per;
@@ -171,7 +182,7 @@ export function catchFish(state: GameState, x: number, y: number, amount: number
   let got = 0;
   for (const s of fishNear(state, x, y)) {
     if (got >= amount - 1e-9) break;
-    const k = Math.min(s.n, amount - got);
+    const k = Math.min(Math.max(0, s.n - FISH_SCHOOL.capacity * FISH_SCHOOL.quota), amount - got);
     s.n -= k;
     got += k;
   }

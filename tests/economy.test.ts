@@ -93,10 +93,13 @@ describe('tarım takvimi (GDD 8)', () => {
     expect(field.field!.stage).toBe('growing');
     // Köylüler buğdaydan önce sebze yesin ki hasat ölçümü bozulmasın.
     s.resources.vegetable = 1500;
-    const before = s.resources.wheat;
+    // Kilerler sebzeyle dolsun ki aileler buğday taşıyıp yemesin; kilere giden buğday da hasattır (M9 aşama 4).
+    for (const h of s.households) h.pantry = { ...h.pantry, wheat: 0, vegetable: 400 };
+    const wheat = () => s.resources.wheat + s.households.reduce((n, h) => n + (h.pantry?.wheat ?? 0), 0);
+    const before = wheat();
     const expected = fieldTiles(field) * yieldPerTile(s, field);
     runTicks(s, 2 * TICKS_PER_MONTH);
-    const harvested = s.resources.wheat - before;
+    const harvested = wheat() - before;
     expect(harvested).toBeGreaterThan(expected * 0.95);
     expect(field.field!.stage).toBe('fallow');
     expect(s.stats.cropsLost).toBe(0);

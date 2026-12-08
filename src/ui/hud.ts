@@ -4,7 +4,7 @@ import { dateFromTick, monthDef } from '../sim/calendar';
 import { ageOf, averageHealth, foodMonthsLeft, totalFood } from '../sim/queries';
 import { averageHappiness } from '../sim/systems/happiness';
 import { TICKS_PER_DAY } from '../data/calendar';
-import { SPEEDS, type GameState, type Speed } from '../sim/state';
+import { FAST_SPEEDS, SPEEDS, type GameState, type Speed } from '../sim/state';
 import { storageUse } from '../sim/storage';
 import type { Alert } from '../sim/forecast';
 import { loadCameraMode } from '../render/camera-config';
@@ -30,6 +30,8 @@ export class Hud {
   private readonly date = el('span', 'date');
   private readonly progressBar = el('div');
   private readonly speedButtons = new Map<Speed, HTMLButtonElement>();
+  private readonly fastButton = el('button', 'btn', `${FAST_SPEEDS[0]}x`);
+  private shownSpeed: Speed = 1;
   private lastDateText = '';
   private readonly rotateButtons: HTMLButtonElement[] = [];
 
@@ -48,12 +50,20 @@ export class Hud {
 
     const speeds = el('div', 'hud-glass speed-group');
     for (const speed of SPEEDS) {
+      if (FAST_SPEEDS.includes(speed)) continue;
       const btn = el('button', 'btn', speed === 0 ? '⏸' : `${speed}x`);
       btn.title = speed === 0 ? t('hud.pause') : t('hud.speed', { speed });
       btn.addEventListener('click', () => actions.setSpeed(speed));
       this.speedButtons.set(speed, btn);
       speeds.append(btn);
     }
+    // 8x / 16x tek düğmede: dokundukça sıradaki deneme hızına geçer (telefonda yer dar).
+    this.fastButton.title = t('hud.fast');
+    this.fastButton.addEventListener('click', () => {
+      const i = FAST_SPEEDS.indexOf(this.shownSpeed);
+      actions.setSpeed(FAST_SPEEDS[(i + 1) % FAST_SPEEDS.length]!);
+    });
+    speeds.append(this.fastButton);
 
     top.append(pill, speeds);
 
@@ -221,5 +231,11 @@ export class Hud {
       this.progressBar.style.width = `${(d.seasonProgress * 100).toFixed(1)}%`;
     }
     for (const [s, btn] of this.speedButtons) btn.classList.toggle('active', s === speed);
+    if (speed !== this.shownSpeed) {
+      this.shownSpeed = speed;
+      const fast = FAST_SPEEDS.includes(speed);
+      this.fastButton.classList.toggle('active', fast);
+      this.fastButton.textContent = `${fast ? speed : FAST_SPEEDS[0]}x`;
+    }
   }
 }

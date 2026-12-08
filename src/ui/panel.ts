@@ -2,7 +2,7 @@ import { TICKS_PER_DAY } from '../data/calendar';
 import type { GameState } from '../sim/state';
 import { button, el } from './dom';
 
-export type PanelId = 'build' | 'jobs' | 'village' | 'economy' | 'progress' | 'alerts' | 'trade';
+export type PanelId = 'build' | 'jobs' | 'village' | 'economy' | 'progress' | 'alerts' | 'trade' | 'guide';
 
 /**
  * Yan / alt panel tabanı (GDD 18).

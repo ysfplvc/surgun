@@ -42,3 +42,58 @@ Yayındaki oyunu (https://ysfplvc.github.io/surgun/) denerken bakılacaklar. Kon
 - [ ] **El arabası:** Boştaki işçiler yığın taşırken ve inşaata malzeme götürürken el arabası itiyor.
 - [ ] **Engeller ve çarpışma:** Köylüler ağaç ve çalıların arasından değil etrafından dolaşıyor; karşılaşınca yana kayıyor.
 - [ ] **İş takibi:** Köy paneli → "İş takibi": üstte çalışan / yolda / dinlenen / boşta yüzdesi, her yetişkinin şu anki ve sıradaki işi, enerji çubuğu. Meslek süzgeci çalışıyor; satıra dokununca kamera o köylüyü takip ediyor.
+
+## M11 aşama 1 — Hız, doğa, yaş evreleri (aralık 2026)
+- [ ] **8x / 16x hız:** Hız düğmelerinin sonunda "8x" düğmesi var; dokundukça 8x ↔ 16x değişiyor. Klavyede 4 = 8x, 5 = 16x. 16x'te oyun akıcı mı (telefonda da)?
+- [ ] **Avcı kotası:** Avcılar sürüleri bitirmiyor; uzun oyunda (20+ yıl) ormanda sürüler kalıyor, avcı kartında yakındaki av sıfıra inmiyor. Yarıdan az kalan sürüye avcı yürümüyor.
+- [ ] **Orman yenilenmesi:** Kesilen orman ormancısız da 10–15 yılda geri geliyor. İlkbaharda orman kenarındaki boşluklarda kendiliğinden fidan çıkıyor; açık çayır ve patikalar ormana dönmüyor.
+- [ ] **Okul takvimi:** Okul varken çocuklar kışın her gün, ilkbahar ve sonbaharda günlerin yarısında okula yürüyor ("Okula gidiyor", "Okulda"); yazın okula gitmiyor.
+- [ ] **Çocuk yardımı:** Okulda olmayan 5–9 yaş çocuklar inşaata ve taşımaya yardım ediyor (el arabasız, küçük yükle). 10–14 yaş "Genç" olarak mesleğe atanabiliyor; 15 yaşında evlenebiliyor.
+
+## M11 aşama 2 — Depocular, küçük ambar, uyarılar, dinlenme (aralık 2026)
+- [ ] **Depocu:** Stok alanı, ambar, depo ve meydanın kartında işçi düğmeleri var (depocu). Depocu, 24 karo içindeki atölyelere girdi getiriyor ve ürün yığınlarını depoya taşıyor; kartta "Depocular: …" ya da "Depocu yok" yazıyor.
+- [ ] **Üretici taşıması:** Yakınında depocu olan atölyenin işçisi çoğunlukla iş başında kalıyor; malı yalnızca girdisi bitmek üzereyken ya da yığını dolmak üzereyken kendisi taşıyor. Tarlada çiftçi hasadı yine kendisi taşıyor.
+- [ ] **Küçük tahıl ambarı:** İnşa → Depolama'da 🌾 Küçük tahıl ambarı (2×2). Yalnızca buğday ve arpa alıyor; kartında "yalnızca tahıl" yazıyor. Modeli taş ayaklar üstünde küçük ahşap ambar.
+- [ ] **Uyarılar:** Bildirim panelinde: "işçi eksik", "girdi malı yok, üretim durdu", "ürün taşınmayı bekliyor", "genel işçi ve depocu yok". Bina adı doğru görünüyor.
+
+## M11 aşama 3 — Yerleşim (aralık 2026)
+- [ ] **Modüler tarla:** İnşa → Tarla ile iki köşe seç: boş karolar yeşil görünüyor. Mevcut bir tarlanın yanına boyayınca "Yandaki tarlaya N karo eklenir" yazıyor ve tarla o biçimde büyüyor (L biçimi vb.). Yeni tarla en az 16, bir tarla en çok 144 karo.
+- [ ] **Tarla birleşmesi:** Aynı ürün ve evredeki iki tarlanın arasını boyayınca tek tarla oluyor; işçileri toplanıyor.
+- [ ] **Tarla karosu sil:** İnşa → 🚫 Tarla karosu sil ile alan seç: o karolar tarladan çıkıyor; bütün karoları silinen tarla yıkılıyor.
+- [ ] **Taş ocağı ve maden:** Taş ocağı yalnızca kayalığın, maden yalnızca demir damarının üstüne kurulabiliyor (en az 3 kaya / 2 damar karosu). Altındaki kayalar gizleniyor; kazdıkça çevresindeki kayalar küçülüp kayboluyor. Kartta "Yatakta kalan taş/cevher" yazıyor; tükenince bildirim geliyor.
+- [ ] **İşçi mesafesi:** İş yeri kartında her işçinin adının yanında evine uzaklığı (karo) ve ortalama ev–iş yolu yazıyor.
+- [ ] **Ev yolları:** İş yeri kartında 🏠 Ev yolları düğmesi: işçilerin evden işe yolu haritada sarı noktalarla çiziliyor; tekrar dokununca kalkıyor.
+- [ ] **Mesafeye göre atama:** İşçi sayısını artırınca binaya yakın oturan köylü seçiliyor; ay başında iki işçi işlerini değiştirince ikisinin yolu kısalıyorsa yer değiştiriyorlar. Boş ev varsa aile işine yakın eve taşınıyor ("işlerine yakın bir eve taşındı").
+- [ ] **Depo kapsama alanı:** Stok alanı, ambar, depo ya da küçük ambar yerleştirirken (ve seçiliyken) 24 karoluk hizmet alanı mavi görünüyor; içindeki iş yerleri işaretli.
+
+## M11 aşama 4 — Ticaret (aralık 2026)
+Deneme köyü: Ana menü → "Dosyadan kayıt yükle" → `reports/deneme-koyu-100.surgun` (39. yıl, 106 kişi, kasaba, karakol var, depolar dolu). Yeniden üretmek için: `npx tsx tools/debug/make-test-village.ts 4242 100`.
+- [ ] **Deneme köyü:** Kayıt açılıyor; depolarda gıda (15 ay), kütük, taş, yakacak, alet, giysi, ot ve zanaat malları var.
+- [ ] **İtibar göstergesi:** Takas panelinde (T) "Ticaret itibarı: N/100" satırı, tüccarın ne kadar fazla mal getirdiği ve fiyatın yüzde kaç iyi olduğu yazıyor; tüccar yokken de görünüyor.
+- [ ] **İtibar artışı:** Takas yaptıkça itibar yükseliyor; uzun süre takas yapmayınca yavaşça düşüyor. Depoda mal biriktikçe de biraz artıyor.
+- [ ] **Tüccar sıklığı:** İtibar 20'yi geçince tüccarlar Nisan, Temmuz, Ekim dışında (Mayıs, Ağustos, Kasım) da geliyor.
+- [ ] **Kumaşçı:** Yeni tüccar türü "kumaşçı" giysi, kumaş, yün ve deri getiriyor.
+- [ ] **Fiyat:** İtibar yüksekken aynı malın alış fiyatı daha düşük, satış fiyatı daha yüksek.
+
+## M11 aşama 3 ek kontroller
+- [ ] **Deneme köyünde mesafe:** Deneme köyünde birkaç iş yeri kartında "Ev–iş yolu ortalama" değerine bak; 20 karonun üstündeyse söyle.
+- [ ] **Depocusuz depo:** Deneme köyünde depocu yok; bir depoya depocu verince atölyelerdeki yığınların azaldığını görüyor musun?
+- [ ] **Seçim çerçevesi:** L biçimli tarlayı seçince çerçeve dikdörtgen çiziliyor (bilinen küçük kusur).
+
+## M11 aşama 5 — Köylüler ve aileler (aralık 2026)
+- [ ] **Türkçe isimler:** Yeni oyunda (ya da yeniden üretilen deneme köyünde) köylülerin adları ve soyadları Türkçe mi (Demirci, Çoban, Kara…)?
+- [ ] **Evlilikte soyadı:** Bir düğün haberi gelince gelinin kartına bak; kocasının soyadını almış mı? Doğan bebek babanın soyadını taşıyor mu?
+- [ ] **Aile listesi:** Köy panelinde köylüler "… ailesi" satırlarıyla gruplanmış mı? Aileye dokununca üyeler açılıyor, tekrar dokununca kapanıyor mu? Başka evde yaşayan çocuklar soluk yazıyla "başka evde" diye görünüyor mu?
+- [ ] **Arama:** İsim kutusuna bir ad yazınca eşleşen kişiler aileleri açık halde geliyor mu?
+- [ ] **Yaş piramidi:** "▸ Yaş piramidi" başlığına dokununca açılıp kapanıyor mu? Oyunu kapatıp açınca son seçim hatırlanıyor mu?
+- [ ] **Ev ve iş yeri düğmeleri:** Köylü kartındaki "🏠 Evi" ve "🔨 İş yeri" düğmeleri kamerayı binaya götürüp bina kartını açıyor mu? Telefonda panel kapanıp kart görünüyor mu? İşsiz ya da evsiz köylüde ilgili düğme sönük mü?
+- [ ] **Deneme köyü yenilendi:** reports/deneme-koyu-100.surgun yeniden üretildi; Türkçe isimlerle açılıyor mu?
+
+## M11 aşama 6 — Bina kartları, üretim ağacı, rehber (aralık 2026)
+- [ ] **Ev kartı:** Bir eve dokun; "Oturanlar" listesinde evdeki herkes (ad, yaş, meslek) var mı? Birine dokununca köylü kartı açılıyor mu?
+- [ ] **Çalışanlar:** Bir iş yeri kartında çalışanlar listeleniyor mu (eve uzaklık karo olarak)? Ada dokununca köylü kartı, ✕ ile işten çıkarma çalışıyor mu?
+- [ ] **İşçi seç:** "👤 İşçi seç" eve en yakın adayları üstte gösteriyor mu? Birini seçince işe giriyor ve yanında 📌 çıkıyor mu? Birkaç ay sonra hâlâ orada mı (otomatik değiştirilmemeli)?
+- [ ] **Verim ve üretim:** Kartta "İşçi verimi" ve "Üretim (son N ay)" çubukları görünüyor mu? Yeni oyunda ilk ay sonunda grafik başlıyor mu? Toplam satırı mantıklı mı?
+- [ ] **Üretim ağacı:** Menü → "📖 Rehber ve üretim ağacı" (ya da Ekonomi → "🌳 Üretim ağacı", masaüstünde H). Bir mala dokununca nereden geldiği ve nerede kullanıldığı çıkıyor mu? Binaya dokununca bina sayfası açılıyor mu?
+- [ ] **Bina sayfası:** Bina kartındaki 📖 düğmesi rehberde o binanın sayfasını açıyor mu? Maliyet, kademe, tarif doğru görünüyor mu?
+- [ ] **Nasıl işler:** Başlıklar açılıp kapanıyor mu? Okuduğun bir bilgi oyunda gördüğünle çelişiyorsa söyle.

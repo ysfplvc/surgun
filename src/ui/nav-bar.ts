@@ -16,6 +16,7 @@ export const PANEL_SHORTCUTS: Record<PanelId, { code: string; key: string }> = {
   progress: { code: 'KeyP', key: 'P' },
   alerts: { code: 'KeyN', key: 'N' },
   trade: { code: 'KeyT', key: 'T' },
+  guide: { code: 'KeyH', key: 'H' },
 };
 
 const ITEMS: { id: PanelId; icon: string; label: string }[] = [

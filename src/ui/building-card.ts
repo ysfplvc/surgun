@@ -6,7 +6,7 @@ import { AGE_WORK } from '../data/population';
 import { upgradeProblem, upgradeTarget } from '../sim/commands';
 import { isFood, type MaterialId, type ResourceId } from '../data/resources';
 import { FOOD_ICONS } from './economy-panel';
-import { PRESENCE_FULL } from '../data/agents';
+import { HAULER, PRESENCE_FULL } from '../data/agents';
 import { MATERIAL_ICONS } from './build-menu';
 import { deliveredFraction, siteCost, siteDelivered, upgradeWork } from '../sim/systems/construction';
 import { herdCare } from '../sim/systems/livestock';
@@ -19,16 +19,27 @@ import { findBuilding, occupancyByHome } from '../sim/queries';
 import { invUnits, storageUse } from '../sim/storage';
 import { fieldTiles, landFertility } from '../sim/systems/farming';
 import { homeOf, travelFactor } from '../sim/systems/logistics';
+import { depositKind, depositLeft } from '../sim/deposits';
 import { treesAround } from '../sim/systems/nature';
 import { wildAround } from '../sim/wild';
 import { animalsNear, fishNear } from '../sim/wildlife';
 import { WILDLIFE, type WildAnimal } from '../data/wildlife';
 import { WILD_GATHER_RADIUS } from '../data/wild';
-import type { Building, GameState } from '../sim/state';
+import type { Building, Citizen, GameState } from '../sim/state';
+import type { BuildingType } from '../data/buildings';
+import { citizenJobText } from './village-panel';
+import { commuteOf } from '../sim/systems/workforce';
+import { efficiency, workerCandidates } from '../sim/systems/workforce';
+import { dateFromTick } from '../sim/calendar';
+
+/** Kartın dokunulabilir kısmı kaç tick'te bir yenilenir. */
+const EXTRA_REFRESH_TICKS = 10;
+/** İşçi seçiminde gösterilen aday sayısı (eve en yakın olanlar). */
+const CHOOSER_ROWS = 15;
 import { BUILDING_ICONS } from './build-menu';
 import { homesServedBy } from '../sim/systems/services';
 import { HEALER_PATIENTS_PER_DAY } from '../data/society';
-import { TICKS_PER_DAY } from '../data/calendar';
+import { MONTHS, TICKS_PER_DAY } from '../data/calendar';
 import { button, el } from './dom';
 
 export interface BuildingCardActions {
@@ -38,6 +49,14 @@ export interface BuildingCardActions {
   openTrade(): void;
   upgrade(buildingId: number): void;
   setAnimal(buildingId: number, kind: AnimalId): void;
+  /** Köylü kartını açar (köy paneli). */
+  showCitizen(citizenId: number): void;
+  /** Belirli köylüyü bu binaya işçi yapar (M11 aşama 6). */
+  assignCitizen(citizenId: number, buildingId: number): void;
+  /** Köylüyü işinden çıkarır. */
+  releaseCitizen(citizenId: number): void;
+  /** Rehberde bu binanın sayfasını açar. */
+  openGuide(type: BuildingType): void;
   close(): void;
 }
 
@@ -57,15 +76,27 @@ export class BuildingCard {
   private readonly animalButtons = new Map<AnimalId, HTMLButtonElement>();
   private readonly upgradeBtn: HTMLButtonElement;
   private readonly detail = el('div', 'card-detail');
+  /** Dokunulabilir listeler: oturanlar, işçiler, işçi seçimi, üretim geçmişi (M11 aşama 6). */
+  private readonly extra = el('div', 'card-extra');
+  private extraKey = '';
+  private extraTick = -1;
+  private chooserOpen = false;
   private readonly demolishBtn: HTMLButtonElement;
   private readonly tradeBtn: HTMLButtonElement;
+  private readonly routesBtn: HTMLButtonElement;
   private buildingId: number | null = null;
+  /** "Ev yolları" açık mı (M11 aşama 3; harita katmanını app çizer). */
+  routesOn = false;
   private demolishArmed = false;
   private lastText = '';
 
   constructor(root: HTMLElement, private readonly actions: BuildingCardActions) {
     const head = el('div', 'panel-head');
-    head.append(this.title, button('✕', () => actions.close(), 'btn'));
+    const guide = button('📖', () => {
+      const b = this.state && this.buildingId !== null ? findBuilding(this.state, this.buildingId) : undefined;
+      if (b) actions.openGuide(b.type);
+    }, 'btn', t('card.guide'));
+    head.append(this.title, guide, button('✕', () => actions.close(), 'btn'));
 
     const minus = button('−', () => this.changeWorkers(-1), 'btn btn-lg');
     const plus = button('+', () => this.changeWorkers(1), 'btn btn-lg');
@@ -85,7 +116,11 @@ export class BuildingCard {
     this.upgradeBtn = button('', () => this.buildingId !== null && actions.upgrade(this.buildingId), 'btn btn-ok btn-lg');
     this.demolishBtn = button(t('ui.demolish'), () => this.onDemolish(), 'btn btn-danger');
     this.tradeBtn = button(`⚖️ ${t('card.openTrade')}`, () => actions.openTrade(), 'btn btn-ok btn-lg');
-    this.box.append(head, this.status, this.workersRow, this.cropRow, this.animalRow, this.detail, this.upgradeBtn, this.tradeBtn, this.demolishBtn);
+    this.routesBtn = button(`🏠 ${t('card.routes')}`, () => {
+      this.routesOn = !this.routesOn;
+      this.lastText = '';
+    }, 'btn');
+    this.box.append(head, this.status, this.workersRow, this.routesBtn, this.cropRow, this.animalRow, this.detail, this.extra, this.upgradeBtn, this.tradeBtn, this.demolishBtn);
     this.box.hidden = true;
     root.append(this.box);
   }
@@ -95,7 +130,10 @@ export class BuildingCard {
   show(buildingId: number | null): void {
     this.buildingId = buildingId;
     this.demolishArmed = false;
+    this.routesOn = false;
+    this.chooserOpen = false;
     this.lastText = '';
+    this.extraKey = '';
     this.box.hidden = buildingId === null;
   }
 
@@ -129,11 +167,16 @@ export class BuildingCard {
     }
     const def = BUILDINGS[b.type];
     const assigned = state.citizens.filter((c) => c.jobBuildingId === b.id);
-    const lines = this.describe(state, b, assigned.map((c) => c.firstName));
+    // M11 aşama 3: her işçinin evine uzaklığı (karo).
+    const distances = assigned.map((c) => commuteOf(state, c));
+    // İşçi adları artık kartın altında dokunulabilir liste olarak durur (M11 aşama 6).
+    const names = assigned.map((c) => c.firstName);
+    this.updateExtra(state, b, assigned);
+    const lines = this.describe(state, b, names);
     const tradeHere = b.type === 'trading_post' && b.complete && state.merchant !== null;
     const target = upgradeTarget(b.type);
     const upgradeIssue = target ? upgradeProblem(state, b.id) : null;
-    const text = JSON.stringify([b.desiredWorkers, assigned.length, b.complete, lines, b.field?.crop, b.field?.stage, this.demolishArmed, tradeHere, b.burning, b.herd?.kind, upgradeIssue, state.progress.tier]);
+    const text = JSON.stringify([b.desiredWorkers, assigned.length, b.complete, lines, b.field?.crop, b.field?.stage, this.demolishArmed, tradeHere, b.burning, b.herd?.kind, upgradeIssue, state.progress.tier, this.routesOn]);
     if (text === this.lastText) return;
     this.lastText = text;
 
@@ -141,10 +184,14 @@ export class BuildingCard {
     this.status.textContent = b.burning > 0 ? `🔥 ${t('card.burning')} ${lines.status}` : lines.status;
     this.status.classList.toggle('warn', b.burning > 0);
     this.tradeBtn.hidden = !tradeHere;
-    this.detail.textContent = lines.detail;
+    const known = distances.filter((d): d is number => d !== null);
+    const avg = known.length ? t('card.commuteAvg', { d: Math.round(known.reduce((a, d) => a + d, 0) / known.length) }) : '';
+    this.detail.textContent = [...lines.detail.split('\n'), avg].filter(Boolean).join('\n');
 
     const hasJob = !!def.job && b.complete;
     this.workersRow.hidden = !hasJob;
+    this.routesBtn.hidden = !hasJob || assigned.length === 0;
+    this.routesBtn.classList.toggle('active', this.routesOn);
     if (hasJob) {
       this.workersText.textContent = t('card.workers', {
         assigned: assigned.length,
@@ -181,6 +228,115 @@ export class BuildingCard {
     this.demolishBtn.textContent = this.demolishArmed
       ? t(b.complete ? 'ui.demolishConfirm' : 'ui.cancelConfirm')
       : t(b.complete ? 'ui.demolish' : 'ui.cancelConstruction');
+  }
+
+  /**
+   * Kartın dokunulabilir kısmı (M11 aşama 6): evde oturanlar, işçiler (köylü kartı, işten
+   * çıkarma), işçi seçimi, verim ve son 12 ayın üretimi. Birkaç tick'te bir ve yalnızca
+   * içerik değişince kurulur (dokunuş kaçmasın).
+   */
+  private updateExtra(state: GameState, b: Building, assigned: Citizen[]): void {
+    const tickStep = Math.floor(state.tick / EXTRA_REFRESH_TICKS);
+    if (tickStep === this.extraTick && this.extraKey) return;
+    this.extraTick = tickStep;
+    const def = BUILDINGS[b.type];
+    const residents = def.housing && b.complete ? this.residentsOf(state, b) : [];
+    const hasJob = !!def.job && b.complete;
+    const candidates = hasJob && this.chooserOpen ? workerCandidates(state, b).slice(0, CHOOSER_ROWS) : [];
+    const log = b.madeLog ?? [];
+    const eff = assigned.length ? assigned.reduce((s, c) => s + efficiency(state, c), 0) / assigned.length : null;
+    const key = JSON.stringify([
+      b.id,
+      residents.map((c) => [c.id, c.jobBuildingId, Math.floor(ageOf(state, c))]),
+      hasJob && assigned.map((c) => [c.id, c.pinned, commuteOf(state, c)]),
+      this.chooserOpen,
+      candidates.map((x) => [x.citizen.id, x.citizen.jobBuildingId, x.distance]),
+      log.length,
+      log[log.length - 1],
+      eff === null ? null : Math.round(eff * 100),
+      maxWorkersOf(b),
+    ]);
+    if (key === this.extraKey) return;
+    this.extraKey = key;
+    const parts: HTMLElement[] = [];
+    const person = (c: Citizen, meta: string, onTap: () => void, cls = 'card-person'): HTMLElement => {
+      const row = button('', onTap, cls);
+      row.append(el('span', 'citizen-gender', c.gender === 'M' ? '♂' : '♀'), el('span', 'citizen-name', `${c.firstName} ${c.familyName}`), el('span', 'citizen-meta', meta));
+      return row;
+    };
+
+    if (residents.length) {
+      parts.push(el('div', 'card-sub', t('card.residentsList', { n: residents.length })));
+      for (const c of residents) parts.push(person(c, `${Math.floor(ageOf(state, c))} · ${citizenJobText(state, c)}`, () => this.actions.showCitizen(c.id)));
+    }
+
+    if (hasJob) {
+      if (assigned.length) {
+        parts.push(el('div', 'card-sub', t('card.workerList')));
+        for (const c of assigned) {
+          const d = commuteOf(state, c);
+          const line = el('div', 'card-person-line');
+          line.append(
+            person(c, `${c.pinned ? '📌 ' : ''}${d !== null ? t('card.tiles', { d: Math.round(d) }) : t('citizen.homeless')}`, () => this.actions.showCitizen(c.id)),
+            button('✕', () => this.actions.releaseCitizen(c.id), 'btn card-release', t('card.release')),
+          );
+          parts.push(line);
+        }
+      }
+      const pick = button(this.chooserOpen ? t('card.chooseClose') : `👤 ${t('card.choose')}`, () => {
+        this.chooserOpen = !this.chooserOpen;
+        this.extraKey = '';
+        this.extraTick = -1;
+      }, `btn${this.chooserOpen ? ' active' : ''}`);
+      pick.disabled = !this.chooserOpen && assigned.length >= maxWorkersOf(b) && assigned.every((c) => c.pinned);
+      parts.push(pick);
+      if (this.chooserOpen) {
+        parts.push(el('div', 'card-hint', t('card.chooseHint')));
+        if (candidates.length === 0) parts.push(el('div', 'card-hint', t('card.chooseNone')));
+        for (const x of candidates) {
+          const c = x.citizen;
+          const meta = `${citizenJobText(state, c)} · ${x.distance !== null ? t('card.tiles', { d: Math.round(x.distance) }) : t('citizen.homeless')}`;
+          parts.push(person(c, meta, () => this.actions.assignCitizen(c.id, b.id), 'card-person pick'));
+        }
+      }
+      if (eff !== null) parts.push(el('div', 'card-line', t('card.efficiency', { percent: Math.round(eff * 100) })));
+    }
+
+    // Son 12 ayın üretimi: ay başına toplam birim çubuk olarak, altında mal toplamları.
+    if (log.some((m) => Object.keys(m).length > 0)) {
+      parts.push(el('div', 'card-sub', t('card.madeTitle', { months: log.length })));
+      const totals: Partial<Record<ResourceId, number>> = {};
+      const sums = log.map((m) => {
+        let s = 0;
+        for (const k in m) {
+          const v = m[k as ResourceId] ?? 0;
+          s += v;
+          totals[k as ResourceId] = (totals[k as ResourceId] ?? 0) + v;
+        }
+        return s;
+      });
+      const top = Math.max(1, ...sums);
+      const chart = el('div', 'made-chart');
+      const now = dateFromTick(state.tick).month;
+      sums.forEach((s, i) => {
+        const col = el('div', 'made-col');
+        const bar = el('div', 'made-bar');
+        bar.style.height = `${Math.round((s / top) * 100)}%`;
+        const month = (now - (sums.length - i) + 12 * 4) % 12;
+        col.title = `${t(MONTHS[month]!.nameKey)}: ${Math.round(s)}`;
+        col.append(bar, el('span', 'made-label', t(MONTHS[month]!.nameKey).slice(0, 3)));
+        chart.append(col);
+      });
+      parts.push(chart, el('div', 'card-line', t('card.madeTotal', { list: invText(totals) })));
+    }
+    this.extra.replaceChildren(...parts);
+    this.extra.hidden = parts.length === 0;
+  }
+
+  /** Evde oturanlar: hane hane, büyükten küçüğe. */
+  private residentsOf(state: GameState, b: Building): Citizen[] {
+    const homes = new Set(state.households.filter((h) => h.homeId === b.id).map((h) => h.id));
+    return state.citizens.filter((c) => c.householdId !== null && homes.has(c.householdId)).sort((x, y) => (x.householdId! - y.householdId!) || x.birthTick - y.birthTick);
   }
 
   /** Şantiyeye gelen malzeme: "Gelen malzeme: 🪵12/20 🪨0/6 · 1 yük yolda". */
@@ -229,7 +385,7 @@ export class BuildingCard {
       const care = Math.round(herdCare(b, effort) * 100);
       return {
         status: t('card.herd', { count: Math.floor(b.herd.count), capacity: a.capacity, animal: a.nameKey }),
-        detail: [workerNames.length ? t('card.workerNames', { names: workerNames.join(', ') }) : t('card.noWorkers'), t('card.herdCare', { percent: care }), t('card.herdHint')].join('\n'),
+        detail: [workerNames.length ? '' : t('card.noWorkers'), t('card.herdCare', { percent: care }), t('card.herdHint')].join('\n'),
       };
     }
     if (b.field) {
@@ -245,12 +401,11 @@ export class BuildingCard {
             ? t('card.field.growing', { percent: percent(f.sownTiles) })
             : t('card.field.ripe', { percent: Math.round((f.harvestedTiles / Math.max(1, f.sownTiles)) * 100) });
       const soil = t('card.field.size', {
-        w: b.w,
-        h: b.h,
+        tiles,
         fertility: Math.round(landFertility(state, b) * 100),
         condition: Math.round(f.soil * 100),
       });
-      const lines = [workerNames.length ? t('card.workerNames', { names: workerNames.join(', ') }) : t('card.calendarHint'), soil];
+      const lines = [workerNames.length ? '' : t('card.calendarHint'), soil];
       if (f.soil < 0.95) lines.push(t('card.field.rotation'));
       lines.push(this.travelLine(state, b));
       return { status, detail: lines.filter(Boolean).join('\n') };
@@ -267,18 +422,22 @@ export class BuildingCard {
       const cap = def.storage?.capacity ?? 1;
       return here >= 0.5 ? t('card.storeHere', { list: invText(b.inv), percent: Math.round((here / cap) * 100) }) : t('card.storeEmpty');
     };
+    // M11: depocular (hizmet alanındaki atölyelere girdi getirir, yığınları toplar).
+    const haulerLine = (): string =>
+      workerNames.length ? t('card.haulersArea', { radius: HAULER.radius }) : t('card.noHaulers', { radius: HAULER.radius });
     if (b.type === 'town_square') {
-      return { status: t('card.square', { people: state.citizens.length }), detail: [hereLine(), storageLines()].join('\n') };
+      return { status: t('card.square', { people: state.citizens.length }), detail: [hereLine(), haulerLine(), storageLines()].join('\n') };
     }
     if (def.storage) {
+      const kind = def.storage.only ? 'grain' : def.storage.kind;
       return {
-        status: t('card.storage', { capacity: def.storage.capacity, kind: t(`card.storageKind.${def.storage.kind}`) }),
-        detail: [hereLine(), storageLines()].join('\n'),
+        status: t('card.storage', { capacity: def.storage.capacity, kind: t(`card.storageKind.${kind}`) }),
+        detail: [hereLine(), haulerLine(), storageLines()].join('\n'),
       };
     }
     const service = this.serviceLines(state, b, workerNames.length);
     if (service) return service;
-    const lines = [workerNames.length ? t('card.workerNames', { names: workerNames.join(', ') }) : t('card.noWorkers')];
+    const lines = [workerNames.length ? '' : t('card.noWorkers')];
     if (b.type === 'brewery' && workerNames.length === 0) lines.push(t('card.tavernNoBeer'));
     const source = def.job ? JOBS[def.job].source : undefined;
     if (source === 'forest') {
@@ -299,6 +458,11 @@ export class BuildingCard {
       const r = buildingRect(b);
       const fish = fishNear(state, r.x + Math.floor(r.w / 2), r.y + Math.floor(r.h / 2)).reduce((n, s) => n + s.n, 0);
       lines.push(fish >= 1 ? t('card.fishNear', { amount: Math.round(fish) }) : t('card.noFish'));
+    } else if (source === 'stone' || source === 'ore') {
+      // M11 aşama 3: yatakta kalan taş / cevher.
+      const kind = depositKind(b.type);
+      const left = kind ? Math.floor(depositLeft(state, buildingRect(b), kind)) : 0;
+      lines.push(left >= 1 ? t(source === 'stone' ? 'card.depositStone' : 'card.depositOre', { amount: left }) : t('card.depositEmpty'));
     } else if (def.job === 'forester') {
       lines.push(t('card.saplings', { count: Object.keys(state.trees.planted).length }));
     } else if (b.type === 'orchard') {
@@ -316,8 +480,7 @@ export class BuildingCard {
     const def = BUILDINGS[b.type];
     const homes = homesServedBy(state, b);
     const job = def.job ? t(`job.${def.job}`) : '';
-    const names = state.citizens.filter((c) => c.jobBuildingId === b.id).map((c) => c.firstName).join(', ');
-    const who = workers ? t('card.workerNames', { names }) : t('card.noWorkers');
+    const who = workers ? '' : t('card.noWorkers');
     switch (b.type) {
       case 'well':
         return { status: '', detail: t('card.wellCover', { homes }) };

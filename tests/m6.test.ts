@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TICKS_PER_DAY, TICKS_PER_MONTH } from '../src/data/calendar';
 import { ANIMALS } from '../src/data/livestock';
-import { TIER_REQUIREMENTS } from '../src/data/progress';
+import { SCHOOL_DAYS_TO_GRADUATE, TIER_REQUIREMENTS } from '../src/data/progress';
 import { TECHS } from '../src/data/tech';
 import { deserialize, serialize } from '../src/save/serialize';
 import {
@@ -98,7 +98,20 @@ describe('M6: bilgi ve teknoloji', () => {
     staffed.jobBuildingId = school.id;
     const services = dailyServices(s, null);
     expect(services.school.has(home.id)).toBe(true);
-    for (let i = 0; i < 600; i++) dailySchool(s, day([[school.id, 1]]), services);
+    // Yazın okul yok (M11 okul takvimi).
+    for (let i = 0; i < 30; i++) dailySchool(s, day([[school.id, 1]], 3), services);
+    expect(kid.schooling).toBe(0);
+    expect(kid.inSchool).toBeUndefined();
+    // İlkbaharda yarım dönem: günlerin yaklaşık yarısında okulda.
+    for (let i = 0; i < 90; i++) {
+      s.tick += TICKS_PER_DAY;
+      dailySchool(s, day([[school.id, 1]], 0), services);
+    }
+    expect(kid.schooling).toBeGreaterThan(25);
+    expect(kid.schooling).toBeLessThan(65);
+    // Kışın her gün okulda; yeterince okuyunca mezun olur.
+    for (let i = 0; i < SCHOOL_DAYS_TO_GRADUATE; i++) dailySchool(s, day([[school.id, 1]], 9), services);
+    expect(kid.inSchool).toBeUndefined(); // mezun okula gitmez
     expect(kid.educated).toBe(true);
   });
 });

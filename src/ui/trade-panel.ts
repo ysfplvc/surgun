@@ -3,7 +3,8 @@ import { RESOURCE_IDS, type ResourceId } from '../data/resources';
 import { TRADE_VALUE, BUY_RATIO } from '../data/trade';
 import { t } from '../i18n';
 import type { GameState } from '../sim/state';
-import { bundleBuyValue, bundleSellValue, tradeProblem, unitSellPrice, type Bundle } from '../sim/trade';
+import { bundleBuyValue, bundleSellValue, reputation, tradeProblem, unitSellPrice, type Bundle } from '../sim/trade';
+import { REPUTATION } from '../data/trade';
 import { MATERIAL_ICONS } from './build-menu';
 import { FOOD_ICONS } from './economy-panel';
 import { button, el } from './dom';
@@ -45,7 +46,7 @@ export class TradePanel extends Panel {
 
   protected override key(state: GameState): string {
     const m = state.merchant;
-    return `${super.key(state)}|${m ? m.leavesTick : 0}|${JSON.stringify(this.give)}|${JSON.stringify(this.take)}|${this.step}`;
+    return `${super.key(state)}|${m ? m.leavesTick : 0}|${Math.round(reputation(state))}|${JSON.stringify(this.give)}|${JSON.stringify(this.take)}|${this.step}`;
   }
 
   private adjust(side: 'give' | 'take', res: ResourceId, delta: number, max: number): void {
@@ -73,16 +74,28 @@ export class TradePanel extends Panel {
     return box;
   }
 
+  /** Ticaret itibarı ve etkileri (M11 aşama 4). */
+  private reputationLine(state: GameState): HTMLElement {
+    const rep = reputation(state);
+    const k = rep / 100;
+    return el('p', 'panel-hint', t('trade.reputation', {
+      rep: Math.round(rep),
+      stock: Math.round(k * REPUTATION.stockBonus * 100),
+      price: Math.round(k * REPUTATION.priceBonus * 100),
+      volume: Math.round(state.trade?.volume ?? 0),
+    }));
+  }
+
   protected render(state: GameState): void {
     const m = state.merchant;
     if (!m) {
       const hasPost = state.buildings.some((b) => b.type === 'trading_post' && b.complete);
-      this.body.replaceChildren(el('p', 'panel-empty', t(hasPost ? 'trade.waiting' : 'trade.noPost')));
+      this.body.replaceChildren(el('p', 'panel-empty', t(hasPost ? 'trade.waiting' : 'trade.noPost')), this.reputationLine(state), el('p', 'panel-hint', t('trade.reputationHint')));
       return;
     }
     const days = Math.max(0, Math.ceil((m.leavesTick - state.tick) / TICKS_PER_DAY));
     const head = el('div', 'panel-summary', `${t('trade.title', { kind: `merchant.${m.kind}` })} · ${t('trade.leaves', { days })}`);
-    const parts: HTMLElement[] = [head];
+    const parts: HTMLElement[] = [head, this.reputationLine(state)];
     if (m.plague) parts.push(el('p', 'panel-hint warn', t('trade.sick')));
 
     // Adım seçimi

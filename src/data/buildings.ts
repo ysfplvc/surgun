@@ -1,5 +1,5 @@
 import type { JobId } from './jobs';
-import type { MaterialId } from './resources';
+import type { MaterialId, ResourceId } from './resources';
 import type { TechId } from './tech';
 
 /**
@@ -30,6 +30,7 @@ export type BuildingType =
   | 'tailor'
   | 'stockpile'
   | 'granary'
+  | 'small_granary'
   | 'storehouse'
   | 'well'
   | 'healer_hut'
@@ -58,13 +59,15 @@ export type BuildingType =
 /**
  * Konum şartları (GDD 12.4):
  *  - waterEdge: binanın bir kenarı suya değmeli.
- *  - nearStone / nearOre: belirtilen uzaklıkta kayalık / demir yatağı olmalı.
+ *  - onStone / onOre: kayalığın / demir damarının üstüne kurulur (M11 aşama 3; sim/deposits.ts).
  *  - nearForest: belirtilen uzaklıkta orman olmalı.
  */
 export type PlacementRule =
   | { kind: 'waterEdge' }
-  | { kind: 'nearStone'; distance: number }
-  | { kind: 'nearOre'; distance: number }
+  /** Kayalığın üstüne (taş ocağı; M11 aşama 3). */
+  | { kind: 'onStone' }
+  /** Demir damarının üstüne (maden). */
+  | { kind: 'onOre' }
   | { kind: 'nearForest'; distance: number }
   /** Bir kenarı suya ya da yola değmeli (tüccar karakolu). */
   | { kind: 'waterOrRoad' };
@@ -98,7 +101,8 @@ export interface BuildingDef {
   };
   job?: JobId;
   maxWorkers?: number;
-  storage?: { kind: StorageKind; capacity: number };
+  /** `only`: yalnızca bu kaynakları kabul eder (küçük tahıl ambarı). */
+  storage?: { kind: StorageKind; capacity: number; only?: readonly ResourceId[] };
   /** Hizmet yarıçapı (karo): kuyu, şapel, meyhane bu uzaklıktaki evlere hizmet eder (GDD 10, 11). */
   radius?: number;
   /** Taş / toprak yapılar yanmaz (GDD 16). Belirtilmezse ahşaptır ve yanabilir. */
@@ -121,6 +125,8 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     size: { w: 4, h: 4 },
     walkable: true,
     storage: { kind: 'general', capacity: 1000 },
+    job: 'hauler',
+    maxWorkers: 2,
   },
   tent: {
     nameKey: 'building.tent',
@@ -235,7 +241,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     buildWork: 20,
     size: { w: 3, h: 3 },
     category: 'materials',
-    placement: { kind: 'nearStone', distance: 3 },
+    placement: { kind: 'onStone' },
     job: 'quarrier',
     maxWorkers: 3,
   },
@@ -247,7 +253,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     buildWork: 30,
     size: { w: 3, h: 3 },
     category: 'crafts',
-    placement: { kind: 'nearOre', distance: 2 },
+    placement: { kind: 'onOre' },
     job: 'miner',
     maxWorkers: 4,
   },
@@ -309,6 +315,8 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     category: 'storage',
     walkable: true,
     storage: { kind: 'general', capacity: 800 },
+    job: 'hauler',
+    maxWorkers: 2,
   },
   granary: {
     nameKey: 'building.granary',
@@ -318,6 +326,20 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     size: { w: 3, h: 3 },
     category: 'storage',
     storage: { kind: 'food', capacity: 1500 },
+    job: 'hauler',
+    maxWorkers: 3,
+  },
+  // M11: tarla kenarına küçük tahıl ambarı; yalnızca tahıl (buğday, arpa) alır.
+  small_granary: {
+    nameKey: 'building.small_granary',
+    tier: 0,
+    cost: { logs: 12, stone: 4 },
+    buildWork: 14,
+    size: { w: 2, h: 2 },
+    category: 'storage',
+    storage: { kind: 'food', capacity: 400, only: ['wheat', 'barley'] },
+    job: 'hauler',
+    maxWorkers: 1,
   },
   storehouse: {
     nameKey: 'building.storehouse',
@@ -327,6 +349,8 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     size: { w: 3, h: 3 },
     category: 'storage',
     storage: { kind: 'goods', capacity: 1500 },
+    job: 'hauler',
+    maxWorkers: 3,
   },
   // ---------- Hizmetler (M5: GDD 10, 11, 15, 16) ----------
   well: {

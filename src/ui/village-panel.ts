@@ -33,10 +33,14 @@ export interface VillagePanelActions {
   selectCitizen(id: number | null): void;
   /** Kamera köylüyü izlesin. */
   follow(id: number): void;
+  /** Binayı haritada gösterip kartını açar (köylünün evi, iş yeri). */
+  showBuilding(id: number): void;
   close(): void;
 }
 
 const BAND_YEARS = 5;
+/** Yaş piramidinin açık/kapalı tercihi (arayüz ayarı, oyun durumuna girmez). */
+const PYRAMID_KEY = 'surgun.pyramid';
 const TOP_BAND = 75;
 
 export function lifeStage(age: number): string {
@@ -46,6 +50,17 @@ export function lifeStage(age: number): string {
   if (age < AGE_ELDER) return 'citizen.stage.adult';
   if (age < AGE_RETIRE) return 'citizen.stage.elder';
   return 'citizen.stage.retired';
+}
+
+/** Köylünün mesleği; işi yoksa genel işçi ya da yaş evresi (liste ve bina kartı). */
+export function citizenJobText(state: GameState, c: Citizen): string {
+  if (c.jobBuildingId !== null) {
+    const b = findBuilding(state, c.jobBuildingId);
+    const job = b ? BUILDINGS[b.type].job : undefined;
+    return job ? t(`job.${job}`) : t('citizen.laborer');
+  }
+  const age = ageOf(state, c);
+  return age >= AGE_WORK && age < AGE_RETIRE ? t('citizen.laborer') : t(lifeStage(age));
 }
 
 /**
@@ -70,6 +85,9 @@ export class VillagePanel extends Panel {
   private trackShape = '';
   private trackRows = new Map<number, TrackRow>();
   private busyPct: Record<BusyKind, HTMLElement> | null = null;
+  /** Listede açılmış aileler (hane kimliği). */
+  private expanded = new Set<number>();
+  private pyramidOpen = localStorage.getItem(PYRAMID_KEY) === '1';
 
   constructor(root: HTMLElement, private readonly actions: VillagePanelActions) {
     super(root, t('village.title'), () => actions.close());
@@ -99,7 +117,7 @@ export class VillagePanel extends Panel {
     if (this.selected !== null) return `${super.key(state)}|${this.selected}|${this.activityText(this.selected)}|${Math.round((state.citizens.find((c) => c.id === this.selected)?.energy ?? 0) / 5)}`;
     if (this.mode === 'track') return `track|${this.jobFilter}|${Math.floor(state.tick / TRACK_REFRESH_TICKS)}|${state.citizens.length}`;
     const sig = state.citizens.map((c) => `${c.id}:${Math.floor(ageOf(state, c))}:${c.jobBuildingId ?? ''}:${c.householdId}`).join(',');
-    return `list|${this.query}|${sig}|${state.households.length}|${state.stats.births}`;
+    return `list|${this.query}|${sig}|${state.households.map((h) => `${h.id}:${h.homeId ?? ''}`).join(',')}|${state.stats.births}|${[...this.expanded].join(',')}|${this.pyramidOpen}`;
   }
 
   protected render(state: GameState): void {
@@ -175,37 +193,86 @@ export class VillagePanel extends Panel {
       if (x.gender === 'M') bands[i]!.men++;
       else bands[i]!.women++;
     }
+    const toggle = button(`${this.pyramidOpen ? '▾' : '▸'} ${t('village.pyramid')}`, () => {
+      this.pyramidOpen = !this.pyramidOpen;
+      localStorage.setItem(PYRAMID_KEY, this.pyramidOpen ? '1' : '0');
+      this.invalidate();
+    }, 'section-toggle');
+    if (!this.pyramidOpen) {
+      this.overview.replaceChildren(grid, toggle);
+      return;
+    }
     const pyramid = agePyramid(bands, { men: t('village.men'), women: t('village.women') }, (b) =>
       t('village.pyramidTip', { band: b.label, men: b.men, women: b.women }),
     );
-    this.overview.replaceChildren(grid, section(t('village.pyramid')), pyramid);
+    this.overview.replaceChildren(grid, toggle, pyramid);
   }
 
   private jobText(state: GameState, c: Citizen): string {
-    if (c.jobBuildingId !== null) {
-      const b = findBuilding(state, c.jobBuildingId);
-      const job = b ? BUILDINGS[b.type].job : undefined;
-      return job ? t(`job.${job}`) : t('citizen.laborer');
-    }
-    const age = ageOf(state, c);
-    return age >= AGE_WORK && age < AGE_RETIRE ? t('citizen.laborer') : t(lifeStage(age));
+    return citizenJobText(state, c);
   }
 
+  /**
+   * Köylü listesi aileye (haneye) göre gruplanır: aile satırına dokununca üyeleri açılır.
+   * Arama yapılırken eşleşen üyeler açık gösterilir.
+   */
   private renderList(state: GameState): void {
-    const people = state.citizens
-      .filter((c) => !this.query || `${c.firstName} ${c.familyName}`.toLocaleLowerCase('tr-TR').includes(this.query))
-      .sort((a, b) => a.familyName.localeCompare(b.familyName, 'tr') || a.birthTick - b.birthTick);
-    this.listBox.replaceChildren(
-      ...people.map((c) => {
-        const row = button('', () => this.showCitizen(c.id), 'citizen-row');
+    const match = (c: Citizen) => !this.query || `${c.firstName} ${c.familyName}`.toLocaleLowerCase('tr-TR').includes(this.query);
+    const byHousehold = new Map<number, Citizen[]>();
+    for (const c of state.citizens) {
+      if (!match(c) || c.householdId === null) continue;
+      const list = byHousehold.get(c.householdId);
+      if (list) list.push(c);
+      else byHousehold.set(c.householdId, [c]);
+    }
+    const families = state.households
+      .filter((h) => byHousehold.has(h.id))
+      .sort((a, b) => a.familyName.localeCompare(b.familyName, 'tr') || a.id - b.id);
+    const rows: HTMLElement[] = [];
+    for (const h of families) {
+      // Önce ebeveynler (yaşa göre), sonra çocuklar.
+      const members = byHousehold.get(h.id)!.sort((a, b) => a.birthTick - b.birthTick);
+      const open = !!this.query || this.expanded.has(h.id);
+      const home = h.homeId !== null ? findBuilding(state, h.homeId) : undefined;
+      const head = button('', () => {
+        if (this.expanded.has(h.id)) this.expanded.delete(h.id);
+        else this.expanded.add(h.id);
+        this.invalidate();
+      }, `family-row${open ? ' open' : ''}`);
+      const total = state.citizens.filter((c) => c.householdId === h.id).length;
+      head.append(
+        el('span', 'family-caret', open ? '▾' : '▸'),
+        el('span', 'citizen-name', t('village.family', { name: h.familyName })),
+        el('span', `citizen-meta${home ? '' : ' warn'}`, `${t('village.familySize', { n: total })} · ${home ? t(BUILDINGS[home.type].nameKey) : t('citizen.homeless')}`),
+      );
+      rows.push(head);
+      if (!open) continue;
+      for (const c of members) {
+        const row = button('', () => this.showCitizen(c.id), 'citizen-row member');
         row.append(
           el('span', 'citizen-gender', c.gender === 'M' ? '♂' : '♀'),
           el('span', 'citizen-name', `${c.firstName} ${c.familyName}`),
           el('span', 'citizen-meta', `${Math.floor(ageOf(state, c))} · ${this.jobText(state, c)}`),
         );
-        return row;
-      }),
-    );
+        rows.push(row);
+      }
+      // Başka evde yaşayan anne, baba ve çocuklar (evlenip ayrılanlar).
+      if (this.query) continue;
+      const inHome = new Set(members.map((m) => m.id));
+      const relatives = state.citizens.filter(
+        (x) => !inHome.has(x.id) && members.some((m) => m.ancestors[0] === x.id || m.ancestors[1] === x.id || x.ancestors[0] === m.id || x.ancestors[1] === m.id),
+      );
+      for (const c of relatives.sort((a, b) => a.birthTick - b.birthTick)) {
+        const row = button('', () => this.showCitizen(c.id), 'citizen-row member elsewhere');
+        row.append(
+          el('span', 'citizen-gender', c.gender === 'M' ? '♂' : '♀'),
+          el('span', 'citizen-name', `${c.firstName} ${c.familyName}`),
+          el('span', 'citizen-meta', `${Math.floor(ageOf(state, c))} · ${t('village.elsewhere')}`),
+        );
+        rows.push(row);
+      }
+    }
+    this.listBox.replaceChildren(...rows);
   }
 
   /** Meslek süzgeci için anahtar: binanın mesleği ya da 'laborer'. */
@@ -368,15 +435,15 @@ export class VillagePanel extends Panel {
     kidsRow.append(el('span', 'stat-label', t('citizen.children')), kidLinks);
     family.append(spouseRow, parentsRow, kidsRow);
 
-    const target = job ?? home;
-    const show = button(t('citizen.show'), () => {
-      if (target) this.actions.focusTile(target.x + Math.floor(target.w / 2), target.y + Math.floor(target.h / 2));
-    }, 'btn btn-lg btn-wide');
-    show.disabled = !target;
+    // Ev ve iş yeri: dokununca kamera binaya gider ve bina kartı açılır.
+    const homeBtn = button(t('citizen.showHome'), () => home && this.actions.showBuilding(home.id), 'btn btn-lg btn-wide');
+    homeBtn.disabled = !home;
+    const jobBtn = button(t('citizen.showJob'), () => job && this.actions.showBuilding(job.id), 'btn btn-lg btn-wide');
+    jobBtn.disabled = !job;
     const follow = button(t('citizen.follow'), () => this.actions.follow(c.id), 'btn btn-lg btn-wide');
     follow.disabled = this.actions.activity(c.id) === null;
     const btns = el('div', 'citizen-actions');
-    btns.append(follow, show);
+    btns.append(follow, homeBtn, jobBtn);
 
     // Mutluluk etkenleri (soğuk ev ve yürüme günlük hesaplanır, burada gösterilmez).
     const factors = happinessFactors(state, c, happinessContext(state, dailyServices(state, null)));
