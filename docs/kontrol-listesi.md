@@ -97,3 +97,11 @@ Deneme köyü: Ana menü → "Dosyadan kayıt yükle" → `reports/deneme-koyu-1
 - [ ] **Üretim ağacı:** Menü → "📖 Rehber ve üretim ağacı" (ya da Ekonomi → "🌳 Üretim ağacı", masaüstünde H). Bir mala dokununca nereden geldiği ve nerede kullanıldığı çıkıyor mu? Binaya dokununca bina sayfası açılıyor mu?
 - [ ] **Bina sayfası:** Bina kartındaki 📖 düğmesi rehberde o binanın sayfasını açıyor mu? Maliyet, kademe, tarif doğru görünüyor mu?
 - [ ] **Nasıl işler:** Başlıklar açılıp kapanıyor mu? Okuduğun bir bilgi oyunda gördüğünle çelişiyorsa söyle.
+
+## Köylü görünümü ve hareketleri (aralık 2026, Antigravity)
+- [ ] **Ayırt etme:** Oyunda yakınlaştır. Erkek (başlıklı), kadın (beyaz başörtülü, önlüklü), çocuk (küçük, iri başlı), yaşlı (gri saç, sakal, öne eğik) birbirinden ayırt ediliyor mu? Uzaktan da kadınlar seçiliyor mu?
+- [ ] **Yüzler:** Yüzler ten renginde mi (saç renginde koyu leke yok)? Kadınların alnındaki ince saç şeridi göz bağı gibi durmuyor mu?
+- [ ] **Yürüyüş:** Köylüler zıplamadan, sakin yürüyor mu? Etek ve el arabası yerden kopmuyor mu?
+- [ ] **İş hareketleri:** Oduncu baltayı, madenci kazmayı, çiftçi küreği iki elle tutuyor mu? Kürek hareketi (sapla, doldur, savur) doğal görünüyor mu? Aletler insan boyuna göre makul mü?
+- [ ] **Yükler:** Kütük ve sepet omuzda/başta, çuval sırtta, kova elde doğru duruyor mu?
+- [ ] **Telefonda hız:** Kalabalık köyde (deneme köyü) kare hızı eskisine göre belirgin düştü mü?
