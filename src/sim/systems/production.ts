@@ -5,8 +5,12 @@ import { YEAR_TYPES } from '../../data/weather';
 import { PILE_LOADS } from '../../data/agents';
 import type { Building, GameState } from '../state';
 import { loadOf } from './agents';
-import { cutWood, deplete, naturalFactor, plantTrees } from './nature';
+import { cutWood, plantTrees } from './nature';
 import { techJobBonus, techOutputBonus } from '../progress';
+import { HERB_RADIUS, WILD_GATHER_RADIUS } from '../../data/wild';
+import { buildingRect } from '../placement';
+import { gatherAround } from '../wild';
+import { catchFish, hunt } from '../wildlife';
 
 type Recipe = Partial<Record<ResourceId, number>>;
 
@@ -75,7 +79,6 @@ export function runProduction(state: GameState, day: WorkDay): void {
       plantTrees(state, b, scale);
       continue;
     }
-    if (job.source && job.source !== 'forest') scale *= naturalFactor(state, b);
 
     // Girdi sınırı: ana tarif yetmezse kalanı seçenek tarifle (M6: terzi kumaş, tütsücü balık...).
     let mainScale = 0;
@@ -101,6 +104,31 @@ export function runProduction(state: GameState, day: WorkDay): void {
     }
     if (scale <= 1e-9) continue;
 
+    // Toplayıcı ve şifacı: ancak haritadaki olgun bitki kadar (M10 aşama 2).
+    if (job.source === 'wild' || job.source === 'herbs') {
+      const [res, perDay] = (Object.entries(job.output) as [ResourceId, number][])[0]!;
+      const r = buildingRect(b);
+      const kinds = job.source === 'wild' ? (['berry', 'apple', 'mushroom'] as const) : (['herb'] as const);
+      const radius = job.source === 'wild' ? WILD_GATHER_RADIUS : HERB_RADIUS;
+      // Teknoloji (şifalı otlar) daha çok toplatır ama bitkide olandan fazlası çıkmaz.
+      const per = perDay * techOutputBonus(state, res);
+      const got = gatherAround(state, r.x + Math.floor(r.w / 2), r.y + Math.floor(r.h / 2), radius, kinds, per * scale);
+      scale = per > 0 ? got / per : 0;
+      if (scale <= 1e-9) continue;
+    }
+
+    // Avcı ve balıkçı: haritadaki sürülerden avlar (M10 aşama 3). Aşırı av sürüyü yok eder.
+    if (job.source === 'game' || job.source === 'fish') {
+      const r = buildingRect(b);
+      const cx = r.x + Math.floor(r.w / 2);
+      const cy = r.y + Math.floor(r.h / 2);
+      if (job.source === 'game') {
+        const got = hunt(state, cx, cy, (job.output.meat ?? 0) * techOutputBonus(state, 'meat') * scale);
+        for (const [res, v] of Object.entries(got) as [ResourceId, number][]) toPile(b, res, v);
+      } else toPile(b, 'fish', catchFish(state, cx, cy, (job.output.fish ?? 0) * techOutputBonus(state, 'fish') * scale));
+      continue;
+    }
+
     // Oduncu: ancak kesilecek ağaç kadar.
     if (job.source === 'forest') {
       const perDay = job.output.logs ?? 0;
@@ -111,12 +139,6 @@ export function runProduction(state: GameState, day: WorkDay): void {
 
     if (job.input) consume(stock, job.input, mainScale);
     if (job.altInput && altScale > 0) consume(stock, job.altInput, altScale);
-    let caught = 0;
-    for (const [res, perDay] of Object.entries(job.output) as [ResourceId, number][]) {
-      const put = perDay * scale * techOutputBonus(state, res);
-      toPile(b, res, put);
-      if (isFood(res)) caught += put;
-    }
-    if (job.source === 'game' || job.source === 'fish') deplete(state, b, caught);
+    for (const [res, perDay] of Object.entries(job.output) as [ResourceId, number][]) toPile(b, res, perDay * scale * techOutputBonus(state, res));
   }
 }

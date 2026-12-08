@@ -7,25 +7,45 @@ import type { Citizen, GameState } from '../state';
 
 /**
  * Alet ve giysi aşınması (GDD 7.6).
- * Her köylünün aletinin ve giysisinin kalan ömrü (gün) vardır. Biten eşya
- * stoktan yenilenir; stok yoksa köylü aletsiz (yarı verim) ya da giysisiz
- * (soğukta üşür) kalır.
+ * Her köylünün aletinin ve giysisinin kalan ömrü (gün) vardır. M10'dan beri eşya
+ * kendiliğinden stoktan düşmez: eskiyince hanenin bir üyesi pazara ya da depoya yürüyüp
+ * yenisini alır (sim/systems/agents.ts, `shopTrip`). Alınamayan köylü aletsiz (yarı verim)
+ * ya da giysisiz (soğukta üşür) kalır.
  */
 
-/** Gün başı: eşyası bitenler stoktan yenisini alır. Kimlik sırasıyla (deterministik). */
-export function equipCitizens(state: GameState, workers: readonly Citizen[]): void {
-  const toolLife = TOOL_LIFE_DAYS * (hasTech(state, 'ironworking') ? IRONWORKING_TOOL_LIFE_FACTOR : 1);
-  for (const c of workers) {
-    if (c.tool > 0 || state.resources.tools < 1) continue;
-    state.resources.tools -= 1;
-    c.tool = toolLife;
+/** Yeni bir aletin ömrü (gün). */
+export function toolLife(state: GameState): number {
+  return TOOL_LIFE_DAYS * (hasTech(state, 'ironworking') ? IRONWORKING_TOOL_LIFE_FACTOR : 1);
+}
+
+/** Köylüye yeni bir alet ya da giysi verir (malı çağıran düşmüştür). */
+export function equip(state: GameState, c: Citizen, item: 'tools' | 'clothes'): void {
+  if (item === 'tools') {
+    c.tool = toolLife(state);
     state.stats.toolsUsed += 1;
-  }
-  for (const c of state.citizens) {
-    if (c.clothes > 0 || state.resources.clothes < 1) continue;
-    state.resources.clothes -= 1;
+  } else {
     c.clothes = CLOTHES_LIFE_DAYS;
     state.stats.clothesUsed += 1;
+  }
+}
+
+/**
+ * Gün başı: alışverişe gidecek kimsesi olmayanlar (hanesinde haritada yaşayan köylü yoksa:
+ * eski kayıt, ilk gün, testler) eşyasını doğrudan stoktan alır. Kimlik sırasıyla (deterministik).
+ */
+export function equipCitizens(state: GameState, workers: readonly Citizen[]): void {
+  const walkers = new Set<number>();
+  for (const c of state.citizens) if (c.agent && c.householdId !== null) walkers.add(c.householdId);
+  const fallback = (c: Citizen) => !c.agent && (c.householdId === null || !walkers.has(c.householdId));
+  for (const c of workers) {
+    if (c.tool > 0 || state.resources.tools < 1 || !fallback(c)) continue;
+    state.resources.tools -= 1;
+    equip(state, c, 'tools');
+  }
+  for (const c of state.citizens) {
+    if (c.clothes > 0 || state.resources.clothes < 1 || !fallback(c)) continue;
+    state.resources.clothes -= 1;
+    equip(state, c, 'clothes');
   }
 }
 

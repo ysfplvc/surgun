@@ -48,9 +48,7 @@ export const STAY = {
   drop: { base: 5, random: 0 },
 } as const satisfies Record<string, StayRange>;
 
-/** Çalışan köylü ortalama kaç turdan birinde eve dinlenmeye gider (olasılık 1/REST_EVERY). */
-export const REST_EVERY = 4;
-/** Boştaki işçi ortalama kaç turdan birinde eve dinlenmeye gider. */
+/** Boştaki işçi, biriken yığın varken de kaç turdan birinde ev işine gider (hep taşımasın). */
 export const LABORER_REST_EVERY = 8;
 /** Ev işlerinde suya gitme / erzak alma olasılık eşikleri (kalanı meydan ya da yakacak). */
 export const CHORE_WATER = 0.4;
@@ -133,3 +131,103 @@ export const PANTRY_FALLBACK = 1;
  * (taşıyan yoksa ya da ambar doluysa). Bir tarla 8×8 karoda ~12 yük ürün verir.
  */
 export const FIELD_PILE_LOADS = 4;
+
+// ---------- M10 aşama 1: enerji (GDD 7.8) ----------
+
+/**
+ * Enerji 0–100. Dinlenme ihtiyaca bağlıdır: çalışırken, yürürken ve yük taşırken düşer,
+ * evde dinlenirken dolar. Sayılar eski "dört turdan birinde dinlen" kuralının ortalama
+ * dinlenme payına göre ayarlandı (vardiya ~110, tur ~150 tick; dinlenme ~60 tick).
+ */
+export const ENERGY = {
+  max: 100,
+  /** Bunun altına inen köylü elindeki iş zincirini bitirince eve dinlenmeye gider (zincir 30–40 harcar). */
+  restBelow: 45,
+  /** Bunun altında elinde yük yoksa iş zincirinin kalanını bırakıp eve gider. */
+  exhausted: 10,
+  /** Evde bu kadar dolunca işe döner. */
+  wakeAt: 90,
+  /** Tick başına düşüş: iş başında, yük taşırken, boş yürürken, beklerken. */
+  work: 0.06,
+  carry: 0.09,
+  walk: 0.045,
+  idle: 0.03,
+  /** Evde tick başına dolum (ahşap evde, kiler dolu, hizmetsiz). */
+  regen: 1.1,
+  /** Bu enerjinin altında verim düşer: 0'da bu kadarına iner. */
+  tiredBelow: 15,
+  tiredEfficiency: 0.8,
+} as const;
+
+/** Düşüşü hızlandıranlar (çarpan). */
+export const ENERGY_DRAIN = {
+  /** Kışın giysisi olmayan. */
+  coldNoClothes: 1.25,
+  /** Aç (beslenme açlık eşiğinin altında). */
+  hungry: 1.2,
+  /** Hasta. */
+  ill: 1.2,
+  /** Yaşlı (AGE_ELDER ve üstü). */
+  elder: 1.1,
+} as const;
+
+/** Dinlenmeyi hızlandıranlar (çarpan). Evsiz (kamp) dinlenmesi `homeless`. */
+export const ENERGY_REST = {
+  home: { tent: 0.8, house: 1, stone_house: 1.2 } as Partial<Record<string, number>>,
+  homeless: 0.6,
+  /** Kiler dün yetmediyse (depodan karşılandıysa). */
+  emptyPantry: 0.85,
+  /** Meyhane ve hamam yarıçapındaki evler. */
+  tavern: 1.15,
+  bathhouse: 1.15,
+} as const;
+
+// ---------- M10 aşama 1: pazar tezgâhı ve alışveriş (GDD 7.8) ----------
+
+/**
+ * Pazar tezgâhının hedef stoğu. Pazarcı depodan getirip tezgâhı bu kadar doldurur;
+ * yarıçapındaki aileler kilerini ve eşyalarını önce tezgâhtan alır, tezgâh boşsa depodan.
+ * Gıda hedefi her gıda grubu için ayrıdır (pazar çeşit getirir).
+ */
+export const MARKET_STALL = { foodPerGroup: 14, firewood: 18, clothes: 5, tools: 5 } as const;
+/** Pazarcı bir vardiyada en fazla kaç tezgâh seferi yapar. */
+export const MARKET_TRIPS = 2;
+/** Eşya alışverişinde bir seferde alınan en çok parça (hanenin eksiği kadar). */
+export const SHOP_MAX_ITEMS = 6;
+/** Eşyası bu kadar günden az kalan köylü de alışverişe sayılır (tam bitmeden yenilenir). */
+export const SHOP_SOON_DAYS = 2;
+
+// ---------- M10 aşama 4: patikalar, engeller, el arabası ----------
+
+/**
+ * Patika (GDD 7.8): sık yürünen çimen toprak patikaya döner. İz aylık hesaplanır:
+ * iz = iz·decay + o ay karodan geçen yürüyüş sayısı. İz `on`u aşınca patika olur,
+ * `off`un altına inince çimene döner (birkaç ay kullanılmayan patika kaybolur).
+ * `min` altındaki izler kayıttan silinir (seyrek tutulur).
+ */
+export const PATH_WEAR = { on: 100, off: 30, decay: 0.6, min: 3 } as const;
+/** Patikada yürüme hızı katı (iki karo da patika ya da yol olmalı). Yol ROAD_SPEED (1,3). */
+export const PATH_SPEED = 1.12;
+/** Bu kadar karodan kısa yürüyüşler iz bırakmaz (kapı önü, ev içi). */
+export const PATH_MIN_TRIP = 3;
+
+/**
+ * Yol bulmada engeller: ağaç ve çalı karosuna girmenin maliyet katı. Bina karoları ve
+ * kayalık zaten yürünmez.
+ *  - `view`: ekrandaki yol; köylü açık yer varsa ağaç ve çalıların arasından değil
+ *    etrafından dolaşır (görüntü yolu simülasyonun verdiği süreye sığdırır).
+ *  - `sim`: yürüme süresi; ağaçlar arasında biraz yavaş. Güçlü engel ormanda çalışan
+ *    oduncu, avcı ve toplayıcıyı çok yavaşlatıp köyü zayıflatıyordu (2026-12 denge koşusu).
+ * Tam engel değildir: ormanın içi ulaşılabilir kalır.
+ */
+export const OBSTACLE_COST = {
+  view: { tree: 1.8, bush: 1.5 },
+  sim: { tree: 1.15, bush: 1.1 },
+} as const;
+
+/**
+ * El arabası (kullanıcı kararı: baştan herkeste). Taşıyıcılar (boştaki işçiler) ve
+ * inşaatçılar bir seferde `load` kat yük taşır. Yolda yük yavaşlaması `roadRelief`
+ * oranında kalkar (1 = yolda yüklü de yüksüz kadar hızlı).
+ */
+export const WHEELBARROW = { load: 1.5, roadRelief: 1 } as const;

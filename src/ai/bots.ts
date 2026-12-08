@@ -302,7 +302,9 @@ function services(state: GameState, budget: number): number {
 
   const sick = state.citizens.filter((c) => c.illness).length;
   assign('chapel', 1);
-  assign('healer_hut', sick > 8 ? 2 : sick > 0 && r.herbs >= 0.5 ? 1 : 0);
+  // Şifacı ot mevsiminde (M10) hasta olmasa da çayırdan ot toplar.
+  const herbSeason = (JOBS.healer.monthly[Math.floor((state.tick % TICKS_PER_YEAR) / (TICKS_PER_YEAR / 12))] ?? 0) > 0;
+  assign('healer_hut', sick > 8 ? 2 : (sick > 0 && r.herbs >= 0.5) || (herbSeason && r.herbs < 30) ? 1 : 0);
   const wheatReserve = annualFoodNeed(state) * 0.3;
   assign('brewery', r.beer < pop * 2 + lordNeed(state, 'beer') && r.wheat > wheatReserve ? 1 : 0);
   assign('tavern', r.beer > 1 ? 1 : 0);

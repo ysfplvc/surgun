@@ -5,7 +5,7 @@ import { getMap, tileIndex } from '../sim/map';
 import type { GameState } from '../sim/state';
 import { AudioEngine } from './engine';
 import { MusicPlayer } from './music';
-import { baa, bell, chirp, chop, clang, click, cluck, hammer, horn, knock, moo, pluck, saw, thud, type Out } from './synth';
+import { baa, bell, chirp, chop, clang, click, cluck, hammer, horn, knock, moo, oink, pluck, saw, thud, type Out } from './synth';
 
 /**
  * Oyunun ses katmanı (M7). Durumu yalnızca OKUR; simülasyona dokunmaz.
@@ -203,7 +203,7 @@ export class GameAudio {
     if (!b?.herd) return;
     const out = this.spatial(view, b.x + 2, b.y + 2, radius, 0.5 * (0.35 + 0.65 * closeness));
     if (!out) return;
-    const fn = b.herd.kind === 'sheep' ? baa : b.herd.kind === 'cow' ? moo : cluck;
+    const fn = b.herd.kind === 'sheep' ? baa : b.herd.kind === 'cow' ? moo : b.herd.kind === 'pig' ? oink : cluck;
     fn(this.engine, now + 0.02, out);
   }
 

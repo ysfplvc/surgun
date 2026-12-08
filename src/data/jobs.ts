@@ -49,7 +49,7 @@ export type JobId =
   | 'bath_attendant';
 
 /** Doğal kaynak türü: üretim bu kaynağın durumuna bağlıdır. */
-export type NaturalSource = 'forest' | 'wild' | 'game' | 'fish';
+export type NaturalSource = 'forest' | 'wild' | 'game' | 'fish' | 'herbs';
 
 export interface JobDef {
   nameKey: string;
@@ -82,8 +82,8 @@ export const JOBS: Record<JobId, JobDef> = {
   farmer: { nameKey: 'job.farmer', output: {}, monthly: ALL_YEAR, food: true, storageTrips: 1 },
   gatherer: {
     nameKey: 'job.gatherer',
-    // Meyve ve şifalı bitki (şifacı için, GDD 10).
-    output: { fruit: 2.0, herbs: 0.015 },
+    // Meyve: haritadaki olgun böğürtlen, yabani elma ve mantardan (M10 aşama 2, sim/wild.ts).
+    output: { fruit: 2.0 },
     //        Mar  Nis  May  Haz  Tem  Ağu  Eyl  Eki  Kas  Ara Oca Şub
     monthly: [0.3, 0.8, 1.0, 1.0, 1.2, 1.2, 1.3, 0.8, 0.3, 0, 0, 0],
     food: true,
@@ -212,7 +212,8 @@ export const JOBS: Record<JobId, JobDef> = {
     storageTrips: 2,
   },
   // Hizmet meslekleri: işleri hizmet sistemi yürütür (sim/systems/services.ts).
-  healer: { nameKey: 'job.healer', output: {}, monthly: ALL_YEAR, food: false, storageTrips: 1 },
+  // Şifacı hastalara bakar; ilkbahar–yazda çayırdaki şifalı otları da kendisi toplar (M10 aşama 2).
+  healer: { nameKey: 'job.healer', output: { herbs: 0.06 }, monthly: [0.4, 1, 1, 1, 1, 0.8, 0, 0, 0, 0, 0, 0], food: false, source: 'herbs', storageTrips: 1 },
   priest: { nameKey: 'job.priest', output: {}, monthly: ALL_YEAR, food: false, storageTrips: 0 },
   tavernkeeper: { nameKey: 'job.tavernkeeper', output: {}, monthly: ALL_YEAR, food: false, storageTrips: 1 },
 

@@ -9,12 +9,14 @@ import type { MaterialId } from '../data/resources';
 import { createBuilding, type Site } from './entities';
 import { addLog } from './log';
 import { TERRAIN } from '../data/map';
-import { getMap, inBounds, tileIndex } from './map';
+import { getMap, inBounds, mapSize, tileIndex } from './map';
+import { ORDER_MAX_SIDE } from '../data/wild';
 import { costOf, maxWorkersOf, placementProblem } from './placement';
 import { bridgeCost, planRoad, roadLine } from './roads';
 import { findBuilding } from './queries';
 import type { GameState } from './state';
 import { siteRefund } from './systems/construction';
+import { releaseStall } from './systems/agents';
 import { applyDecision, applyTrade, merchantArrives, offerMigrants, validChoice, type DecisionChoice } from './systems/events';
 import type { Bundle } from './trade';
 
@@ -69,6 +71,7 @@ export function demolishBuilding(state: GameState, buildingId: number): CommandR
     const refund = siteRefund(state, b);
     for (const k of Object.keys(refund) as MaterialId[]) state.resources[k] += refund[k] ?? 0;
   }
+  releaseStall(state, b);
   for (const h of state.households) if (h.homeId === b.id) h.homeId = null;
   for (const c of state.citizens) if (c.jobBuildingId === b.id) c.jobBuildingId = null;
   state.buildings = state.buildings.filter((x) => x.id !== b.id);
@@ -246,5 +249,35 @@ export function setPastureAnimal(state: GameState, buildingId: number, kind: Ani
   if (b.herd.kind === kind) return { ok: true };
   const fill = b.herd.count / ANIMALS[b.herd.kind].capacity;
   b.herd = { kind, count: b.complete ? fill * ANIMALS[kind].capacity : 0 };
+  return { ok: true };
+}
+
+/**
+ * Topla / kes emri (M10 aşama 2): dikdörtgen alandaki ağaçlar kesilir, taş yığınları ve
+ * olgun bitkiler toplanır. İşi şantiyesi olmayan boştaki işçiler yapar.
+ */
+export function addGatherOrder(state: GameState, a: { x: number; y: number }, b: { x: number; y: number }): CommandResult {
+  const x0 = Math.max(0, Math.min(a.x, b.x));
+  const y0 = Math.max(0, Math.min(a.y, b.y));
+  const x1 = Math.min(mapSize() - 1, Math.max(a.x, b.x));
+  const y1 = Math.min(mapSize() - 1, Math.max(a.y, b.y));
+  const w = x1 - x0 + 1;
+  const h = y1 - y0 + 1;
+  if (w <= 0 || h <= 0 || w > ORDER_MAX_SIDE || h > ORDER_MAX_SIDE) return { ok: false, reason: 'cmd.orderTooBig' };
+  const id = state.nextId++;
+  (state.orders ??= []).push({ id, x: x0, y: y0, w, h });
+  addLog(state, 'log.orderPlaced', 'info', {});
+  return { ok: true, id };
+}
+
+/** Dikdörtgenle kesişen emirleri kaldırır. */
+export function cancelGatherOrders(state: GameState, a: { x: number; y: number }, b: { x: number; y: number }): CommandResult {
+  const x0 = Math.min(a.x, b.x);
+  const y0 = Math.min(a.y, b.y);
+  const x1 = Math.max(a.x, b.x);
+  const y1 = Math.max(a.y, b.y);
+  const before = state.orders?.length ?? 0;
+  state.orders = (state.orders ?? []).filter((o) => o.x > x1 || o.x + o.w - 1 < x0 || o.y > y1 || o.y + o.h - 1 < y0);
+  if (state.orders.length === before) return { ok: false, reason: 'cmd.noOrderHere' };
   return { ok: true };
 }

@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { TICKS_PER_REAL_SECOND_AT_1X } from '../data/calendar';
-import { ROAD_SPEED } from '../data/economy';
 import { mapSize } from '../sim/map';
 import { AGE_WORK } from '../data/population';
 import { type WorldMap } from '../sim/map';
-import { findPath, type Tile } from '../sim/pathfinding';
+import { findPath, stepCost, type Tile } from '../sim/pathfinding';
 import { layoutGrids, type Grids } from '../sim/placement';
 import { ageOf } from '../sim/queries';
+import { walkGrid, type WalkGrid } from '../sim/walkgrid';
 import type { Act, AgentLeg, AgentPoint, Carry, GameState } from '../sim/state';
 import { tileToWorldX, tileToWorldZ } from './coords';
 import { coloredMerge, GEO } from './kit';
@@ -22,6 +22,9 @@ import { coloredMerge, GEO } from './kit';
 
 const MAX_PATHS_PER_FRAME = 8;
 const CAPACITY = 2048;
+/** Çarpışma: bu yakınlıktaki (karo) yürüyen köylüler yana kayar; en fazla kayma. */
+const PERSONAL_SPACE = 0.42;
+const MAX_SIDESTEP = 0.3;
 
 /** Bir köylünün ekrandaki hâli (simülasyondan türetilir, durumda saklanmaz). */
 interface View {
@@ -40,6 +43,9 @@ interface View {
   bob: number;
   work: number;
   heading: number;
+  /** Çarpışmadan kaçış: yürüme yönüne dik yana kayma (yalnızca görüntü). */
+  side: number;
+  sideWant: number;
 }
 
 const BODY_COLORS = {
@@ -152,6 +158,33 @@ const CARRY_GEOMETRY: Record<Carry, () => THREE.BufferGeometry> = {
     ]),
 };
 
+/** El arabası (M10): köylünün önünde, saplar ellerde. Model +x yönüne bakar. */
+function barrowGeometry(): THREE.BufferGeometry {
+  return coloredMerge([
+    { geo: GEO.box, color: 0x9a7048, s: [0.34, 0.03, 0.26], p: [0.42, 0.17, 0] },
+    { geo: GEO.box, color: 0x8a6038, s: [0.34, 0.1, 0.03], p: [0.42, 0.21, 0.13] },
+    { geo: GEO.box, color: 0x8a6038, s: [0.34, 0.1, 0.03], p: [0.42, 0.21, -0.13] },
+    { geo: GEO.box, color: 0x8a6038, s: [0.03, 0.12, 0.26], p: [0.6, 0.21, 0] },
+    { geo: GEO.box, color: 0x5a4030, s: [0.42, 0.025, 0.025], p: [0.3, 0.2, 0.11] },
+    { geo: GEO.box, color: 0x5a4030, s: [0.42, 0.025, 0.025], p: [0.3, 0.2, -0.11] },
+    { geo: GEO.cyl, color: 0x4a3a2a, s: [0.16, 0.035, 0.16], p: [0.62, 0.08, 0], rotX: Math.PI / 2 },
+  ]);
+}
+
+/** El arabasındaki yük yığını (renk yük türünden). */
+function barrowLoadGeometry(): THREE.BufferGeometry {
+  return coloredMerge([{ geo: GEO.dome, color: 0xffffff, s: [0.3, 0.14, 0.22], p: [0.42, 0.22, 0] }]);
+}
+
+const LOAD_COLOR: Record<Carry, number> = {
+  log: 0x7a5232,
+  sack: 0xd8c49a,
+  stone: 0xa8a49a,
+  bucket: 0x4a86b0,
+  basket: 0x6aa04a,
+  bundle: 0x9a7048,
+};
+
 // ---------- Görünüm ----------
 
 export class CitizensView {
@@ -165,6 +198,10 @@ export class CitizensView {
   private readonly legsR: THREE.InstancedMesh;
   private readonly tools = {} as Record<keyof typeof TOOL_GEOMETRY, THREE.InstancedMesh>;
   private readonly carries = {} as Record<Carry, THREE.InstancedMesh>;
+  private readonly barrows: THREE.InstancedMesh;
+  private readonly barrowLoads: THREE.InstancedMesh;
+  private walk: WalkGrid | undefined;
+  private walkKey = '';
   private grids: Grids = {
     occupancy: new Int32Array(mapSize() * mapSize()),
     blocking: new Int32Array(mapSize() * mapSize()),
@@ -197,6 +234,8 @@ export class CitizensView {
     for (const k of Object.keys(CARRY_GEOMETRY) as Carry[]) {
       this.carries[k] = new THREE.InstancedMesh(CARRY_GEOMETRY[k](), mat, CAPACITY);
     }
+    this.barrows = new THREE.InstancedMesh(barrowGeometry(), mat, CAPACITY);
+    this.barrowLoads = new THREE.InstancedMesh(barrowLoadGeometry(), mat, CAPACITY);
     for (const m of this.meshes()) {
       m.castShadow = true;
       m.count = 0;
@@ -232,6 +271,12 @@ export class CitizensView {
       // Yerleşim değişti: yollar yeniden bulunur.
       for (const a of this.agents.values()) a.pathFor = -1;
     }
+    // Yürüme ızgarası (patikalar, ağaçlar) ayda bir değişir; yeni yollar onunla bulunur.
+    const walk = walkGrid(state, 'view');
+    if (walk.key !== this.walkKey) {
+      this.walkKey = walk.key;
+      this.walk = walk;
+    }
     this.pathBudget = MAX_PATHS_PER_FRAME;
     // Saat tick'leri kesikli ilerletir; aradaki zamanı tahmin edip [tick, tick+1] içinde tutarız.
     this.now += dt * speed * TICKS_PER_REAL_SECOND_AT_1X;
@@ -260,12 +305,15 @@ export class CitizensView {
           bob: Math.random() * 10,
           work: Math.random() * 10,
           heading: Math.random() * Math.PI * 2,
+          side: 0,
+          sideWant: 0,
         };
         this.agents.set(c.id, v);
       }
       this.place(v, ag.from, ag.leg, ag.depart, ag.arrive, gameDt);
     }
     for (const id of this.agents.keys()) if (!seen.has(id)) this.agents.delete(id);
+    this.avoid(gameDt);
     this.draw(state);
   }
 
@@ -297,8 +345,8 @@ export class CitizensView {
     if (v.pathFor !== depart && this.pathBudget > 0) {
       this.pathBudget--;
       v.pathFor = depart;
-      v.path = findPath(this.map, this.grids, from, leg.to, 6000);
-      v.cum = v.path ? cumulative(v.path, this.grids) : [];
+      v.path = findPath(this.map, this.grids, from, leg.to, 6000, this.walk);
+      v.cum = v.path ? cumulative(v.path, this.grids, this.walk) : [];
     }
     const p = Math.min(1, Math.max(0, (this.now - depart) / (arrive - depart)));
     let nx: number;
@@ -327,6 +375,56 @@ export class CitizensView {
     v.z = nz;
   }
 
+  /**
+   * Çarpışma (GDD 7.8): yürüyen köylüler birbirine çok yaklaşınca yürüme yönüne dik
+   * yana kayar. Yalnızca görüntüdür; ızgara kovalarıyla komşular bulunur (ucuz).
+   */
+  private readonly buckets = new Map<number, View[]>();
+  private avoid(dt: number): void {
+    const buckets = this.buckets;
+    for (const list of buckets.values()) list.length = 0;
+    for (const v of this.agents.values()) {
+      v.sideWant = 0;
+      if (!v.walking || v.hidden) continue;
+      const k = Math.floor(v.x) * 4096 + Math.floor(v.z);
+      let list = buckets.get(k);
+      if (!list) buckets.set(k, (list = []));
+      list.push(v);
+    }
+    for (const v of this.agents.values()) {
+      if (!v.walking || v.hidden) continue;
+      const bx = Math.floor(v.x);
+      const bz = Math.floor(v.z);
+      // Yürüme yönüne dik birim (sola): heading = atan2(-dz, dx).
+      const px = Math.sin(v.heading);
+      const pz = Math.cos(v.heading);
+      for (let ox = -1; ox <= 1; ox++) {
+        for (let oz = -1; oz <= 1; oz++) {
+          const list = buckets.get((bx + ox) * 4096 + bz + oz);
+          if (!list) continue;
+          for (const o of list) {
+            if (o === v) continue;
+            const dx = v.x - o.x;
+            const dz = v.z - o.z;
+            const d = Math.hypot(dx, dz);
+            if (d >= PERSONAL_SPACE) continue;
+            // Karşıdakinin hangi yanında? Tam üst üsteyse kimliğe göre yan seçilir.
+            const s = dx * px + dz * pz;
+            const dir = Math.abs(s) > 1e-3 ? Math.sign(s) : v.id < o.id ? 1 : -1;
+            v.sideWant += dir * (PERSONAL_SPACE - d);
+          }
+        }
+      }
+      v.sideWant = Math.max(-MAX_SIDESTEP, Math.min(MAX_SIDESTEP, v.sideWant));
+    }
+    const k = Math.min(1, dt * 5);
+    for (const v of this.agents.values()) {
+      if (!v.walking) v.sideWant = 0;
+      v.side += (v.sideWant - v.side) * k;
+      if (Math.abs(v.side) < 1e-3) v.side = 0;
+    }
+  }
+
   private turnTo(a: View, want: number, dt: number): void {
     let diff = want - a.heading;
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));
@@ -349,7 +447,7 @@ export class CitizensView {
   private readonly color = new THREE.Color();
 
   private meshes(): THREE.InstancedMesh[] {
-    return [this.bodies, this.skirts, this.heads, this.hair, this.legsL, this.legsR, ...Object.values(this.tools), ...Object.values(this.carries)];
+    return [this.bodies, this.skirts, this.heads, this.hair, this.legsL, this.legsR, this.barrows, this.barrowLoads, ...Object.values(this.tools), ...Object.values(this.carries)];
   }
 
   /** İş hareketi: aletin omuzdan dönüş açısı ve gövdenin öne eğilmesi. */
@@ -384,6 +482,7 @@ export class CitizensView {
   private draw(state: GameState): void {
     let n = 0;
     let nf = 0;
+    let nb = 0;
     const toolCount: Record<string, number> = {};
     const carryCount: Record<string, number> = {};
     const citizenById = new Map(state.citizens.map((c) => [c.id, c]));
@@ -397,7 +496,9 @@ export class CitizensView {
       const working = a.working;
       const pose = working ? this.pose(a.leg!.act, a.work) : { tool: 0, bend: 0 };
       const bounce = walking ? Math.abs(Math.sin(a.bob)) * 0.035 : 0;
-      this.p.set(tileToWorldX(a.x), bounce, tileToWorldZ(a.z));
+      const sx = a.side ? Math.sin(a.heading) * a.side : 0;
+      const sz = a.side ? Math.cos(a.heading) * a.side : 0;
+      this.p.set(tileToWorldX(a.x + sx), bounce, tileToWorldZ(a.z + sz));
       this.q.setFromAxisAngle(this.up, a.heading);
       this.s.set(k, k, k);
       this.base.compose(this.p, this.q, this.s);
@@ -438,7 +539,14 @@ export class CitizensView {
       }
       // Yük (yürürken)
       const carry: Carry | null | undefined = walking ? a.leg?.carry : undefined;
-      if (carry && !child) {
+      // El arabası: boştaki taşıyıcı ve şantiyeye malzeme götüren önünde iter.
+      const barrow = !!carry && !child && (c.jobBuildingId === null || a.leg?.kind === 'site');
+      if (barrow && nb < CAPACITY) {
+        this.barrows.setMatrixAt(nb, legBase);
+        this.barrowLoads.setMatrixAt(nb, legBase);
+        this.barrowLoads.setColorAt(nb, this.color.setHex(LOAD_COLOR[carry!]));
+        nb++;
+      } else if (carry && !child) {
         const i = carryCount[carry] ?? 0;
         if (i < CAPACITY) {
           this.carries[carry].setMatrixAt(i, upper);
@@ -449,9 +557,11 @@ export class CitizensView {
     }
     const sel = this.selectedId !== null ? this.agents.get(this.selectedId) : undefined;
     this.ring.visible = !!sel && !sel.hidden;
-    if (sel) this.ring.position.set(tileToWorldX(sel.x), 0.03, tileToWorldZ(sel.z));
+    if (sel) this.ring.position.set(tileToWorldX(sel.x + Math.sin(sel.heading) * sel.side), 0.03, tileToWorldZ(sel.z + Math.cos(sel.heading) * sel.side));
     for (const m of [this.bodies, this.heads, this.hair, this.legsL, this.legsR]) m.count = n;
     this.skirts.count = nf;
+    this.barrows.count = nb;
+    this.barrowLoads.count = nb;
     for (const [kind, mesh] of Object.entries(this.tools)) mesh.count = toolCount[kind] ?? 0;
     for (const [kind, mesh] of Object.entries(this.carries)) mesh.count = carryCount[kind] ?? 0;
     for (const m of this.meshes()) {
@@ -461,14 +571,13 @@ export class CitizensView {
   }
 }
 
-/** Yol boyunca biriken yürüme maliyeti (pathfinding.ts ile aynı kural: iki uç da yolsa hızlı). */
-function cumulative(path: Tile[], grids: Grids): number[] {
+/** Yol boyunca biriken yürüme maliyeti (pathfinding.ts ile aynı kural: yol, patika, engel). */
+function cumulative(path: Tile[], grids: Grids, walk: WalkGrid | undefined): number[] {
   const out = [0];
   for (let i = 1; i < path.length; i++) {
     const a = path[i - 1]!;
     const b = path[i]!;
-    const road = grids.road[a.y * mapSize() + a.x] && grids.road[b.y * mapSize() + b.x];
-    const step = (a.x !== b.x && a.y !== b.y ? Math.SQRT2 : 1) / (road ? ROAD_SPEED : 1);
+    const step = stepCost(grids, walk, a.y * mapSize() + a.x, b.y * mapSize() + b.x, a.x !== b.x && a.y !== b.y);
     out.push(out[i - 1]! + step);
   }
   return out;

@@ -14,12 +14,16 @@ import { ageOf } from '../sim/queries';
 import { materialsText } from './build-menu';
 import { JOBS } from '../data/jobs';
 import { t } from '../i18n';
-import { maxWorkersOf } from '../sim/placement';
+import { buildingRect, maxWorkersOf } from '../sim/placement';
 import { findBuilding, occupancyByHome } from '../sim/queries';
 import { invUnits, storageUse } from '../sim/storage';
 import { fieldTiles, landFertility } from '../sim/systems/farming';
 import { homeOf, travelFactor } from '../sim/systems/logistics';
-import { naturalFactor, treesAround } from '../sim/systems/nature';
+import { treesAround } from '../sim/systems/nature';
+import { wildAround } from '../sim/wild';
+import { animalsNear, fishNear } from '../sim/wildlife';
+import { WILDLIFE, type WildAnimal } from '../data/wildlife';
+import { WILD_GATHER_RADIUS } from '../data/wild';
 import type { Building, GameState } from '../sim/state';
 import { BUILDING_ICONS } from './build-menu';
 import { homesServedBy } from '../sim/systems/services';
@@ -281,9 +285,20 @@ export class BuildingCard {
       const trees = treesAround(state, b);
       lines.push(trees > 0 ? t('card.trees', { trees }) : t('card.noTrees'));
     } else if (source === 'wild') {
-      lines.push(t('card.wildFood', { percent: Math.round(naturalFactor(state, b) * 100) }));
-    } else if (source === 'game' || source === 'fish') {
-      lines.push(t('card.wildlife', { percent: Math.round(b.stock * 100) }));
+      // M10 aşama 2: çevredeki olgun böğürtlen, elma ve mantar.
+      const r = buildingRect(b);
+      const ripe = wildAround(state, r.x + Math.floor(r.w / 2), r.y + Math.floor(r.h / 2), WILD_GATHER_RADIUS, ['berry', 'apple', 'mushroom']);
+      lines.push(ripe >= 1 ? t('card.wildFood', { amount: Math.round(ripe) }) : t('card.wildFoodNone'));
+    } else if (source === 'game') {
+      // M10 aşama 3: yakındaki sürüler.
+      const r = buildingRect(b);
+      const near = animalsNear(state, r.x + Math.floor(r.w / 2), r.y + Math.floor(r.h / 2));
+      const list = (Object.keys(near) as WildAnimal[]).map((k) => `${t(WILDLIFE[k].nameKey)} ${Math.round(near[k] ?? 0)}`).join(', ');
+      lines.push(list ? t('card.herdsNear', { list }) : t('card.noHerds'));
+    } else if (source === 'fish') {
+      const r = buildingRect(b);
+      const fish = fishNear(state, r.x + Math.floor(r.w / 2), r.y + Math.floor(r.h / 2)).reduce((n, s) => n + s.n, 0);
+      lines.push(fish >= 1 ? t('card.fishNear', { amount: Math.round(fish) }) : t('card.noFish'));
     } else if (def.job === 'forester') {
       lines.push(t('card.saplings', { count: Object.keys(state.trees.planted).length }));
     } else if (b.type === 'orchard') {
@@ -325,7 +340,7 @@ export class BuildingCard {
         };
       }
       case 'market':
-        return { status: job, detail: [who, t('card.marketCover', { homes })].join('\n') };
+        return { status: job, detail: [who, t('card.marketCover', { homes }), invText(b.stall) ? t('card.stall', { list: invText(b.stall) }) : t('card.stallEmpty')].join('\n') };
       case 'bathhouse':
         return { status: job, detail: [who, t('card.bathCover', { homes })].join('\n') };
       case 'builder_hut': {

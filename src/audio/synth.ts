@@ -292,6 +292,28 @@ export function moo(e: AudioEngine, when: number, out: Out): void {
   o.stop(when + 1.3);
 }
 
+/** Domuz homurtusu: kısa, burundan, iki üç kez. */
+export function oink(e: AudioEngine, when: number, out: Out): void {
+  const ctx = e.ctx!;
+  const g = chain(e, out, when, 0.8);
+  for (let i = 0; i < 2 + Math.floor(Math.random() * 2); i++) {
+    const t = when + i * 0.18;
+    const o = ctx.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(190, t);
+    o.frequency.linearRampToValueAtTime(140, t + 0.12);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 700;
+    bp.Q.value = 3;
+    const a = ctx.createGain();
+    env(a.gain, t, 0.02, 0.18, 0.12);
+    o.connect(bp).connect(a).connect(g);
+    o.start(t);
+    o.stop(t + 0.16);
+  }
+}
+
 /** Tavuk gıdaklaması. */
 export function cluck(e: AudioEngine, when: number, out: Out): void {
   for (let i = 0; i < 3; i++) tone(e, when + i * 0.11, out, 700 + Math.random() * 200, 0.08, 0.06, 'square', 0.7);

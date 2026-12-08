@@ -26,3 +26,19 @@ Yayındaki oyunu (https://ysfplvc.github.io/surgun/) denerken bakılacaklar. Kon
 - [ ] Nehir haritadan dağlar arasındaki bir boğazdan çıkıyor.
 - [ ] Kışın dağlar ve etekler karla kaplanıyor; ilkbaharda kar eriyor.
 - [ ] Telefonda büyük haritada kare hızı (FPS göstergesi) kabul edilebilir.
+
+## M10 — Yaşayan vadi (aralık 2026)
+
+- [ ] **Enerji:** Köylü kartında enerji görünüyor; yorulan köylü eve dinlenmeye gidiyor, dolunca işe dönüyor.
+- [ ] **Pazar:** Pazar kartında tezgâh stoğu var; pazarcı depodan getiriyor, aileler pazardan alıyor. Pazar yokken kiler depodan dolmaya devam ediyor.
+- [ ] **Giysi ve alet:** Eskiyince köylü pazara ya da depoya kendisi gidip alıyor.
+- [ ] **Domuz:** Merada dördüncü hayvan olarak seçilebiliyor.
+- [ ] **Harita nesneleri:** Orman kenarında böğürtlen çalıları ve yabani elma ağaçları, ormanda mantar, çayırda şifalı ot öbekleri ve taş yığınları görünüyor. Toplanan bitki o mevsim boş kalıyor; biten taş yığını kayboluyor.
+- [ ] **Toplayıcı ve şifacı:** Toplayıcı tek tek bitkilere, şifacı ot öbeklerine yürüyor. Toplayıcı kartında çevredeki yabani yiyecek yazıyor.
+- [ ] **Topla / kes emri:** İnşa menüsünde "Emirler" → 🪓 ile alan çiz: boştaki işçiler alandaki ağaçları kesiyor, taşı ve bitkileri topluyor. ✖️ ile emir kalkıyor.
+- [ ] **Yabani hayvanlar:** Ormanda geyik, tavşan ve yaban domuzu sürüleri dolaşıyor, arada yer değiştiriyor. Avcı kartında yakındaki sürüler yazıyor.
+- [ ] **Balık:** Nehirde balıklar sıçrıyor; balıkçı kartında yakın sürü yazıyor.
+- [ ] **Patikalar:** Birkaç ay sonra evlerle iş yerleri arasında çimen toprak patikaya dönüyor; kullanılmayan patika birkaç ayda kayboluyor.
+- [ ] **El arabası:** Boştaki işçiler yığın taşırken ve inşaata malzeme götürürken el arabası itiyor.
+- [ ] **Engeller ve çarpışma:** Köylüler ağaç ve çalıların arasından değil etrafından dolaşıyor; karşılaşınca yana kayıyor.
+- [ ] **İş takibi:** Köy paneli → "İş takibi": üstte çalışan / yolda / dinlenen / boşta yüzdesi, her yetişkinin şu anki ve sıradaki işi, enerji çubuğu. Meslek süzgeci çalışıyor; satıra dokununca kamera o köylüyü takip ediyor.

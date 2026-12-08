@@ -6,6 +6,7 @@ import type { AnimalId } from '../data/livestock';
 import type { AchievementId } from '../data/progress';
 import type { TechId } from '../data/tech';
 import type { MerchantKind } from '../data/trade';
+import type { WildAnimal } from '../data/wildlife';
 import type { FoodGroup, MaterialId, ResourceId } from '../data/resources';
 import type { YearType } from '../data/weather';
 import type { RngState } from './rng';
@@ -44,6 +45,14 @@ export interface GameState {
   roads: number[];
   /** Haritanın başlangıç ormanına göre değişiklikler (GDD 4). */
   trees: TreeState;
+  /** Toplanabilir harita nesnelerinin durumu (M10 aşama 2). Eski kayıtta yok. */
+  wild?: WildState;
+  /** Oyuncunun topla / kes emirleri (M10 aşama 2). */
+  orders?: GatherOrder[];
+  /** Yabani hayvan ve balık sürüleri (M10 aşama 3). İlk ay başında kurulur. */
+  wildlife?: WildlifeState;
+  /** Yürünme izi ve patikalar (M10 aşama 4). Eski kayıtta yok. */
+  paths?: PathState;
 
   weather: WeatherState;
   /** Son ~90 günde yenen gıdanın gruplara göre payı (çeşitlilik için). */
@@ -72,6 +81,66 @@ export interface GameState {
 export interface TreeState {
   felled: Record<number, number>;
   planted: Record<number, number>;
+}
+
+/**
+ * Toplanabilir nesnelerin durumu (M10 aşama 2). Nesnelerin yeri tohumdan gelir (sim/wild.ts);
+ * burada yalnızca toplanan miktar durur: karo dizini → bu mevsim (taşta: şimdiye dek) alınan.
+ */
+export interface WildState {
+  /** Bitkilerden bu yıl toplanan (kışın sıfırlanır). */
+  picked: Record<number, number>;
+  /** Taş yığınlarından alınan (kalıcı; yığın bitince kaybolur). */
+  stones: Record<number, number>;
+  /** Emirle kesilmekte olan ağaçlardan alınan kütük. */
+  cut: Record<number, number>;
+  /** Her değişiklikte artar (görüntü yenilensin diye). */
+  rev: number;
+}
+
+/**
+ * Patikalar (M10 aşama 4). `use`: bu ay yürünen kapı çiftleri (çift anahtarı → sefer);
+ * ay başında rotalarına dağıtılıp `wear`'e eklenir. `on`: patika karoları. Seyrek tutulur.
+ */
+export interface PathState {
+  use: Record<number, number>;
+  wear: Record<number, number>;
+  on: number[];
+  /** Patikalar her değişince artar (yol maliyeti ve görüntü yenilensin). */
+  rev: number;
+}
+
+/** Yabani hayvan sürüsü (M10 aşama 3): ormanda bir karoda, n hayvan (kesirli). */
+export interface WildHerd {
+  id: number;
+  kind: WildAnimal;
+  x: number;
+  y: number;
+  n: number;
+}
+
+/** Balık sürüsü (M10 aşama 3): bir su karosunda, n birim balık. */
+export interface FishSchool {
+  id: number;
+  x: number;
+  y: number;
+  n: number;
+}
+
+export interface WildlifeState {
+  herds: WildHerd[];
+  fish: FishSchool[];
+  /** Sürü kimlikleri (köylü ve bina kimliklerinden ayrı). */
+  nextId: number;
+}
+
+/** Topla / kes emri: haritada bir dikdörtgen alan (M10 aşama 2). */
+export interface GatherOrder {
+  id: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 export type Gender = 'M' | 'F';
@@ -116,12 +185,14 @@ export interface Citizen {
   schooling: number;
   /** Okuldan mezun mu? (Eğitimli yetişkin daha verimlidir, GDD 6.) */
   educated: boolean;
+  /** Enerji 0–100 (M10, GDD 7.8): azalınca eve dinlenmeye gider. Eski kayıtta ve çocuklarda yok (= dolu). */
+  energy?: number;
   /** Haritadaki yaşamı: nereye gidiyor, orada ne yapıyor (M9, GDD 7.7). Bebeklerde ve eski kayıtta yok. */
   agent?: Agent;
 }
 
 /** Köylünün gittiği yerin türü (köylü kartındaki "şu an" metni bundan kurulur). */
-export type GoalKind = 'home' | 'work' | 'store' | 'site' | 'water' | 'square' | 'play' | 'hunt' | 'idle' | 'healer';
+export type GoalKind = 'home' | 'work' | 'store' | 'site' | 'water' | 'square' | 'play' | 'hunt' | 'idle' | 'healer' | 'market';
 /** Elde ya da sırtta taşınan yük. */
 export type Carry = 'log' | 'sack' | 'stone' | 'bucket' | 'basket' | 'bundle';
 /** Varınca yapılan iş (aletli hareket). */
@@ -150,7 +221,9 @@ export interface AgentLeg {
    * yükü bırak (deliver: şantiyeye, depoya ya da atölyeye), iş yerindeki ürün yığınını al
    * (collect) ya da atölye girdisini depodan çek (fetch).
    */
-  effect?: 'pickup' | 'deliver' | 'collect' | 'fetch' | 'heal' | null;
+  effect?: 'pickup' | 'deliver' | 'collect' | 'fetch' | 'heal' | 'buy' | 'harvest' | null;
+  /** Topla / kes emrinde işlenecek karo (M10 aşama 2). */
+  tile?: number;
   /** Alınacak kaynak ve götürüleceği bina (pickup / fetch / collect). */
   res?: ResourceId;
   target?: number;
@@ -252,6 +325,8 @@ export interface Building {
   input?: Partial<Record<ResourceId, number>>;
   /** Deponun kendi envanteri. Toplamı GameState.resources'tır (storage.syncStores). */
   inv?: Partial<Record<ResourceId, number>>;
+  /** Pazar tezgâhı (M10): pazarcının depodan getirdiği yiyecek, yakacak, giysi ve alet. Köy stoğunun dışındadır (kiler gibi). */
+  stall?: Partial<Record<ResourceId, number>>;
 }
 
 export interface Herd {

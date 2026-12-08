@@ -10,10 +10,12 @@ import { dailyEvents, monthlyEvents } from './systems/events';
 import { dailyFire } from './systems/fire';
 import { dailyHappiness, happinessContext } from './systems/happiness';
 import { dailyHealth } from './systems/health';
-import { coveredHomes, dailyServices, staffedBuildings } from './systems/services';
+import { dailyServices } from './systems/services';
+import { monthlyWild } from './wild';
+import { monthlyWildlife } from './wildlife';
+import { monthlyPaths } from './paths';
 import { dailyLivestock, monthlyLivestock } from './systems/livestock';
 import { dailyKnowledge, dailySchool, monthlyProgress } from './systems/progress';
-import { MARKET_EFFICIENCY } from '../data/progress';
 import { DUTY_SMOOTHING, PRESENCE_FULL, SITE_PRESENCE_FULL, STEADY_PRESENCE_FULL } from '../data/agents';
 import {
   dailyBirths,
@@ -30,7 +32,7 @@ import { monthlyNature } from './systems/nature';
 import { monthlySpoilage } from './systems/spoilage';
 import { equipCitizens, wearOut } from './systems/wear';
 import { monthlyWeather } from './systems/weather';
-import { producesGoods, stepAgents } from './systems/agents';
+import { monthlyOrders, producesGoods, stepAgents } from './systems/agents';
 import { assignWorkers, efficiency, laborers } from './systems/workforce';
 
 /**
@@ -65,6 +67,10 @@ function runMonth(state: GameState, month: number): void {
   monthlyFarming(state, month);
   monthlyLivestock(state, month);
   monthlyNature(state);
+  monthlyWild(state, month);
+  monthlyOrders(state);
+  monthlyWildlife(state, month);
+  monthlyPaths(state);
   monthlySpoilage(state);
   monthlyMortality(state);
   monthlyHomeUpgrades(state);
@@ -87,9 +93,6 @@ function runDay(state: GameState, month: number): void {
   const byId = new Map(state.buildings.map((b) => [b.id, b]));
   const day: WorkDay = { month, effort: new Map(), laborEffort: 0 };
   const travel = new Map<number, number>();
-  // Pazarın yakınında oturanlar yiyecek almak için az yürür (M6).
-  const staffed = staffedBuildings(state);
-  const market = state.buildings.some((b) => b.type === 'market') ? coveredHomes(state, 'market', (id) => staffed.has(id)) : null;
   // M9 aşama 3: emek, köylünün iş yerinde (ya da şantiyede) geçirdiği zamandan gelir.
   // Köylüler her tick'te verimleri kadar emeği binaya yazar (agents.ts); burada dünün
   // birikimi emeğe çevrilir. Yürüme mesafesinin bedeli artık gerçek yürüyüştür.
@@ -99,8 +102,7 @@ function runDay(state: GameState, month: number): void {
     const home = homeOf(state, c, byId);
     // Uzun yol yalnızca mutluluğu etkiler (eski yürüme çarpanı, yalnızca bilgi).
     travel.set(c.id, travelFactor(state, home, job));
-    let e = efficiency(state, c);
-    if (market && home && market.has(home.id)) e *= MARKET_EFFICIENCY;
+    const e = efficiency(state, c);
     if (c.agent) c.agent.eff = e;
     expected.set(job.id, (expected.get(job.id) ?? 0) + e);
   }

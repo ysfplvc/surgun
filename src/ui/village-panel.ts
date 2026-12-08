@@ -6,8 +6,23 @@ import { DEATH_CAUSES, type Citizen, type GameState } from '../sim/state';
 import { agePyramid, type PyramidBand } from './chart';
 import { averageHappiness, happinessContext, happinessFactors } from '../sim/systems/happiness';
 import { dailyServices } from '../sim/systems/services';
+import { agentBusy, agentNext, type BusyKind } from '../sim/systems/agents';
+import { ENERGY } from '../data/agents';
 import { button, el } from './dom';
-import { Panel, section, statRow } from './panel';
+import { Panel, section, segmented, statRow } from './panel';
+
+type Mode = 'list' | 'track';
+interface TrackRow {
+  dot: HTMLElement;
+  job: HTMLElement;
+  meter: HTMLElement;
+  fill: HTMLElement;
+  now: HTMLElement;
+  next: HTMLElement;
+}
+const BUSY_KINDS: readonly BusyKind[] = ['work', 'walk', 'rest', 'idle'];
+/** İş takibi kaç tick'te bir yenilenir (canlı ama düğmeler dokunurken kaçmasın). */
+const TRACK_REFRESH_TICKS = 10;
 
 export interface VillagePanelActions {
   /** Kamerayı karoya kaydırır. */
@@ -45,6 +60,16 @@ export class VillagePanel extends Panel {
   private readonly listHead = section(t('village.citizens'));
   private selected: number | null = null;
   private query = '';
+  private mode: Mode = 'list';
+  /** İş takibinde meslek süzgeci ('' = hepsi, 'laborer' = boştaki işçiler). */
+  private jobFilter = '';
+  private readonly modeBox = el('div');
+  private modeShown: Mode | null = null;
+  private readonly trackBox = el('div', 'track-box');
+  /** İş takibinin yapısı (satırlar, süzgeç) yalnızca bu anahtar değişince kurulur; metinler yerinde güncellenir. */
+  private trackShape = '';
+  private trackRows = new Map<number, TrackRow>();
+  private busyPct: Record<BusyKind, HTMLElement> | null = null;
 
   constructor(root: HTMLElement, private readonly actions: VillagePanelActions) {
     super(root, t('village.title'), () => actions.close());
@@ -56,7 +81,7 @@ export class VillagePanel extends Panel {
     });
     // Arama kutusuna yazarken oyun kısayolları çalışmasın.
     this.search.addEventListener('keydown', (e) => e.stopPropagation());
-    this.body.append(this.overview, this.listHead, this.search, this.listBox, this.detail);
+    this.body.append(this.modeBox, this.overview, this.listHead, this.search, this.listBox, this.trackBox, this.detail);
     this.detail.hidden = true;
   }
 
@@ -71,7 +96,8 @@ export class VillagePanel extends Panel {
   protected override key(state: GameState): string {
     // Kart açıkken günde bir; listedeyken yalnızca liste değişince (düğmeler
     // dokunma sırasında yeniden kurulmasın).
-    if (this.selected !== null) return `${super.key(state)}|${this.selected}|${this.activityText(this.selected)}`;
+    if (this.selected !== null) return `${super.key(state)}|${this.selected}|${this.activityText(this.selected)}|${Math.round((state.citizens.find((c) => c.id === this.selected)?.energy ?? 0) / 5)}`;
+    if (this.mode === 'track') return `track|${this.jobFilter}|${Math.floor(state.tick / TRACK_REFRESH_TICKS)}|${state.citizens.length}`;
     const sig = state.citizens.map((c) => `${c.id}:${Math.floor(ageOf(state, c))}:${c.jobBuildingId ?? ''}:${c.householdId}`).join(',');
     return `list|${this.query}|${sig}|${state.households.length}|${state.stats.births}`;
   }
@@ -80,15 +106,38 @@ export class VillagePanel extends Panel {
     const c = this.selected !== null ? findCitizen(state, this.selected) : undefined;
     if (this.selected !== null && !c) this.selected = null;
     const inDetail = !!c;
-    this.overview.hidden = inDetail;
-    this.listBox.hidden = inDetail;
-    this.search.hidden = inDetail;
-    this.listHead.hidden = inDetail;
+    const list = !inDetail && this.mode === 'list';
+    const track = !inDetail && this.mode === 'track';
+    this.modeBox.hidden = inDetail;
+    this.overview.hidden = !list;
+    this.listBox.hidden = !list;
+    this.search.hidden = !list;
+    this.listHead.hidden = !list;
+    this.trackBox.hidden = !track;
     this.detail.hidden = !inDetail;
     if (c) this.renderDetail(state, c);
     else {
-      this.renderOverview(state);
-      this.renderList(state);
+      if (this.modeShown !== this.mode) {
+        this.modeShown = this.mode;
+        this.modeBox.replaceChildren(
+          segmented<Mode>(
+            [
+              { id: 'list', label: t('village.modeList') },
+              { id: 'track', label: t('village.modeTrack') },
+            ],
+            this.mode,
+            (m) => {
+              this.mode = m;
+              this.trackShape = '';
+              this.invalidate();
+            },
+          ),
+        );
+      }
+      if (list) {
+        this.renderOverview(state);
+        this.renderList(state);
+      } else this.renderTrack(state);
     }
   }
 
@@ -159,6 +208,103 @@ export class VillagePanel extends Panel {
     );
   }
 
+  /** Meslek süzgeci için anahtar: binanın mesleği ya da 'laborer'. */
+  private jobKey(state: GameState, c: Citizen): string {
+    if (c.jobBuildingId === null) return 'laborer';
+    const b = findBuilding(state, c.jobBuildingId);
+    return (b && BUILDINGS[b.type].job) ?? 'laborer';
+  }
+
+  /**
+   * Canlı iş takibi (GDD 7.8): çalışabilir yaştaki herkes; ad, meslek, şu an, sıradaki iş,
+   * enerji. Üstte iş yoğunluğu yüzdeleri; mesleğe göre süzülür; satıra dokununca takip.
+   */
+  private renderTrack(state: GameState): void {
+    const adults = state.citizens.filter((c) => c.agent && ageOf(state, c) >= AGE_WORK);
+    const jobs = new Map<string, number>();
+    for (const c of adults) {
+      const k = this.jobKey(state, c);
+      jobs.set(k, (jobs.get(k) ?? 0) + 1);
+    }
+    if (this.jobFilter && !jobs.has(this.jobFilter)) this.jobFilter = '';
+    const jobLabel = (k: string) => (k === 'laborer' ? t('citizen.laborer') : t(`job.${k}`));
+    const shown = adults
+      .filter((c) => !this.jobFilter || this.jobKey(state, c) === this.jobFilter)
+      .sort((a, b) => jobLabel(this.jobKey(state, a)).localeCompare(jobLabel(this.jobKey(state, b)), 'tr') || a.firstName.localeCompare(b.firstName, 'tr') || a.id - b.id);
+
+    // Yapı: süzgeç seçenekleri ve satır sırası değişmedikçe düğmeler yeniden kurulmaz
+    // (yoksa dokunuş kaçar, açık süzgeç kapanır).
+    const shape = `${this.jobFilter}|${[...jobs.entries()].map(([k, n]) => k + n).join(',')}|${shown.map((c) => c.id).join(',')}`;
+    if (shape !== this.trackShape || !this.busyPct) {
+      this.trackShape = shape;
+      const busy = el('div', 'busy-bar');
+      const pct = {} as Record<BusyKind, HTMLElement>;
+      for (const k of BUSY_KINDS) {
+        const cell = el('div', `busy-cell busy-${k}`);
+        pct[k] = el('span', 'busy-pct');
+        cell.append(pct[k], el('span', 'busy-label', t(`track.${k}`)));
+        busy.append(cell);
+      }
+      this.busyPct = pct;
+      const filter = el('select', 'track-filter');
+      const opt = (value: string, label: string) => {
+        const o = el('option', '', label);
+        o.value = value;
+        if (value === this.jobFilter) o.selected = true;
+        filter.append(o);
+      };
+      opt('', t('track.allJobs', { n: adults.length }));
+      [...jobs.entries()]
+        .sort((a, b) => jobLabel(a[0]).localeCompare(jobLabel(b[0]), 'tr'))
+        .forEach(([k, n]) => opt(k, `${jobLabel(k)} (${n})`));
+      filter.addEventListener('change', () => {
+        this.jobFilter = filter.value;
+        this.invalidate();
+      });
+      filter.addEventListener('keydown', (e) => e.stopPropagation());
+      const rows = el('div', 'citizen-list');
+      this.trackRows = new Map();
+      for (const c of shown) {
+        const row = button('', () => this.actions.follow(c.id), 'track-row');
+        const top = el('div', 'track-top');
+        const r: TrackRow = {
+          dot: el('span', 'busy-dot'),
+          job: el('span', 'citizen-meta'),
+          meter: el('span', 'track-energy'),
+          fill: el('span', 'track-energy-fill'),
+          now: el('div', 'track-line'),
+          next: el('div', 'track-line muted-line'),
+        };
+        r.meter.append(r.fill);
+        top.append(r.dot, el('span', 'citizen-name', `${c.firstName} ${c.familyName}`), r.job, r.meter);
+        row.append(top, r.now, r.next);
+        rows.append(row);
+        this.trackRows.set(c.id, r);
+      }
+      this.trackBox.replaceChildren(busy, filter, rows, el('div', 'track-hint', t('track.hint')));
+    }
+
+    // Metinler: her yenilemede yerinde.
+    const counts: Record<BusyKind, number> = { work: 0, walk: 0, rest: 0, idle: 0 };
+    for (const c of adults) counts[agentBusy(state, c)]++;
+    const total = Math.max(1, adults.length);
+    for (const k of BUSY_KINDS) this.busyPct![k].textContent = `%${Math.round((counts[k] / total) * 100)}`;
+    const text = (a: { key: string; place?: string }) => (a.place ? `${t(a.key)} · ${t(a.place)}` : t(a.key));
+    for (const c of shown) {
+      const r = this.trackRows.get(c.id);
+      if (!r) continue;
+      const energy = Math.round(c.energy ?? ENERGY.max);
+      r.dot.className = `busy-dot busy-${agentBusy(state, c)}`;
+      r.job.textContent = jobLabel(this.jobKey(state, c));
+      r.meter.className = `track-energy${energy < ENERGY.restBelow ? ' low' : ''}`;
+      r.meter.title = `${t('citizen.energy')} %${energy}`;
+      r.fill.style.width = `${energy}%`;
+      r.now.textContent = `${t('track.now')}: ${this.activityText(c.id)}`;
+      const next = agentNext(state, c);
+      r.next.textContent = `${t('track.next')}: ${next ? text(next) : t('track.decide')}`;
+    }
+  }
+
   private personLink(state: GameState, id: number | null): HTMLElement {
     if (id === null) return el('span', '', t('citizen.none'));
     const p = findCitizen(state, id);
@@ -189,6 +335,7 @@ export class VillagePanel extends Panel {
       statRow(t('citizen.health'), `%${Math.round(c.health)}`, c.health < 50 ? 'warn' : ''),
       statRow(t('citizen.nourishment'), `%${Math.round(c.nourishment)}`, c.nourishment < 40 ? 'warn' : ''),
       statRow(t('citizen.happiness'), `%${Math.round(c.happiness)}`, c.happiness < 30 ? 'warn' : ''),
+      ...(c.energy !== undefined ? [statRow(t('citizen.energy'), `%${Math.round(c.energy)}`, c.energy < 20 ? 'warn' : '')] : []),
       statRow(
         t('citizen.illness'),
         c.illness

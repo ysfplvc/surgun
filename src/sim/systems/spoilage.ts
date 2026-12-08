@@ -31,8 +31,9 @@ export function monthlySpoilage(state: GameState): void {
       state.stats.foodSpoiled += lost;
     }
   }
-  // Ev kilerleri serin ve küçüktür: ambar hızında bozulur (M9 aşama 4).
-  for (const h of state.households) {
+  // Ev kilerleri serin ve küçüktür: ambar hızında bozulur (M9 aşama 4). Pazar tezgâhı da (M10).
+  const stalls = state.buildings.flatMap((b) => (b.stall ? [{ pantry: b.stall }] : []));
+  for (const h of [...state.households, ...stalls]) {
     const p = h.pantry;
     if (!p) continue;
     for (const id of FOOD_IDS) {

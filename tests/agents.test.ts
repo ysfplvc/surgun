@@ -184,7 +184,9 @@ describe('yaşayan köylüler (M9)', () => {
     const all = (): number =>
       FOOD_IDS.reduce((t, id) => t + s.resources[id], 0) +
       s.households.reduce((t, h) => t + FOOD_IDS.reduce((u, id) => u + (h.pantry?.[id] ?? 0), 0), 0) +
-      s.citizens.reduce((t, c) => t + (c.agent?.load && FOOD_IDS.includes(c.agent.load.res as never) ? c.agent.load.n : 0), 0);
+      s.citizens.reduce((t, c) => t + (c.agent?.load && FOOD_IDS.includes(c.agent.load.res as never) ? c.agent.load.n : 0), 0) +
+      // İş yeri yığınları ve pazar tezgâhı (M10) da köyün yiyeceğidir.
+      s.buildings.reduce((t, b) => t + FOOD_IDS.reduce((u, id) => u + (b.pile?.[id] ?? 0) + (b.stall?.[id] ?? 0), 0), 0);
     for (const h of s.households) h.pantry = {};
     for (let i = 0; i < 300; i++) {
       const before = all();

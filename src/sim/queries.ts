@@ -26,6 +26,11 @@ export function totalFood(state: GameState): number {
     const p = h.pantry;
     if (p) for (const id of FOOD_IDS) sum += (p[id] ?? 0) * FOODS[id].nutrition;
   }
+  // Pazar tezgâhları (M10).
+  for (const b of state.buildings) {
+    const s = b.stall;
+    if (s) for (const id of FOOD_IDS) sum += (s[id] ?? 0) * FOODS[id].nutrition;
+  }
   return sum;
 }
 

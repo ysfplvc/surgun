@@ -1,7 +1,9 @@
+import { PATH_SPEED } from '../data/agents';
 import { ROAD_SPEED } from '../data/economy';
 import { mapSize } from './map';
 import { inBounds, tileIndex, type WorldMap } from './map';
 import { isWalkable, type Grids } from './placement';
+import type { WalkGrid } from './walkgrid';
 
 /**
  * Karo ızgarasında A* yol bulma (GDD 13). 8 yönlü; köşeden kesmez.
@@ -98,18 +100,48 @@ function heuristic(x: number, y: number, tx: number, ty: number): number {
  * `from`'dan `to`'ya karo yolu (iki uç dahil). Yol yoksa null.
  * Başlangıç ve hedef karosu engelli olsa bile kabul edilir (köylü bina kapısında olabilir).
  */
-export function findPath(map: WorldMap, grids: Grids, from: Tile, to: Tile, maxExpanded = 20_000): Tile[] | null {
-  return search(map, grids, from, to, maxExpanded) ? reconstruct(tileIndex(to.x, to.y)) : null;
+export function findPath(map: WorldMap, grids: Grids, from: Tile, to: Tile, maxExpanded = 20_000, walk?: WalkGrid): Tile[] | null {
+  return search(map, grids, from, to, maxExpanded, walk) ? reconstruct(tileIndex(to.x, to.y)) : null;
+}
+
+/** Yol ve maliyeti birlikte (tek arama). Rota karo dizinleridir. */
+export function findRoute(
+  map: WorldMap,
+  grids: Grids,
+  from: Tile,
+  to: Tile,
+  maxExpanded: number,
+  walk?: WalkGrid,
+): { cost: number; tiles: Int32Array } | null {
+  if (!search(map, grids, from, to, maxExpanded, walk)) return null;
+  const goal = tileIndex(to.x, to.y);
+  let len = 0;
+  for (let i = goal; i !== -1; i = parent[i]!) len++;
+  const tiles = new Int32Array(len);
+  for (let i = goal, k = len - 1; i !== -1; i = parent[i]!, k--) tiles[k] = i;
+  return { cost: gScore[goal]!, tiles };
+}
+
+/**
+ * Bir adımın yürüme maliyeti (a → b komşu karolar). Yol: iki karo da yolsa ROAD_SPEED kat hızlı;
+ * patika: iki karo da patika ya da yolsa PATH_SPEED kat; ağaç ve çalıya girmek pahalı (walkgrid.ts).
+ */
+export function stepCost(grids: Grids, walk: WalkGrid | undefined, a: number, b: number, diagonal: boolean): number {
+  const base = diagonal ? SQRT2 : 1;
+  if (grids.road[a] && grids.road[b]) return base / ROAD_SPEED;
+  if (!walk) return base;
+  const speed = walk.fast[a] && walk.fast[b] ? PATH_SPEED : 1;
+  return (base / speed) * walk.enter[b]!;
 }
 
 /**
  * İki karo arasındaki yürüme maliyeti (düz karo = 1, yol = 1/ROAD_SPEED). Yol yoksa null.
  */
-export function pathCost(map: WorldMap, grids: Grids, from: Tile, to: Tile, maxExpanded = 20_000): number | null {
-  return search(map, grids, from, to, maxExpanded) ? gScore[tileIndex(to.x, to.y)]! : null;
+export function pathCost(map: WorldMap, grids: Grids, from: Tile, to: Tile, maxExpanded = 20_000, walk?: WalkGrid): number | null {
+  return search(map, grids, from, to, maxExpanded, walk) ? gScore[tileIndex(to.x, to.y)]! : null;
 }
 
-function search(map: WorldMap, grids: Grids, from: Tile, to: Tile, maxExpanded: number): boolean {
+function search(map: WorldMap, grids: Grids, from: Tile, to: Tile, maxExpanded: number, walk?: WalkGrid): boolean {
   if (!inBounds(from.x, from.y) || !inBounds(to.x, to.y)) return false;
   ensureWork();
   stamp++;
@@ -144,9 +176,8 @@ function search(map: WorldMap, grids: Grids, from: Tile, to: Tile, maxExpanded: 
           continue;
         }
         if (closedStamp[ni] === stamp) continue;
-        // Adımın maliyeti: iki karonun da yol olması gerekir ki hızlı yürünsün.
-        const onRoad = grids.road[ni] && grids.road[cur];
-        const g = gScore[cur]! + (dx !== 0 && dy !== 0 ? SQRT2 : 1) / (onRoad ? ROAD_SPEED : 1);
+        // Adımın maliyeti: iki karonun da yol (patika) olması gerekir ki hızlı yürünsün.
+        const g = gScore[cur]! + stepCost(grids, walk, cur, ni, dx !== 0 && dy !== 0);
         if (visitStamp[ni] !== stamp || g < gScore[ni]!) {
           visitStamp[ni] = stamp;
           gScore[ni] = g;

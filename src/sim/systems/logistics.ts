@@ -3,8 +3,9 @@ import { MIN_TRAVEL_FACTOR, WALK_TILES_PER_DAY } from '../../data/economy';
 import { JOBS } from '../../data/jobs';
 import { mapSize } from '../map';
 import { getMap } from '../map';
-import { pathCost } from '../pathfinding';
-import { doorTile, layoutGrids, villageCenter, walkKey } from '../placement';
+import { findRoute } from '../pathfinding';
+import { doorTile, layoutGrids, villageCenter } from '../placement';
+import { walkGrid } from '../walkgrid';
 import type { Building, Citizen, GameState } from '../state';
 
 /**
@@ -30,11 +31,21 @@ interface Cache {
 
 const caches = new WeakMap<GameState, Cache>();
 
-/** Karo çifti → yürüme maliyeti (simetrik; köylü hareketi de kullanır). Yürünebilirlik izine bağlı. */
-const tileCaches = new WeakMap<GameState, { key: string; tiles: Map<number, number | null> }>();
+/**
+ * Karo çifti → rota (simetrik; köylü hareketi de kullanır): maliyet, karolar ve yolda geçen
+ * payı. Yürüme ızgarasının anahtarına bağlı (yerleşim, ay, patikalar; sim/walkgrid.ts).
+ */
+export interface Route {
+  cost: number;
+  /** Küçük dizinli uçtan büyüğe karo dizinleri. */
+  tiles: Int32Array;
+  /** Adımların yol karolarında geçen payı (0–1; el arabası yükte yavaşlamaz). */
+  road: number;
+}
+const tileCaches = new WeakMap<GameState, { key: string; tiles: Map<number, Route | null> }>();
 
-function tileCache(state: GameState): Map<number, number | null> {
-  const key = walkKey(state);
+function tileCache(state: GameState): Map<number, Route | null> {
+  const key = walkGrid(state).key;
   let c = tileCaches.get(state);
   if (!c || c.key !== key) {
     c = { key, tiles: new Map() };
@@ -66,16 +77,45 @@ function door(state: GameState, b: Building): Tile | null {
  */
 export function walkCost(state: GameState, from: Tile, to: Tile): number | null {
   if (from.x === to.x && from.y === to.y) return 0;
-  const tiles = tileCache(state);
+  return walkRoute(state, from, to)?.cost ?? null;
+}
+
+/** İki karo çiftinin önbellek anahtarı (simetrik). */
+export function pairKey(from: Tile, to: Tile): number {
   const ia = from.y * mapSize() + from.x;
   const ib = to.y * mapSize() + to.x;
-  const key = ia < ib ? ia * mapSize() * mapSize() + ib : ib * mapSize() * mapSize() + ia;
+  return ia < ib ? ia * mapSize() * mapSize() + ib : ib * mapSize() * mapSize() + ia;
+}
+
+/** İki karo arasındaki rota (önbellekli). null = ulaşılamaz. */
+export function walkRoute(state: GameState, from: Tile, to: Tile): Route | null {
+  const tiles = tileCache(state);
+  const key = pairKey(from, to);
   const hit = tiles.get(key);
   if (hit !== undefined) return hit;
+  const ia = from.y * mapSize() + from.x;
+  const ib = to.y * mapSize() + to.x;
   const [a, b] = ia < ib ? [from, to] : [to, from];
-  const d = pathCost(getMap(state), layoutGrids(state), a, b, MAX_EXPANDED);
-  tiles.set(key, d);
-  return d;
+  const grids = layoutGrids(state);
+  const r = findRoute(getMap(state), grids, a, b, MAX_EXPANDED, walkGrid(state));
+  let route: Route | null = null;
+  if (r) {
+    let onRoad = 0;
+    for (let k = 1; k < r.tiles.length; k++) if (grids.road[r.tiles[k]!] && grids.road[r.tiles[k - 1]!]) onRoad++;
+    route = { cost: r.cost, tiles: r.tiles, road: r.tiles.length > 1 ? onRoad / (r.tiles.length - 1) : 0 };
+  }
+  tiles.set(key, route);
+  return route;
+}
+
+/** Çift anahtarından rota (patika izi için; anahtar pairKey ile üretilmiş olmalı). */
+export function routeOfKey(state: GameState, key: number): Route | null {
+  const n2 = mapSize() * mapSize();
+  const ia = Math.floor(key / n2);
+  const ib = key - ia * n2;
+  if (ia < 0 || ib >= n2) return null;
+  const s = mapSize();
+  return walkRoute(state, { x: ia % s, y: Math.floor(ia / s) }, { x: ib % s, y: Math.floor(ib / s) });
 }
 
 const cost = walkCost;

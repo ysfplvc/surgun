@@ -57,8 +57,6 @@ export const EDUCATED_EFFICIENCY = 1.2;
 // ---------- İnşaatçı, pazar, hamam ----------
 /** İnşaatçının emeği genel işçininkinin bu katı sayılır. */
 export const BUILDER_EFFICIENCY = 1.5;
-/** Pazarın yakınındaki evlerde oturan işçiler yemek için daha az yürür. */
-export const MARKET_EFFICIENCY = 1.05;
 /** Hamamın yakınındaki evlerde hastalık olasılığı çarpanı. */
 export const BATH_DISEASE_FACTOR = 0.6;
 /** Çalışan bir hamamın günlük yakacağı. */

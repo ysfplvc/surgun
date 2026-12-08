@@ -3,7 +3,6 @@ import {
   CHORE_FOOD,
   CHORE_WATER,
   LABORER_REST_EVERY,
-  REST_EVERY,
   RIVER_WATER_RANGE,
   STAY,
   WALK_TILES_PER_TICK,
@@ -22,7 +21,15 @@ import {
   PANTRY_URGENT_DAYS,
   PANTRY_TRIP_FILL,
   PANTRY_MIN_TRIP,
+  ENERGY,
+  ENERGY_DRAIN,
+  ENERGY_REST,
+  MARKET_STALL,
+  MARKET_TRIPS,
+  SHOP_MAX_ITEMS,
+  SHOP_SOON_DAYS,
   type StayRange,
+  WHEELBARROW,
 } from '../../data/agents';
 import { BUILDINGS, type BuildingType } from '../../data/buildings';
 import { TICKS_PER_DAY } from '../../data/calendar';
@@ -33,18 +40,25 @@ import { TERRAIN } from '../../data/map';
 import { BUILDER_EFFICIENCY } from '../../data/progress';
 import { FOOD_GROUPS, FOOD_IDS, FOODS, isFood, MATERIAL_IDS, type FoodGroup, type FoodId, type ResourceId } from '../../data/resources';
 import { accepts, depositAt, storeRoom, takeAt } from '../storage';
-import { AGE_CHILD, AGE_WORK, consumptionFactor } from '../../data/population';
+import { AGE_CHILD, AGE_ELDER, AGE_WORK, consumptionFactor, STARVING_THRESHOLD } from '../../data/population';
 import { dateFromTick, monthDef } from '../calendar';
 import { getMap, inBounds, mapSize, tileIndex, type WorldMap } from '../map';
 import { buildingRect, doorTile, isWalkable, layoutGrids, villageCenter, type Grids } from '../placement';
 import { ageOf } from '../queries';
 import { hashFloat } from '../rng';
-import type { Agent, AgentLeg, AgentPoint, Building, Carry, Citizen, GameState, Household } from '../state';
+import type { Act, Agent, AgentLeg, AgentPoint, Building, Carry, Citizen, GameState, Household } from '../state';
 import { householdFoodNeed, householdWoodNeed } from './consumption';
-import { walkCost } from './logistics';
+import { walkRoute } from './logistics';
+import { recordWalk } from '../paths';
 import { isSite, siteDelivered, siteReserve } from './construction';
 import { canWork } from './workforce';
+import { coveredHomes, servicesFor, staffedBuildings } from './services';
+import { equip } from './wear';
 import { yieldPerTile } from './farming';
+import { HERB_RADIUS, ORDER_LOGS_PER_TREE, ORDER_WORK_TICKS, WILD, WILD_GATHER_RADIUS } from '../../data/wild';
+import { ripeSpotNear, takeWild, wildKindAt, wildLeft, wildState } from '../wild';
+import { hasTree } from '../trees';
+import { herdsNear } from '../wildlife';
 
 /**
  * Yaşayan köylüler (M9, GDD 7.7).
@@ -90,6 +104,10 @@ interface TickContext {
   sharing: Map<number, number>;
   /** Bu ay ve gelecek ayın soğuğundan büyüğü: kilere konacak yakacak buna göre. */
   coldAhead: number;
+  /** Meyhane ve hamam yarıçapındaki evler (enerji dolumu; ilk sorulduğunda hesaplanır). */
+  restServices?: { tavern: Set<number>; bathhouse: Set<number> };
+  /** Emir alanlarındaki işler (M10 aşama 2; ilk sorulduğunda hesaplanır, iş alınınca silinir). */
+  orderTiles?: number[];
 }
 
 const layoutCaches = new WeakMap<GameState, LayoutCache>();
@@ -142,6 +160,7 @@ export function stepAgents(state: GameState): void {
       if (a.leg?.effect && state.tick >= a.arrive) arrive(state, a, c);
       if (state.tick >= a.until) nextLeg(state, c, a);
       else if (a.eff && a.leg && a.leg.place !== null && state.tick >= a.arrive) credit(state, c, a);
+      if (ageOf(state, c) >= AGE_WORK) updateEnergy(state, c, a);
       continue;
     }
     // Yeni köylü (ya da eski kayıt). Bebekler evde kalır.
@@ -164,11 +183,70 @@ function credit(state: GameState, c: Citizen, a: Agent): void {
   if (l.kind === 'site') {
     if (!isSite(b)) return;
     const job = c.jobBuildingId !== null ? context(state).byId.get(c.jobBuildingId) : undefined;
-    b.shift = (b.shift ?? 0) + a.eff! * (job?.type === 'builder_hut' ? BUILDER_EFFICIENCY : 1);
+    b.shift = (b.shift ?? 0) + a.eff! * tiredness(c) * (job?.type === 'builder_hut' ? BUILDER_EFFICIENCY : 1);
     return;
   }
   if (l.place !== c.jobBuildingId || (l.kind !== 'work' && l.kind !== 'hunt') || l.carry || !b.complete) return;
-  b.shift = (b.shift ?? 0) + a.eff!;
+  b.shift = (b.shift ?? 0) + a.eff! * tiredness(c);
+}
+
+// ---------- Enerji (M10 aşama 1, GDD 7.8) ----------
+
+/** Yorgunluğun verime etkisi: `tiredBelow` üstünde 1, 0 enerjide `tiredEfficiency`. */
+export function tiredness(c: Citizen): number {
+  const e = c.energy ?? ENERGY.max;
+  if (e >= ENERGY.tiredBelow) return 1;
+  return ENERGY.tiredEfficiency + (1 - ENERGY.tiredEfficiency) * (e / ENERGY.tiredBelow);
+}
+
+/** Evde dinlenme hızı çarpanı: ev türü, kiler, meyhane ve hamam. */
+export function restRate(state: GameState, c: Citizen): number {
+  const ctx = context(state);
+  const hh = c.householdId !== null ? ctx.households.get(c.householdId) : undefined;
+  const homeId = hh?.homeId ?? null;
+  const home = homeId !== null ? ctx.byId.get(homeId) : undefined;
+  if (!home) return ENERGY_REST.homeless;
+  let r = ENERGY_REST.home[home.type] ?? 1;
+  if ((hh?.shortfall ?? 0) > 0) r *= ENERGY_REST.emptyPantry;
+  if (!ctx.restServices) {
+    const staffed = staffedBuildings(state);
+    const on = (id: number) => staffed.has(id);
+    ctx.restServices = { tavern: coveredHomes(state, 'tavern', on), bathhouse: coveredHomes(state, 'bathhouse', on) };
+  }
+  if (ctx.restServices.tavern.has(home.id)) r *= ENERGY_REST.tavern;
+  if (ctx.restServices.bathhouse.has(home.id)) r *= ENERGY_REST.bathhouse;
+  return r;
+}
+
+/** Düşüşü hızlandıran durumlar: kışın giysisizlik, açlık, hastalık, yaşlılık. */
+function drainFactor(state: GameState, c: Citizen): number {
+  let f = 1;
+  if (context(state).winter && c.clothes <= 0) f *= ENERGY_DRAIN.coldNoClothes;
+  if (c.nourishment < STARVING_THRESHOLD) f *= ENERGY_DRAIN.hungry;
+  if (c.illness) f *= ENERGY_DRAIN.ill;
+  if (ageOf(state, c) >= AGE_ELDER) f *= ENERGY_DRAIN.elder;
+  return f;
+}
+
+/** Her tick: evde dinlenen dolar; iş başında, yükle, yürürken ve beklerken düşer. */
+function updateEnergy(state: GameState, c: Citizen, a: Agent): void {
+  const l = a.leg;
+  const t = state.tick;
+  let e = c.energy ?? ENERGY.max;
+  if (l && l.kind === 'home' && t >= a.arrive) e += ENERGY.regen * restRate(state, c);
+  else {
+    let d: number = ENERGY.idle;
+    if (l && t < a.arrive) d = l.carry ? ENERGY.carry : ENERGY.walk;
+    else if (l && l.place !== null && (l.kind === 'work' || l.kind === 'hunt' || l.kind === 'site')) d = ENERGY.work;
+    e -= d * drainFactor(state, c);
+  }
+  c.energy = Math.min(ENERGY.max, Math.max(0, e));
+}
+
+/** Dinlenmede enerjinin `wakeAt`'e dolması için gereken süre (tick). */
+function restTicks(state: GameState, c: Citizen): number {
+  const need = ENERGY.wakeAt - (c.energy ?? ENERGY.max);
+  return Math.max(STAY.drop.base, Math.ceil(need / (ENERGY.regen * restRate(state, c))));
 }
 
 /** Ürün ve girdi için bir seferde taşınan miktar (gıda daha çok). Şantiye yükü CARRY_LOAD. */
@@ -211,7 +289,7 @@ function arrive(state: GameState, a: Agent, c: Citizen): void {
       // Planlanan malzeme bittiyse (başka taşıyıcı aldı) gereken başka bir malzeme.
       const want = l.res as keyof typeof reserve | undefined;
       res = (want && (reserve[want] ?? 0) > 0 ? want : MATERIAL_IDS.find((k) => (reserve[k] ?? 0) > 0)) ?? null;
-      if (res) n = Math.min(CARRY_LOAD, reserve[res as keyof typeof reserve] ?? 0);
+      if (res) n = Math.min(CARRY_LOAD * WHEELBARROW.load, reserve[res as keyof typeof reserve] ?? 0);
     }
     if (res && n > 0 && site) {
       a.load = { res, n, to: site.id };
@@ -230,7 +308,9 @@ function arrive(state: GameState, a: Agent, c: Citizen): void {
     if (pile) for (const k in pile) if ((pile[k as ResourceId] ?? 0) > (res ? pile[res] ?? 0 : 1e-6)) res = k as ResourceId;
     const to = next?.effect === 'deliver' ? next.to.b : null;
     if (job && pile && res && to !== null) {
-      const n = Math.min(loadOf(res), pile[res] ?? 0);
+      // Başkasının yığınını taşıyan (boştaki işçi) el arabasıyla daha çok alır.
+      const barrow = l.target !== c.jobBuildingId ? WHEELBARROW.load : 1;
+      const n = Math.min(loadOf(res) * barrow, pile[res] ?? 0);
       const left = (pile[res] ?? 0) - n;
       if (left > 1e-9) pile[res] = left;
       else delete pile[res];
@@ -239,13 +319,27 @@ function arrive(state: GameState, a: Agent, c: Citizen): void {
     } else emptyHanded(next, l.to, null);
     return;
   }
+  if (effect === 'buy') {
+    shop(state, c, l);
+    return;
+  }
+  if (effect === 'harvest') {
+    harvest(state, a, l);
+    return;
+  }
   if (effect === 'fetch' && l.hh !== undefined) {
-    // Kiler seferi: depodan evin eksiği kadar (en fazla bir yük).
+    // Kiler seferi: depodan ya da pazar tezgâhından evin eksiği kadar (en fazla bir yük).
     const h = context(state).households.get(l.hh);
     const store = l.to.b !== null ? byId.get(l.to.b) ?? null : null;
     const res = l.res;
     const gap = h && res ? pantryGap(state, h, res, a) : 0;
-    const n = h && res && gap > 0 ? takeAt(state, store, res, Math.min(loadOf(res), gap)) : 0;
+    const want = res ? Math.min(loadOf(res), gap) : 0;
+    let n = 0;
+    if (h && res && gap > 0) {
+      // Tezgâh boşaldıysa (başka aile aldı) yine de depodan alır: köy stoğu her yerden ulaşılır.
+      n = store?.type === 'market' ? takeStall(store, res, want) : 0;
+      if (n < want - 1e-9) n += takeAt(state, store?.type === 'market' ? null : store, res, want - n);
+    }
     if (h && res && n > 0 && l.target !== undefined) {
       a.load = { res, n, to: l.target, hh: h.id };
       if (next?.effect === 'deliver') next.carry = carryOf(res);
@@ -257,7 +351,8 @@ function arrive(state: GameState, a: Agent, c: Citizen): void {
     const job = l.target !== undefined ? byId.get(l.target) : undefined;
     const store = l.to.b !== null ? byId.get(l.to.b) ?? null : null;
     const res = l.res;
-    const n = job && res ? takeAt(state, store, res, Math.min(loadOf(res), inputNeed(job, res))) : 0;
+    const need = job && res ? (job.type === 'market' ? stallNeed(job, res) : inputNeed(job, res)) : 0;
+    const n = job && res ? takeAt(state, store, res, Math.min(loadOf(res), need)) : 0;
     if (job && res && n > 0) {
       a.load = { res, n, to: job.id };
       if (next?.effect === 'deliver') next.carry = carryOf(res);
@@ -286,6 +381,12 @@ function deliver(state: GameState, a: Agent): void {
     return;
   }
   const t = context(state).byId.get(load.to) ?? state.buildings.find((b) => b.id === load.to);
+  if (t && t.complete && t.type === 'market' && load.from === undefined) {
+    // Pazarcı tezgâhı dolduruyor (M10).
+    const stall = (t.stall ??= {});
+    stall[load.res] = (stall[load.res] ?? 0) + load.n;
+    return;
+  }
   if (t && (!t.complete || t.upgrade)) {
     const d = siteDelivered(t);
     const k = load.res as keyof typeof d;
@@ -329,10 +430,18 @@ function carryOf(res: ResourceId): Carry {
 
 function nextLeg(state: GameState, c: Citizen, a: Agent): void {
   if (a.leg) a.from = a.leg.to;
+  // Tükenen köylü elinde yük yoksa zincirin kalanını bırakıp eve dinlenmeye gider (M10).
+  if (a.queue.length > 0 && !a.load && (c.energy ?? ENERGY.max) < ENERGY.exhausted && !a.queue.some((l) => l.kind === 'home')) a.queue = [];
   if (a.queue.length === 0) a.queue = plan(state, c, a);
   const leg = a.queue.shift()!;
   a.n++;
-  let cost = travelCost(state, a.from, leg.to);
+  // Çapalar arası rota: süre, patika izi ve el arabasının yolda geçen payı için.
+  const fa = a.from.x === leg.to.x && a.from.y === leg.to.y ? null : anchor(state, a.from);
+  const ta = fa ? anchor(state, leg.to) : null;
+  const route = fa && ta && (fa.x !== ta.x || fa.y !== ta.y) ? walkRoute(state, fa, ta) : null;
+  let cost: number | null = !fa || !ta ? 0 : fa.x === ta.x && fa.y === ta.y ? 0 : route ? route.cost : null;
+  if (cost !== null && fa && ta) cost += octile(a.from, fa) + octile(leg.to, ta);
+  if (route && fa && ta) recordWalk(state, fa, ta, route);
   if (cost === null) {
     // Ulaşılamıyor (ör. nehrin öte yakası): olduğu yerde kalır.
     // İş başında sayılmaz (place = null).
@@ -341,7 +450,9 @@ function nextLeg(state: GameState, c: Citizen, a: Agent): void {
     leg.place = null;
     cost = 0;
   }
-  const speed = leg.carry ? CARRY_TILES_PER_TICK : WALK_TILES_PER_TICK;
+  // El arabası: yüklü köylü yolda yavaşlamaz (WHEELBARROW.roadRelief).
+  const relief = leg.carry && route ? route.road * WHEELBARROW.roadRelief : 0;
+  const speed = leg.carry ? CARRY_TILES_PER_TICK + (WALK_TILES_PER_TICK - CARRY_TILES_PER_TICK) * relief : WALK_TILES_PER_TICK;
   a.leg = leg;
   a.depart = state.tick;
   a.arrive = state.tick + Math.ceil(cost / speed);
@@ -349,23 +460,12 @@ function nextLeg(state: GameState, c: Citizen, a: Agent): void {
 }
 
 /**
- * İki nokta arasındaki yürüme maliyeti (karo; yol karoları ucuz). null = ulaşılamaz.
- *
- * A* yalnızca "çapalar" arasında yapılır: bir binaya ait noktanın çapası o binanın
- * kapısıdır (çalışma noktası, tarla karosu, şantiye kenarı), açık arazideki noktanın
- * çapası kendisidir. Kapıdan çalışma noktasına kalan kısa mesafe kuş uçuşu eklenir.
+ * Yürüme süresinde A* yalnızca "çapalar" arasında yapılır (nextLeg): bir binaya ait noktanın
+ * çapası o binanın kapısıdır (çalışma noktası, tarla karosu, şantiye kenarı), açık arazideki
+ * noktanın çapası kendisidir. Kapıdan çalışma noktasına kalan kısa mesafe kuş uçuşu eklenir.
  * Böylece önbellek bina çiftleri kadar küçük kalır. Render ekrandaki gerçek yolu bu
  * süreye sığdırır.
  */
-export function travelCost(state: GameState, from: AgentPoint, to: AgentPoint): number | null {
-  if (from.x === to.x && from.y === to.y) return 0;
-  const fa = anchor(state, from);
-  const ta = anchor(state, to);
-  const core = walkCost(state, fa, ta);
-  if (core === null) return null;
-  return core + octile(from, fa) + octile(to, ta);
-}
-
 function anchor(state: GameState, p: AgentPoint): Tile {
   if (p.b === null) return p;
   const b = context(state).byId.get(p.b);
@@ -411,7 +511,9 @@ function plan(state: GameState, c: Citizen, a: Agent): AgentLeg[] {
   const home = homePoint(state, c);
   const homeIsBuilding = home.b !== null;
   const age = ageOf(state, c);
-  const restStay = stay(state, c, a, STAY.rest, 1);
+  // Yorgun köylü enerjisi dolana kadar dinlenir (M10); öteki eve uğrayışlar kısa ve rastgele.
+  const tired = (c.energy ?? ENERGY.max) < ENERGY.restBelow;
+  const restStay = tired ? restTicks(state, c) : stay(state, c, a, STAY.rest, 1);
   const rest = leg('home', home, restStay, { hide: homeIsBuilding });
   const job = c.jobBuildingId !== null ? ctx.byId.get(c.jobBuildingId) : undefined;
   const fetches = homeIsBuilding;
@@ -445,8 +547,11 @@ function plan(state: GameState, c: Citizen, a: Agent): AgentLeg[] {
     const urgent = pantryTrip(state, c, a, home, true);
     if (urgent) return urgent;
   }
+  // Eskiyen giysi ya da alet: pazardan ya da depodan yenisini alır (M10).
+  const shopping = shopTrip(state, c, a, home);
+  if (shopping) return shopping;
   if (job && job.complete && able) {
-    if (rand(state, c, a, 90) < 1 / REST_EVERY) return goRest();
+    if (tired) return goRest();
     // Kışın tarlada iş yok: çiftçiler inşaata taşır.
     if (ctx.winter && (job.type === 'field' || job.type === 'orchard') && ctx.sites.length > 0) {
       return buildChain(state, c, a, pickSite(state, c, a));
@@ -454,11 +559,14 @@ function plan(state: GameState, c: Citizen, a: Agent): AgentLeg[] {
     return workChain(state, c, a, job);
   }
   if (able) {
+    if (tired) return goRest();
     // Boştaki işçi inşaata gider: depodan malzeme al, şantiyeye taşı, çekiç salla.
     if (ctx.sites.length > 0) {
-      if (rand(state, c, a, 90) < 1 / LABORER_REST_EVERY) return goRest();
       return buildChain(state, c, a, pickSite(state, c, a));
     }
+    // Şantiye yoksa oyuncunun topla / kes emirleri (M10 aşama 2).
+    const order = orderTrip(state, c, a);
+    if (order) return order;
     // Şantiye yoksa iş yerlerinde biriken ürünü depoya taşır (işçisi gitmiş binalar dahil).
     const pile = pickPile(state, c, a);
     if (pile && rand(state, c, a, 91) >= 1 / LABORER_REST_EVERY) {
@@ -511,10 +619,25 @@ function workChain(state: GameState, c: Citizen, a: Agent, job: Building): Agent
       return produce(leg('work', forestSpot(state, job, door, pick) ?? door, shift, { act: 'chop', place }), 'log');
     case 'forester_lodge':
       return [leg('work', forestSpot(state, job, door, pick) ?? near(state, door, 4, pick), shift, { act: 'dig', place }), back()];
-    case 'gatherer_hut':
-      return produce(leg('work', forestSpot(state, job, door, pick) ?? near(state, door, 5, pick), shift, { act: 'gather', place }), 'basket');
-    case 'hunter_cabin':
-      return produce(leg('hunt', forestSpot(state, job, door, pick) ?? near(state, door, 6, pick), stay(state, c, a, STAY.hunt, 13), { place }), 'sack');
+    case 'gatherer_hut': {
+      // Olgun bir böğürtlen, elma ya da mantara yürür (M10 aşama 2).
+      const spot = ripeSpotNear(state, door.x, door.y, WILD_GATHER_RADIUS, ['berry', 'apple', 'mushroom'], pick);
+      const to = spot ? { ...spot, b: null } : forestSpot(state, job, door, pick) ?? near(state, door, 5, pick);
+      return produce(leg('work', to, shift, { act: 'gather', place }), 'basket');
+    }
+    case 'healer_hut': {
+      // Şifacı ot mevsiminde çayırdaki olgun otları toplar; yoksa kulübesinde hastalara bakar.
+      const spot = ripeSpotNear(state, door.x, door.y, HERB_RADIUS, ['herb'], pick);
+      if (!spot) return [leg('work', door, shift, { hide: true, place }), ...haul(state, c, a, job, door, 'basket')];
+      return produce(leg('work', { ...spot, b: null }, stay(state, c, a, STAY.hunt, 15), { act: 'gather', place }), 'basket');
+    }
+    case 'hunter_cabin': {
+      // En yakın birkaç sürüden birinin yanına yürür (M10 aşama 3).
+      const herds = herdsNear(state, door.x, door.y).slice(0, 3);
+      const herd = herds.length ? herds[Math.floor(pick * herds.length)]! : null;
+      const to: AgentPoint = herd ? { x: herd.x, y: herd.y, b: null } : forestSpot(state, job, door, pick) ?? near(state, door, 6, pick);
+      return produce(leg('hunt', to, stay(state, c, a, STAY.hunt, 13), { place }), 'sack');
+    }
     case 'fishing_dock':
       return produce(leg('work', door, stay(state, c, a, STAY.fish, 14), { act: 'fish', place }), 'basket');
     case 'field': {
@@ -535,6 +658,9 @@ function workChain(state: GameState, c: Citizen, a: Agent, job: Building): Agent
     case 'builder_hut':
       if (ctx.sites.length) return buildChain(state, c, a, pickSite(state, c, a));
       return [leg('work', door, shift, { hide: true, place })];
+    case 'market':
+      // Pazarcı tezgâhı depodan doldurur, sonra tezgâhta satar (M10).
+      return [...restockLegs(state, job, door), leg('work', near(state, door, 2, pick), shift, { place })];
     default: {
       // Atölyeler içeride çalışır; hizmet binalarının taşıyacak ürünü yoktur.
       const inside = leg('work', door, shift, { hide: true, place });
@@ -843,13 +969,242 @@ function pantryTrip(state: GameState, c: Citizen, a: Agent, home: AgentPoint, ur
     const enough = Math.min(load * PANTRY_TRIP_FILL, target / 2);
     if (pick.gap < enough || state.resources[pick.res] < enough) return null;
   }
-  const store = storeWith(state, home, pick.res);
-  const fetch = leg('store', store, stay(state, c, a, STAY.store, 35), { effect: 'fetch' });
+  // Pazar yakınsa ve tezgâhta varsa pazardan, yoksa depodan (M10).
+  const market = marketWith(state, home.b, pick.res);
+  const store = market ? doorPoint(state, market) : storeWith(state, home, pick.res);
+  const fetch = leg(market ? 'market' : 'store', store, stay(state, c, a, STAY.store, 35), { effect: 'fetch' });
   fetch.res = pick.res;
   fetch.target = home.b;
   fetch.hh = h.id;
   const back = leg('home', home, stay(state, c, a, STAY.homeAfterChore, 36), { hide: true, carry: carryOf(pick.res), effect: 'deliver' });
   return [fetch, back];
+}
+
+// ---------- Pazar tezgâhı ve alışveriş (M10 aşama 1) ----------
+
+/** Tezgâhın bu maldan hedefe kalan eksiği. Gıda hedefi grup başınadır. */
+function stallNeed(market: Building, res: ResourceId): number {
+  const s = market.stall ?? {};
+  if (isFood(res)) {
+    const group = FOODS[res as FoodId].group;
+    let have = 0;
+    for (const id of FOOD_IDS) if (FOODS[id].group === group) have += s[id] ?? 0;
+    return Math.max(0, MARKET_STALL.foodPerGroup - have);
+  }
+  if (res === 'firewood' || res === 'clothes' || res === 'tools') return Math.max(0, MARKET_STALL[res] - (s[res] ?? 0));
+  return 0;
+}
+
+/** Tezgâhtan en fazla n birim alır. */
+function takeStall(market: Building, res: ResourceId, n: number): number {
+  const s = market.stall;
+  const have = s?.[res] ?? 0;
+  const take = Math.max(0, Math.min(n, have));
+  if (take <= 0) return 0;
+  if (have - take > 1e-9) s![res] = have - take;
+  else delete s![res];
+  return take;
+}
+
+/**
+ * Tezgâhı doldurma seferleri: en eksik mallar için depodan birer yük (en fazla MARKET_TRIPS).
+ * Gıdada her grubun köyde en çok bulunan yiyeceği getirilir.
+ */
+function restockLegs(state: GameState, market: Building, door: AgentPoint): AgentLeg[] {
+  const wants: { res: ResourceId; gap: number }[] = [];
+  const groups = new Map<FoodGroup, FoodId>();
+  for (const id of FOOD_IDS) {
+    if (state.resources[id] < 1) continue;
+    const best = groups.get(FOODS[id].group);
+    if (!best || state.resources[id] > state.resources[best]) groups.set(FOODS[id].group, id);
+  }
+  for (const id of groups.values()) wants.push({ res: id, gap: stallNeed(market, id) / MARKET_STALL.foodPerGroup });
+  for (const res of ['firewood', 'clothes', 'tools'] as const) {
+    if (state.resources[res] >= 1) wants.push({ res, gap: stallNeed(market, res) / MARKET_STALL[res] });
+  }
+  // Yarıdan çok eksik olanlar, en eksik önce.
+  const picks = wants.filter((w) => w.gap >= 0.5).sort((x, y) => y.gap - x.gap || (x.res < y.res ? -1 : 1)).slice(0, MARKET_TRIPS);
+  const out: AgentLeg[] = [];
+  for (const { res } of picks) {
+    out.push(
+      { ...leg('store', storeWith(state, door, res), STAY.store.base, { effect: 'fetch' }), res, target: market.id },
+      leg('work', door, STAY.drop.base, { carry: carryOf(res), place: market.id, effect: 'deliver' }),
+    );
+  }
+  return out;
+}
+
+/** Evin yarıçapındaki, pazarcısı olan ve tezgâhında bu maldan bulunan pazar. */
+function marketWith(state: GameState, homeId: number | null, res: ResourceId, min = 1): Building | null {
+  if (homeId === null) return null;
+  const ctx = context(state);
+  let best: Building | null = null;
+  for (const id of servicesFor(state, 'market', homeId)) {
+    const m = ctx.byId.get(id);
+    if (!m || m.desiredWorkers <= 0 || (m.stall?.[res] ?? 0) < min) continue;
+    if (!best || (m.stall![res] ?? 0) > (best.stall![res] ?? 0)) best = m;
+  }
+  return best;
+}
+
+/** Eşyası eskimiş mi (alet yalnızca çalışabilenlerde)? */
+function needsItem(state: GameState, c: Citizen, item: 'tools' | 'clothes'): boolean {
+  if (item === 'tools') return c.tool <= SHOP_SOON_DAYS && canWork(state, c);
+  return c.clothes <= SHOP_SOON_DAYS;
+}
+
+/** Hanede bu eşyaya ihtiyacı olanlar (evsiz ya da hanesiz köylü yalnızca kendisi). */
+function shoppers(state: GameState, c: Citizen, item: 'tools' | 'clothes'): Citizen[] {
+  const members = c.householdId !== null ? context(state).members.get(c.householdId) ?? [c] : [c];
+  return members.filter((m) => needsItem(state, m, item));
+}
+
+/**
+ * Alışveriş seferi: hanede eskiyen giysi ya da alet varsa pazara (tezgâhta varsa) ya da
+ * depoya gidip herkese yenisini alır. Hanenin başka bir üyesi zaten yoldaysa çıkılmaz.
+ */
+function shopTrip(state: GameState, c: Citizen, a: Agent, home: AgentPoint): AgentLeg[] | null {
+  if (c.illness) return null;
+  const members = c.householdId !== null ? context(state).members.get(c.householdId) ?? [c] : [c];
+  for (const item of ['clothes', 'tools'] as const) {
+    if (state.resources[item] < 1 && !marketWith(state, home.b, item)) continue;
+    if (shoppers(state, c, item).length === 0) continue;
+    if (members.some((m) => m !== c && m.agent && [m.agent.leg, ...m.agent.queue].some((l) => l?.effect === 'buy' && l.res === item))) continue;
+    const market = marketWith(state, home.b, item);
+    const to = market ? doorPoint(state, market) : storeWith(state, home, item);
+    const buy = leg(market ? 'market' : 'store', to, stay(state, c, a, STAY.store, 37), { effect: 'buy' });
+    buy.res = item;
+    return [buy, leg('home', home, STAY.drop.base, { hide: home.b !== null, carry: 'sack' })];
+  }
+  return null;
+}
+
+/** Varışta: hanede eskiyen herkese tezgâhtan (yoksa köy stoğundan) yenisini alır. */
+function shop(state: GameState, c: Citizen, l: AgentLeg): void {
+  const item = l.res === 'tools' ? 'tools' : 'clothes';
+  const place = l.to.b !== null ? context(state).byId.get(l.to.b) ?? null : null;
+  const list = shoppers(state, c, item).slice(0, SHOP_MAX_ITEMS);
+  for (const m of list) {
+    let got = place?.type === 'market' ? takeStall(place, item, 1) : 0;
+    if (got < 1 - 1e-9) got += takeAt(state, place?.type === 'market' ? null : place, item, 1 - got);
+    if (got < 1 - 1e-9) {
+      // Yetmedi: aldığını geri koy (yarım eşya olmaz).
+      if (got > 0) state.resources[item] += got;
+      break;
+    }
+    equip(state, m, item);
+  }
+}
+
+/** Pazar yıkılınca ya da yanınca tezgâhtaki mal köy stoğuna döner. */
+export function releaseStall(state: GameState, b: Building): void {
+  if (!b.stall) return;
+  for (const k in b.stall) state.resources[k as ResourceId] += b.stall[k as ResourceId] ?? 0;
+  delete b.stall;
+}
+
+// ---------- Topla / kes emirleri (M10 aşama 2) ----------
+
+/** Emir alanındaki iş: ağaç (kütük), taş yığını ya da olgun bitki. */
+function orderTarget(state: GameState, i: number): { res: ResourceId; work: number; act: Act } | null {
+  const L = layout(state);
+  if (hasTree(state, L.map, L.grids, i)) return { res: 'logs', work: ORDER_WORK_TICKS.tree, act: 'chop' };
+  const kind = wildKindAt(state, i);
+  if (!kind || wildLeft(state, i) <= 0) return null;
+  if (kind === 'stones') return { res: 'stone', work: ORDER_WORK_TICKS.stones, act: 'mine' };
+  return { res: WILD[kind].res, work: ORDER_WORK_TICKS.plant, act: 'gather' };
+}
+
+/** Emirlerdeki bütün işler (karo sırasıyla). Emir başına tek tarama; tick bağlamında önbellekli. */
+function orderTiles(state: GameState): number[] {
+  const ctx = context(state);
+  if (ctx.orderTiles) return ctx.orderTiles;
+  const out: number[] = [];
+  const size = mapSize();
+  for (const o of state.orders ?? []) {
+    for (let y = o.y; y < o.y + o.h; y++) {
+      for (let x = o.x; x < o.x + o.w; x++) {
+        if (!inBounds(x, y)) continue;
+        const i = y * size + x;
+        if (orderTarget(state, i)) out.push(i);
+      }
+    }
+  }
+  ctx.orderTiles = out;
+  return out;
+}
+
+/**
+ * Emir seferi: köylüye en yakın birkaç işten birine yürür, keser ya da toplar, bir yükü en
+ * yakın depoya götürür. Aynı işe herkes yığılmasın diye en yakın 4 işten biri seçilir.
+ */
+function orderTrip(state: GameState, c: Citizen, a: Agent): AgentLeg[] | null {
+  const tiles = orderTiles(state);
+  if (tiles.length === 0) return null;
+  const from = a.leg?.to ?? a.from;
+  const size = mapSize();
+  const near4: { i: number; d: number }[] = [];
+  for (const i of tiles) {
+    const d = Math.abs((i % size) - from.x) + Math.abs(Math.floor(i / size) - from.y);
+    if (near4.length < 4) near4.push({ i, d });
+    else if (d < near4[3]!.d) near4[3] = { i, d };
+    else continue;
+    near4.sort((p, q) => p.d - q.d || p.i - q.i);
+  }
+  const i = near4[(c.id + a.n) % near4.length]!.i;
+  const target = orderTarget(state, i);
+  if (!target) return null;
+  const spot: AgentPoint = { x: i % size, y: Math.floor(i / size), b: null };
+  const store = storeFor(state, spot, target.res);
+  if (store.b === null) return null;
+  const work = leg('work', spot, target.work, { act: target.act, effect: 'harvest' });
+  work.tile = i;
+  work.res = target.res;
+  return [work, leg('store', store, stay(state, c, a, STAY.store, 41), { carry: carryOf(target.res), effect: 'deliver' })];
+}
+
+/** Varışta emir işi: ağaçtan kütük, yığından taş, bitkiden ürün; bir yük kadar. */
+function harvest(state: GameState, a: Agent, l: AgentLeg): void {
+  const next = a.queue[0];
+  const i = l.tile;
+  const to = next?.effect === 'deliver' ? next.to.b : null;
+  if (i === undefined || to === null) return emptyHanded(next, l.to, null);
+  const L = layout(state);
+  let res: ResourceId | null = null;
+  let n = 0;
+  if (hasTree(state, L.map, L.grids, i)) {
+    const w = wildState(state);
+    res = 'logs';
+    n = Math.min(loadOf('logs') * WHEELBARROW.load, ORDER_LOGS_PER_TREE - (w.cut[i] ?? 0));
+    w.cut[i] = (w.cut[i] ?? 0) + n;
+    if (w.cut[i]! >= ORDER_LOGS_PER_TREE - 1e-9) {
+      // Ağaç kesildi: haritadan kalkar (orman kendiliğinden çok yavaş geri gelir).
+      delete w.cut[i];
+      delete state.trees.planted[i];
+      state.trees.felled[i] = state.tick;
+    }
+    w.rev++;
+  } else {
+    const kind = wildKindAt(state, i);
+    if (kind) {
+      res = WILD[kind].res;
+      n = takeWild(state, i, loadOf(res) * WHEELBARROW.load);
+    }
+  }
+  context(state).orderTiles = undefined;
+  if (!res || n <= 0) return emptyHanded(next, l.to, null);
+  a.load = { res, n, to };
+  next!.carry = carryOf(res);
+}
+
+/** Ay başı: işi kalmamış emirler kalkar. */
+export function monthlyOrders(state: GameState): void {
+  if (!state.orders?.length) return;
+  const size = mapSize();
+  state.orders = state.orders.filter((o) => {
+    for (let y = o.y; y < o.y + o.h; y++) for (let x = o.x; x < o.x + o.w; x++) if (inBounds(x, y) && orderTarget(state, y * size + x)) return true;
+    return false;
+  });
 }
 
 // ---------- Yer bulma ----------
@@ -1076,4 +1431,28 @@ export function agentActivity(state: GameState, c: Citizen): { key: string; plac
   if (l.hide) return { key: l.kind === 'home' ? 'activity.atHome' : 'activity.indoors', place };
   if (l.act) return { key: `activity.act.${l.act}`, place };
   return { key: `activity.stay.${l.kind}`, place };
+}
+
+/** Sıradaki ayak (iş takibi, M10): gidilecek yer ve iş. Sıra boşsa null. */
+export function agentNext(state: GameState, c: Citizen): { key: string; place?: string } | null {
+  const l = c.agent?.queue[0];
+  if (!l) return null;
+  const b = l.place !== null ? state.buildings.find((x) => x.id === l.place) : undefined;
+  return { key: l.carry ? `activity.carry.${l.carry}` : `activity.go.${l.kind}`, place: b ? BUILDINGS[b.type].nameKey : undefined };
+}
+
+export type BusyKind = 'work' | 'walk' | 'rest' | 'idle';
+
+/**
+ * İş yoğunluğu sınıfı (iş takibi, M10): yolda (yürüyor ya da taşıyor), çalışıyor (iş yerinde,
+ * şantiyede, avda), dinleniyor (evde) ya da boşta (ev işi, aylak).
+ */
+export function agentBusy(state: GameState, c: Citizen): BusyKind {
+  const a = c.agent;
+  const l = a?.leg;
+  if (!a || !l) return 'rest';
+  if (state.tick < a.arrive) return 'walk';
+  if (l.kind === 'home') return 'rest';
+  if (l.place !== null || l.act || l.kind === 'work' || l.kind === 'hunt' || l.kind === 'site' || l.kind === 'store') return 'work';
+  return 'idle';
 }

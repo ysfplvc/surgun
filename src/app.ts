@@ -1,5 +1,6 @@
 import { runBot } from './ai/bots';
 import { BUILDINGS, type BuildingType } from './data/buildings';
+import { ORDER_MAX_SIDE } from './data/wild';
 import { FIELD_MAX_SIZE, FIELD_MIN_SIZE } from './data/economy';
 import type { MaterialId } from './data/resources';
 import { TICKS_PER_MONTH } from './data/calendar';
@@ -27,6 +28,8 @@ import {
   demolishBuilding,
   placeBuilding,
   removeRoad,
+  addGatherOrder,
+  cancelGatherOrders,
   resolveDecision,
   deliverToLord,
   spendFavor,
@@ -78,11 +81,13 @@ type Tile = { x: number; y: number };
  *  - building: tek dokunuşla yer seç, döndür, onayla.
  *  - field: iki dokunuşla tarlanın köşeleri (4–12 karo kenar).
  *  - road: iki dokunuşla yolun başı ve sonu; onaydan sonra çizgi sondan devam eder.
+ *  - order: iki dokunuşla topla / kes alanının (ya da kaldırılacak emirlerin) köşeleri (M10).
  */
 type Placing =
   | { kind: 'building'; type: BuildingType; site: Site }
   | { kind: 'field'; a: Tile; b: Tile; taps: number }
-  | { kind: 'road'; remove: boolean; a: Tile | null; b: Tile | null };
+  | { kind: 'road'; remove: boolean; a: Tile | null; b: Tile | null }
+  | { kind: 'order'; remove: boolean; a: Tile | null; b: Tile | null };
 
 /**
  * Oyun oturumu: simülasyon, görselleştirme, arayüz ve kayıt katmanlarını bir araya getirir.
@@ -144,6 +149,7 @@ export class App {
     this.buildMenu = new BuildMenu(uiRoot, {
       startPlacing: (type) => this.startPlacing(type),
       startRoad: (remove) => this.startRoad(remove),
+      startOrder: (remove) => this.startOrder(remove),
       close: () => this.openPanel(null),
     });
     const close = () => this.openPanel(null);
@@ -674,6 +680,12 @@ export class App {
     this.placing = { kind: 'road', remove, a: null, b: null };
   }
 
+  private startOrder(remove: boolean): void {
+    this.openPanel(null);
+    this.selectBuilding(null);
+    this.placing = { kind: 'order', remove, a: null, b: null };
+  }
+
   private stopPlacing(): void {
     this.placing = null;
     this.renderer.hideGhost();
@@ -691,6 +703,15 @@ export class App {
   private confirmPlacement(): void {
     const p = this.placing;
     if (!p) return;
+    if (p.kind === 'order') {
+      if (!p.a || !p.b) return;
+      const r = p.remove ? cancelGatherOrders(this.state, p.a, p.b) : addGatherOrder(this.state, p.a, p.b);
+      if (!r.ok) toast(t(r.reason), 'error');
+      else this.audio.ui('place');
+      p.a = null;
+      p.b = null;
+      return;
+    }
     if (p.kind === 'road') {
       if (!p.a || !p.b) return;
       const r = p.remove ? removeRoad(this.state, p.a, p.b) : buildRoad(this.state, p.a, p.b);
@@ -709,6 +730,28 @@ export class App {
 
   private updatePlacement(): void {
     const p = this.placing!;
+    if (p.kind === 'order') {
+      const a = p.a;
+      const b = p.b ?? p.a;
+      const tiles: Tile[] = [];
+      if (a && b) {
+        const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y);
+        // Yalnızca çevre karoları (alan büyük olabilir).
+        for (let x = x0; x <= x1; x++) tiles.push({ x, y: y0 }, { x, y: y1 });
+        for (let y = y0 + 1; y < y1; y++) tiles.push({ x: x0, y }, { x: x1, y });
+      }
+      const big = !!(a && b && (Math.abs(a.x - b.x) >= ORDER_MAX_SIDE || Math.abs(a.y - b.y) >= ORDER_MAX_SIDE));
+      if (tiles.length) this.renderer.showTileGhost(tiles, !big);
+      else this.renderer.hideGhost();
+      this.placementBar.show({
+        title: `${p.remove ? '✖️' : '🪓'} ${t(p.remove ? 'ui.orderRemove' : 'ui.order')}`,
+        info: t(!p.b ? 'ui.orderHint' : p.remove ? 'ui.orderRemoveInfo' : 'ui.orderInfo'),
+        problem: big ? 'cmd.orderTooBig' : null,
+        canRotate: false,
+      });
+      if (!p.b) this.placementBar.disableConfirm();
+      return;
+    }
     if (p.kind === 'road') {
       const path = p.a ? roadLine(p.a, p.b ?? p.a) : [];
       const plan = planRoad(this.state, path);

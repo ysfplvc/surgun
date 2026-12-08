@@ -157,3 +157,8 @@ export function homesServedBy(state: GameState, b: Building): number {
   for (const ids of homesInRange(state, b.type).values()) if (ids.includes(b.id)) n++;
   return n;
 }
+
+/** Bu evin yarıçapında olan (tamamlanmış) `type` binalarının kimlikleri. */
+export function servicesFor(state: GameState, type: BuildingType, homeId: number): readonly number[] {
+  return homesInRange(state, type).get(homeId) ?? [];
+}

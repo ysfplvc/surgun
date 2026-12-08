@@ -95,6 +95,7 @@ export function costText(type: BuildingType, site?: Pick<Site, 'w' | 'h'>): stri
 export interface BuildMenuActions {
   startPlacing(type: BuildingType): void;
   startRoad(remove: boolean): void;
+  startOrder(remove: boolean): void;
   close(): void;
 }
 
@@ -139,6 +140,19 @@ export class BuildMenu extends Panel {
       roads.append(card);
     }
     this.body.append(roads);
+    // Topla / kes emirleri (M10 aşama 2): alandaki ağaç, taş ve bitkileri boştaki işçiler toplar.
+    this.body.append(section(t('buildcat.orders')));
+    const orders = el('div', 'build-grid');
+    for (const remove of [false, true]) {
+      const card = button('', () => actions.startOrder(remove), 'build-card');
+      card.append(
+        el('span', 'build-icon', remove ? '✖️' : '🪓'),
+        el('span', 'build-name', t(remove ? 'ui.orderRemove' : 'ui.order')),
+        el('span', 'build-cost', '—'),
+      );
+      orders.append(card);
+    }
+    this.body.append(orders);
   }
 
   protected render(state: GameState): void {

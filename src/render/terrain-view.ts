@@ -26,6 +26,7 @@ import {
 import { buildHills } from './hills-view';
 import { BRIDGE_MATERIAL, bridgeModels, bridgePieces, type BridgePieceId } from './bridge-models';
 import { buildGroundGeometry, buildWaterMesh, depth01, groundMaterial, ShoreDecor, ShoreSurface, waterField, waterMaterial, type WaterField } from './water-view';
+import { WildView } from './wild-view';
 
 /**
  * Arazi görünümü (M7): zemin dokusu ve nehir yatağı, hareketli su, vadiyi çevreleyen
@@ -86,6 +87,8 @@ export class TerrainView {
   private readonly flowers: THREE.InstancedMesh;
   /** Köprü parçaları (bridge-models.ts), parça başına bir InstancedMesh. */
   private readonly bridges: Record<BridgePieceId, THREE.InstancedMesh>;
+  /** Toplanabilir nesneler ve emir alanları (M10 aşama 2). */
+  private readonly wild = new WildView();
   /** Görünüm durumu: 1 = yol (karada), 2 = kesilmiş orman. */
   private readonly ground = new Uint8Array(tileCount());
   private syncKey = '';
@@ -153,6 +156,7 @@ export class TerrainView {
       this.group.add(mesh);
     }
 
+    this.group.add(this.wild.group);
     this.setSeason('spring', true);
   }
 
@@ -176,9 +180,10 @@ export class TerrainView {
    * yerleşim, orman ya da ay değiştiğinde yeniden kurulur.
    */
   sync(state: GameState): void {
+    this.wild.sync(state);
     const felled = Object.keys(state.trees.felled);
     const planted = Object.keys(state.trees.planted);
-    const key = `${state.layoutVersion}|${felled.length}|${planted.length}|${Math.floor(state.tick / TICKS_PER_MONTH)}`;
+    const key = `${state.layoutVersion}|${felled.length}|${planted.length}|${Math.floor(state.tick / TICKS_PER_MONTH)}|${state.paths?.rev ?? 0}`;
     if (key === this.syncKey) return;
     this.syncKey = key;
     const map = this.map;
@@ -226,6 +231,8 @@ export class TerrainView {
     // Zemin: yollar ve kesilmiş orman.
     this.ground.fill(0);
     for (const k of felled) this.ground[Number(k)] = 2;
+    // Patikalar (M10): sık yürünen çimen toprağa döner.
+    if (state.paths) for (const i of state.paths.on) if (i < this.ground.length) this.ground[i] = 3;
     const roadSet = new Set(state.roads);
     const waterRoads: [number, number][] = [];
     for (const i of state.roads) {
@@ -260,7 +267,7 @@ export class TerrainView {
     }
     this.paintGround();
 
-    const decoKey = `${state.layoutVersion}|${felled.length}`;
+    const decoKey = `${state.layoutVersion}|${felled.length}|${state.paths?.rev ?? 0}`;
     if (decoKey !== this.decoKey) {
       this.decoKey = decoKey;
       this.placeDecorations(grids.occupancy, grids.road);
@@ -283,7 +290,7 @@ export class TerrainView {
     for (const b of this.bushes) b.count = 0;
     const forestAt = (x: number, y: number) => x >= 0 && y >= 0 && x < mapSize() && y < mapSize() && map.forest[tileIndex(x, y)] === 1;
     for (let i = 0; i < tileCount(); i++) {
-      if (map.terrain[i] !== TERRAIN.grass || occupancy[i] !== 0 || road[i]) continue;
+      if (map.terrain[i] !== TERRAIN.grass || occupancy[i] !== 0 || road[i] || this.ground[i] === 3) continue;
       const x = i % mapSize();
       const y = (i - x) / mapSize();
       const forest = map.forest[i] === 1 && this.ground[i] !== 2;
@@ -392,6 +399,7 @@ export class TerrainView {
   }
 
   private paintGround(): void {
+    const PATH_TINT = 0.5;
     const m = this.map;
     const c = new THREE.Color();
     const snow = this.snow;
@@ -407,6 +415,7 @@ export class TerrainView {
           c.copy(m.forest[i] && this.ground[i] !== 2 ? this.palette.forestFloor : this.palette.grass);
           c.multiplyScalar(0.86 + (m.fertility[i]! / 100) * 0.26);
           if (m.distWater[i] === 1) c.lerp(SAND, 0.55);
+          if (this.ground[i] === 3) c.lerp(ROAD, PATH_TINT);
         }
         c.multiplyScalar(0.95 + tileHash(x, y, 9) * 0.1);
         if (snow > 0 && terrain !== TERRAIN.water) {

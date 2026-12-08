@@ -121,6 +121,12 @@ Her köylü ayrı bir varlık olarak simüle edilir. Mobil hedef 500 köylü, ma
 | Bebek | 0–4 | 0,4 | Yok |
 | Çocuk | 5–11 | 0,6 | Okul varsa öğrenci, yoksa küçük ev işleri |
 | Çırak | 12–15 | 0,8 | Yarım verimle çalışır veya okula devam eder |
+
+💡 **M11'de değişecek (kullanıcı kararı, 2026-12-08):**
+- **Okul çağı 5–9.** Okul yazın kapalı, ilkbahar ve sonbaharda yarım dönem, kışın tam dönem. Okul yoksa ya da okulda değilken çocuk genel işçi gibi hafif işlerde çalışır (düşük verim, küçük yük; önerilen verim ~%30).
+- **Gençlik 10–14.** Mesleğe atanabilir, çalışır (önerilen verim ~%70); evlenmez.
+- **15 ve üstü** tam çalışır ve evlenebilir (evlilik yaşı 18 → 15). Doğum için alt yaş şimdilik 18'de kalır; nüfus artışı denge koşusuyla izlenir.
+- Tüketim oranları yeni evrelere uyarlanır; mezuniyet süresi yeni okul takvimine göre yeniden ayarlanır.
 | Yetişkin | 16–54 | 1,0 | Tam verim |
 | Yaşlı | 55+ | 0,8 | Verim yıl başına %3 düşer. İsterse emekli olur ve aile içinde çocuk bakımına katkı sağlar. |
 
@@ -339,7 +345,7 @@ Doğal sonuç:
 Kullanıcının prototip günlüğüyle karşılaştırma sonrası istekleri (2026-12-06). Mısır ve patates **eklenmeyecek**.
 
 **Aşama 1 — enerji, pazar alışverişi, giysi/alet alımı, domuz**
-- **Enerji (0–100):** Dinlenme artık şansa (vardiya sonunda 1/4) değil ihtiyaca bağlı. Çalışırken yavaş, yük taşırken hızlı düşer; kışın giysisizlik, açlık, hastalık ve yaşlılık düşüşü hızlandırır. Evde dinlenirken dolar; iyi ev, dolu kiler, meyhane ve hamam dolumu hızlandırır. Eşiğin (≈25) altında eve gider, dolunca (≈90) işe döner; düşük enerji verimi düşürür. Köylü kartında ve iş takibinde görünür.
+- **Enerji (0–100):** Dinlenme artık şansa (vardiya sonunda 1/4) değil ihtiyaca bağlı. Çalışırken yavaş, yük taşırken hızlı düşer; kışın giysisizlik, açlık, hastalık ve yaşlılık düşüşü hızlandırır. Evde dinlenirken dolar; iyi ev, dolu kiler, meyhane ve hamam dolumu hızlandırır. Eşiğin (45) altında eve gider, dolunca (90) işe döner; 15'in altında verim düşer (%80). Köylü kartında ve iş takibinde görünür.
 - **Pazar alışverişi:** Pazarın kendi stoğu (tezgâh) olur. Pazarcı depodan yiyecek, yakacak, giysi ve alet getirip tezgâhı hedefe kadar doldurur. Yarıçapındaki aileler kilerini pazardan doldurur: yol kısalır, pazar her gıda grubunu getirdiği için çeşitlilik ve mutluluk artar. **Pazar yoksa ya da tezgâh boşsa aile depodan almaya devam eder** (kullanıcı kararı). Pazarın düz +%5 verim etkisi kalkar.
 - **Giysi ve alet:** Kendiliğinden stoktan düşmez; eskiyince köylü gidip yenisini **pazardan ya da depodan kendisi alır** (kullanıcı kararı).
 - **Domuz:** meranın dördüncü hayvanı; çok et ve post, süt/yün yok. Tavuktan pahalı, inekten hızlı ürer.
@@ -357,10 +363,17 @@ Kullanıcının prototip günlüğüyle karşılaştırma sonrası istekleri (20
 **Aşama 4 — hareket ve arayüz**
 - **Patikalar:** her karonun yürünme izi tutulur; sık yürünen çimen toprak patikaya döner ve **küçük hız kazancı** verir (≈%10–15; yol %30). Kullanılmayan patika birkaç ayda çimene döner. İz kayda girer, seyrek tutulur.
 - **El arabası:** baştan herkeste (kullanıcı kararı). Taşıyıcılar ve inşaatçılar el arabasıyla daha çok yük taşır; yükte yavaşlama yolda azdır.
-- **İçinden geçmeme:** ağaç, kaya, çalı ve bina karoları yol bulmada engeldir. Köylüler birbirine çarpınca görüntüde yana kayarak kaçar (simülasyonu değiştirmez; kalabalık hesabı telefonda pahalı).
+- **İçinden geçmeme:** ağaç, kaya, çalı ve bina karoları yol bulmada engeldir. Kaya ve bina tam engeldir; ağaç ve çalı pahalı karodur: ekrandaki yol onların etrafından dolaşır, yürüme süresinde ise ağaçlar arası yalnızca biraz yavaştır (güçlü engel ormanda çalışanları çok yavaşlatıp köyleri zayıflatıyordu). Köylüler birbirine çarpınca görüntüde yana kayarak kaçar (simülasyonu değiştirmez; kalabalık hesabı telefonda pahalı).
 - **Canlı iş takibi:** tüm yetişkinler listesi (ad, meslek, şu an, sıradaki iş, enerji), mesleğe göre süzme, dokununca takip; üstte iş yoğunluğu yüzdesi (çalışan / yolda / dinlenen / boşta).
 
 Her aşamanın sonunda denge koşusu yapılır ve bu bölüm güncellenir.
+
+**Durum (2026-12-08):** dört aşama kodlandı. Uygulama notları:
+- Enerji tüketimi ilk denemede büyük köylerde çöküşe yol açtı (işçiler zamanın ~%65'ini yürüyordu); düşüş hızları ~%40 azaltıldı, eşikler 45/90 oldu.
+- Yabani bitkiler eski soyut toplayıcı verimini karşılayacak kadar yoğun ve verimli ayarlandı; av sürüleri ve balık sürüleri de av eski düzeye yakın kalacak biçimde.
+- Patika izi kapı çiftleri üzerinden tutulur: köylü yola çıkınca çift sayılır, ay başında rotası bulunup karolara iz eklenir (ucuz). İz kayda girer; zayıf izler silinir.
+- El arabası: boştaki taşıyıcılar ve inşaatçılar 1,5 kat yük taşır; rotanın yol payında yük yavaşlaması kalkar.
+- Denge (makul bot, 8 tohum × 100 yıl): 8/8 köy hayatta, nüfus artışı, gıda stoğu, kademe, mutluluk ve lord istekleri geçiyor. **Geçmeyenler:** giysisiz köylü %28,8 (hedef <%5), açlık + soğuk ölümleri %44,6 (hedef <%5), ömür 49,1 (hedef 55–68; M10'dan önce de 54,3 ile geçmiyordu). Sebep: büyük köyde (~90 kişi üstü) av postu tükeniyor, dokumacı işçi bütçesinin sonunda kaldığı için yün kullanılmadan birikiyor; giysisiz kış soğuk ölümü getiriyor. Post verimi, zanaatkâr ölçeği, dokumacı önceliği ve ek koyun merası denendi; her biri bazı tohumları çökertti (kaotik). Ayrı bir denge işi olarak açık.
 
 ---
 
@@ -723,6 +736,51 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için (✅ Ekonomi → Tahminler, M4
 | **M8 — Cila ve yayın** | PWA, performans, öğretici rehber, yayın, köylü kartı ve takip | İlk halka açık sürüm |
 | **M9 — Yaşayan köylüler** | Köylü konumu ve görevi durumda, yol bulma, elle taşıma, depo envanterleri, malzemeli inşaat, hane stokları (Bölüm 7.7) | Görünen her iş üretimin kendisi; denge denetimleri geçiyor; eski kayıtlar açılıyor |
 | **M10 — Yaşayan vadi** | Enerji, pazar alışverişi, domuz, taş yığını ve toplanacak bitkiler, topla/kes emri, yabani hayvan ve balık sürüleri, patikalar, el arabası, çarpışma, canlı iş takibi, sabit kamera (Bölüm 7.8) | Toplayıcı, avcı ve balıkçı haritadaki gerçek nesnelerle çalışıyor; denge denetimleri geçiyor |
+| **M11 — Köy düzeni** | Sürdürülebilir doğa, depocular, yerleşim ve mesafe, ticaret itibarı, yaş evreleri ve okul takvimi, aileler, bina kartları, üretim ağacı, rehber (Bölüm 22.1) | Köylünün zamanı 12/6/6 düzenine yaklaşıyor; av ve orman aşırı kullanılmadıkça bitmiyor; denge denetimleri takası da sayarak geçiyor |
+
+### 22.1 M11 planı (2026-12-08, kullanıcıyla birlikte)
+
+Ölçüm (tohum 1000, makul bot, 40. yıl, 95 kişi): meslekli köylünün zamanı %70 yolda, %25 iş başında, %5 dinlenmede. Ortalama yürüyüş ~19 karo, neredeyse bir vardiya kadar. Herkes meslekli olunca genel işçi kalmıyor ve atölye ürünleri taşınmayı bekliyor. Enerji asıl sorun değil; enerji düşüşüne şimdilik dokunulmaz.
+
+**Aşama 1 — Hız, doğa, zaman**
+- 8x ve 16x hız (deneme için).
+- Avcı kotası: avcı, kapasitesinin yarısının altına inmiş sürüye dokunmaz; dolu sürüleri seçer. Av aşırı kullanılmadıkça bitmez.
+- Orman kendiliğinden yenilenir: olgun ağacın yanındaki boş ve kesik karolar 10–15 yılda ağaçlanır (şu an kesik karo 30 yılda, boş karo hiç). Ormancı hızlandırır.
+- Yaş evreleri ve okul takvimi (Bölüm 5.2'deki 💡 notu).
+
+**Aşama 2 — Depocular ve taşıma**
+- Stok alanı ve ambara işçi (depocu) atanır. İlk görevi atölyelere girdi malı getirmek, ikincisi çıktıları depoya toplamak.
+- Üretici malı yalnızca iki durumda kendisi taşır: atölyede girdi yoksa ve depocu getirmiyorsa; ürün yığını dolup üretimi durdurduysa (en yakın depoya). Öncelik depocudadır.
+- Genel işçiler inşaat, topla/kes emirleri ve depocuların yetişemediği taşımayla uğraşır.
+- 2×2 küçük tahıl ambarı: yalnızca tahıl, tarla kenarına kurulur.
+- Uyarılar: işçi yok, girdi malı yok, depo doldu, taşınmayı bekleyen ürün birikti, genel işçi kalmadı.
+- Ardından iş–dinlenme düzeni kademeli değişir: önce dinlenme ~%15, ölçülür; sonra 12/6/6 hedefi (%50 iş = iş başı + işe yürüme + taşıma; %25 ev işleri ve serbest zaman; %25 dinlenme). Emek ölçüsü köylü başına yıllık üretimi koruyacak biçimde ayarlanır; işine yakın oturan tam verimle, uzakta oturan daha düşük verimle çalışır.
+
+**Aşama 3 — Yerleşim**
+- Modüler tarla: karo karo istenen biçimde boyanır, yan yana tarlalar birleşir, sonradan karo eklenip çıkarılır.
+- Taş ocağı ve maden haritadaki kaya ve maden damarlarının üstüne kurulur; kaynağı o yataktan alır, yatak tükendikçe görüntüde küçülür. Maden damarları tepe eteklerinde.
+- İş yeri kartında ev–iş yolu düğmesi (çalışanların evlerine yolu çizer) ve her işçinin evine uzaklığı.
+- Mesafeye göre atama: işçi atanırken binaya en yakın oturan uygun köylü seçilir.
+- Depo kapsama alanı: depo yerleştirirken hizmet edeceği binalar görünür.
+- Bot yerleşimi: evleri, depoları ve atölyeleri iş kümelerinin yanına kurar.
+
+**Aşama 4 — Ticaret**
+- Ticaret itibarı: tüccarla alışveriş hacmi ve depodaki mal zenginliği itibarı artırır; itibar arttıkça tüccar daha sık gelir, daha çok mal getirir, fiyatlar biraz iyileşir.
+- Bot bir mala yatırım yapıp onu satar, eksiğini (ör. giysi) alır.
+- Denge denetimleri ithalatla karşılanan ihtiyacı da başarı sayar. Köy kendi kendine yetmek zorunda değildir.
+
+**Aşama 5 — Köylüler ve aileler**
+- Türkçe ad ve soyadı; soyadları meslek ve lakap kökenli (Demirci, Değirmenci, Karaoğlu…). Kadın evlenince eşinin soyadını alır.
+- Köylü listesi haneye göre gruplanır (başlıkta soyadı); aileye dokununca bireyleri görünür (başka evdeki anne, baba, çocuklar dahil).
+- Yaş piramidi açılıp kapanır.
+- Köylü kartında yaşadığı ev ve çalıştığı iş yeri düğmeleri.
+
+**Aşama 6 — Bina kartları, üretim ağacı, rehber**
+- İş yeri kartı: işçi eklerken istenirse köylü seçilir (eve yakınlığa göre sıralı); bina deposu (girdi ve çıktı miktarı); verim oranı; son 12 ayın üretimi.
+- Üretim ağacı: mal nereden gelir, neye dönüşür; mala dokununca üreten ve kullanan binalar.
+- Rehber: binalar, üretim zincirleri, oyun mekanikleri (mevsim, kiler, enerji, giysi, ticaret, nüfus). Öğretici adımlar korunur.
+
+Her aşamadan sonra test, tip kontrolü ve denge koşusu çalıştırılır. Vardiya başına üretim artışı şimdilik yapılmaz; krize sürüklenirse kullanıcı karar verir. Giysi sorununu kullanıcı oyunda deneyerek değerlendirecek.
 
 ---
 
@@ -835,6 +893,19 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için (✅ Ekonomi → Tahminler, M4
 - Bina parçaları köşe rengiyle tek ağa birleşir; ayrıntı artarken çizim çağrısı azalır (Bölüm 19). Adım adım ilerlenir: ilk bina ahşap ev.
 - Köy ve kasaba binalarının modelleri Antigravity'ye ayrı dalda (`gorsel-gemini`) yaptırıldı, Claude inceleyip birleştirdi. Manastırın taban izi 6×4 oldu.
 - Su görünümü haritadan türetilir (akış yönü, derinlik); oyun kuralı değil, yalnızca görünüş. Doğa modelleri Antigravity'ye, su ve kıyı Claude'a (çakışmasın diye ayrı dosyalar).
+
+**2026-12-08 (M10 aşama 2–4):**
+- Ağaç ve çalı yol bulmada tam engel değil, pahalı karo: görüntü etrafından dolaşır, simülasyonda ağaçlar arası %15 yavaş (Bölüm 7.8). Güçlü engel 40 yılda köy nüfusunu belirgin düşürüyordu.
+- Patikalar %12 hız kazancı verir (yol %30); birkaç ay kullanılmayan patika çimene döner.
+- Canlı iş takibi köy panelinin ikinci sekmesidir (ayrı panel değil).
+
+**2026-12-08 (M11 planı, Bölüm 22.1):**
+- Köy kendi kendine yetmek zorunda değildir; zengin olduğu mallarla takas oyunun zorluğunun parçasıdır. Tüccar hacmi ticaret itibarıyla büyür.
+- Doğal kaynaklar aşırı kullanılmadıkça bitmez: avcı kotası, ormanın kendiliğinden yenilenmesi (10–15 yıl).
+- Depocular: depo binalarına işçi atanır; atölyeye girdi getirmek ve çıktı toplamak onların işidir, üretici yalnızca gerektiğinde taşır.
+- İş–dinlenme hedefi 12/6/6 (zaman oranı olarak; 1 gün 20 tick olduğu için saat olarak kurulamaz). Geçiş kademeli, depocular eklendikten sonra ölçülerek. Enerji düşüşü şimdilik değişmez.
+- Yaş evreleri: okul 5–9 (yaz yok, bahar ve güz yarım, kış tam), gençlik 10–14 (çalışır, evlenmez), 15+ çalışır ve evlenir.
+- Türkçe ad ve soyadı; aileler listede gruplanır.
 
 ## 24. Açık sorular
 
