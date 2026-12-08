@@ -1,15 +1,14 @@
 import * as THREE from 'three';
 import { TICKS_PER_REAL_SECOND_AT_1X } from '../data/calendar';
 import { mapSize } from '../sim/map';
-import { AGE_WORK } from '../data/population';
 import { type WorldMap } from '../sim/map';
 import { findPath, stepCost, type Tile } from '../sim/pathfinding';
 import { layoutGrids, type Grids } from '../sim/placement';
-import { ageOf } from '../sim/queries';
 import { walkGrid, type WalkGrid } from '../sim/walkgrid';
 import type { Act, AgentLeg, AgentPoint, Carry, GameState } from '../sim/state';
 import { tileToWorldX, tileToWorldZ } from './coords';
-import { coloredMerge, GEO } from './kit';
+import { citizenMaterial, citizenModels, LOOKS, type Look, type Torso } from './citizen-models';
+import { appearanceOf, CitizenRig } from './citizen-rig';
 
 /**
  * Köylülerin görünen yaşamı (M7; M9'dan beri simülasyondaki köylülerin kendisi).
@@ -48,134 +47,6 @@ interface View {
   sideWant: number;
 }
 
-const BODY_COLORS = {
-  M: [0x5a6f8c, 0x6b5a45, 0x4f6b4a, 0x7a4f3a, 0x8a7a5a, 0x4a5a6a],
-  F: [0xa04a3c, 0x8c6a3a, 0x6a4a7a, 0xb07a48, 0x5a7a6a, 0x9a5a6a],
-};
-const HAIR = [0x3a2a1e, 0x5a3c22, 0x8a6a3a, 0x2a2420, 0xb08850];
-const HIP = 0.24;
-/** Aletin tutulduğu omuz noktası (gövde koordinatı; model +x yönüne bakar). */
-const SHOULDER = new THREE.Vector3(0.02, 0.3, 0.14);
-
-// ---------- Geometriler ----------
-
-/** Gövde: köylü tuniği ve kollar (renk örnek başına verilir). */
-function bodyGeometry(): THREE.BufferGeometry {
-  return coloredMerge([
-    { geo: GEO.cyl6, color: 0xffffff, s: [0.22, 0.3, 0.17], p: [0, 0.2, 0] },
-    { geo: GEO.box, color: 0xffffff, s: [0.24, 0.05, 0.19], p: [0, 0.2, 0] },
-    { geo: GEO.box, color: 0xe8e0d0, s: [0.06, 0.24, 0.06], p: [0, 0.25, 0.13] },
-    { geo: GEO.box, color: 0xe8e0d0, s: [0.06, 0.24, 0.06], p: [0, 0.25, -0.13] },
-    { geo: GEO.box, color: 0x5a4030, s: [0.23, 0.035, 0.18], p: [0, 0.32, 0] },
-  ]);
-}
-
-/** Etek (kadınlar): gövdeyle aynı renkte, dizlere iner. */
-function skirtGeometry(): THREE.BufferGeometry {
-  return coloredMerge([{ geo: GEO.cone, color: 0xffffff, s: [0.3, 0.42, 0.26], p: [0, 0.06, 0] }]);
-}
-
-/** Baş: ten ve saç (saç rengi örnek başına çarpılır, ten sabit kalsın diye ayrı ağ). */
-function headGeometry(): THREE.BufferGeometry {
-  return coloredMerge([
-    { geo: GEO.ico, color: 0xe8c6a0, s: [0.15, 0.16, 0.15], p: [0, 0.5, 0] },
-    { geo: GEO.box, color: 0xd8b088, s: [0.03, 0.03, 0.03], p: [0.075, 0.57, 0] },
-  ]);
-}
-
-function hairGeometry(): THREE.BufferGeometry {
-  return coloredMerge([
-    { geo: GEO.dome, color: 0xffffff, s: [0.17, 0.12, 0.17], p: [-0.01, 0.6, 0] },
-    { geo: GEO.box, color: 0xffffff, s: [0.05, 0.08, 0.14], p: [-0.07, 0.53, 0] },
-  ]);
-}
-
-function legGeometry(): THREE.BufferGeometry {
-  return coloredMerge([
-    { geo: GEO.box, color: 0x4a3e34, s: [0.07, HIP, 0.07], p: [0, -HIP, 0] },
-    { geo: GEO.box, color: 0x2e2620, s: [0.09, 0.04, 0.08], p: [0.015, -HIP, 0] },
-  ]);
-}
-
-const WOOD = 0x8a6038;
-const IRON = 0x7a7e84;
-
-/** Aletler omuzdan aşağı sarkacak biçimde kurulur (sap -y yönünde, uç öne bakar). */
-const TOOL_GEOMETRY: Record<Exclude<Act, 'gather'>, () => THREE.BufferGeometry> = {
-  chop: () =>
-    coloredMerge([
-      { geo: GEO.box, color: WOOD, s: [0.03, 0.36, 0.03], p: [0, -0.32, 0] },
-      { geo: GEO.box, color: IRON, s: [0.1, 0.07, 0.025], p: [0.05, -0.47, 0] },
-    ]),
-  hammer: () =>
-    coloredMerge([
-      { geo: GEO.box, color: WOOD, s: [0.03, 0.26, 0.03], p: [0, -0.24, 0] },
-      { geo: GEO.box, color: IRON, s: [0.1, 0.06, 0.06], p: [0.02, -0.36, 0] },
-    ]),
-  dig: () =>
-    coloredMerge([
-      { geo: GEO.box, color: WOOD, s: [0.03, 0.46, 0.03], p: [0, -0.36, 0] },
-      { geo: GEO.box, color: IRON, s: [0.12, 0.03, 0.06], p: [0.06, -0.58, 0] },
-    ]),
-  mine: () =>
-    coloredMerge([
-      { geo: GEO.box, color: WOOD, s: [0.03, 0.38, 0.03], p: [0, -0.32, 0] },
-      { geo: GEO.box, color: IRON, s: [0.04, 0.03, 0.22], p: [0.02, -0.5, 0] },
-    ]),
-  fish: () =>
-    coloredMerge([
-      { geo: GEO.box, color: WOOD, s: [0.02, 0.7, 0.02], p: [0, -0.35, 0] },
-      { geo: GEO.box, color: 0xd8d0c0, s: [0.005, 0.4, 0.005], p: [0, -0.9, 0] },
-    ]),
-};
-
-/** Yükler gövdeye göre yerleştirilir. */
-const CARRY_GEOMETRY: Record<Carry, () => THREE.BufferGeometry> = {
-  // Omuzda kütük
-  log: () => coloredMerge([{ geo: GEO.log, color: 0x7a5232, s: [0.6, 0.11, 0.11], p: [0, 0.36, 0.1] }]),
-  // Sırtta çuval
-  sack: () => coloredMerge([{ geo: GEO.ico, color: 0xd8c49a, s: [0.2, 0.22, 0.18], p: [-0.13, 0.33, 0] }]),
-  // Kucakta taş
-  stone: () => coloredMerge([{ geo: GEO.dodeca, color: 0xa8a49a, s: [0.15, 0.13, 0.15], p: [0.13, 0.25, 0] }]),
-  // Elde kova
-  bucket: () =>
-    coloredMerge([
-      { geo: GEO.cyl, color: 0x8a6038, s: [0.1, 0.1, 0.1], p: [0, 0.06, 0.17] },
-      { geo: GEO.cyl, color: 0x4a86b0, s: [0.085, 0.01, 0.085], p: [0, 0.15, 0.17] },
-    ]),
-  // Başta sepet
-  basket: () =>
-    coloredMerge([
-      { geo: GEO.cyl6, color: 0xb08850, s: [0.2, 0.08, 0.2], p: [0, 0.64, 0] },
-      { geo: GEO.ico, color: 0x6aa04a, s: [0.15, 0.06, 0.15], p: [0, 0.69, 0] },
-    ]),
-  // Omuzda yakacak demeti
-  bundle: () =>
-    coloredMerge([
-      { geo: GEO.log, color: 0x9a7048, s: [0.4, 0.06, 0.06], p: [-0.06, 0.36, 0.13] },
-      { geo: GEO.log, color: 0x8a6038, s: [0.4, 0.06, 0.06], p: [-0.06, 0.36, 0.07] },
-      { geo: GEO.log, color: 0x9a7048, s: [0.4, 0.06, 0.06], p: [-0.06, 0.41, 0.1] },
-    ]),
-};
-
-/** El arabası (M10): köylünün önünde, saplar ellerde. Model +x yönüne bakar. */
-function barrowGeometry(): THREE.BufferGeometry {
-  return coloredMerge([
-    { geo: GEO.box, color: 0x9a7048, s: [0.34, 0.03, 0.26], p: [0.42, 0.17, 0] },
-    { geo: GEO.box, color: 0x8a6038, s: [0.34, 0.1, 0.03], p: [0.42, 0.21, 0.13] },
-    { geo: GEO.box, color: 0x8a6038, s: [0.34, 0.1, 0.03], p: [0.42, 0.21, -0.13] },
-    { geo: GEO.box, color: 0x8a6038, s: [0.03, 0.12, 0.26], p: [0.6, 0.21, 0] },
-    { geo: GEO.box, color: 0x5a4030, s: [0.42, 0.025, 0.025], p: [0.3, 0.2, 0.11] },
-    { geo: GEO.box, color: 0x5a4030, s: [0.42, 0.025, 0.025], p: [0.3, 0.2, -0.11] },
-    { geo: GEO.cyl, color: 0x4a3a2a, s: [0.16, 0.035, 0.16], p: [0.62, 0.08, 0], rotX: Math.PI / 2 },
-  ]);
-}
-
-/** El arabasındaki yük yığını (renk yük türünden). */
-function barrowLoadGeometry(): THREE.BufferGeometry {
-  return coloredMerge([{ geo: GEO.dome, color: 0xffffff, s: [0.3, 0.14, 0.22], p: [0.42, 0.22, 0] }]);
-}
-
 const LOAD_COLOR: Record<Carry, number> = {
   log: 0x7a5232,
   sack: 0xd8c49a,
@@ -190,16 +61,20 @@ const LOAD_COLOR: Record<Carry, number> = {
 export class CitizensView {
   readonly group = new THREE.Group();
   private readonly agents = new Map<number, View>();
-  private readonly bodies: THREE.InstancedMesh;
-  private readonly skirts: THREE.InstancedMesh;
-  private readonly heads: THREE.InstancedMesh;
-  private readonly hair: THREE.InstancedMesh;
-  private readonly legsL: THREE.InstancedMesh;
-  private readonly legsR: THREE.InstancedMesh;
-  private readonly tools = {} as Record<keyof typeof TOOL_GEOMETRY, THREE.InstancedMesh>;
-  private readonly carries = {} as Record<Carry, THREE.InstancedMesh>;
-  private readonly barrows: THREE.InstancedMesh;
-  private readonly barrowLoads: THREE.InstancedMesh;
+  private readonly models = citizenModels();
+  private readonly rig = new CitizenRig();
+  private readonly batches: Batch[] = [];
+  private readonly torsos = {} as Record<Torso, Batch>;
+  private readonly heads = {} as Record<Look, Batch>;
+  private readonly skirts: Batch;
+  private readonly armsR: Batch;
+  private readonly armsL: Batch;
+  private readonly legsR: Batch;
+  private readonly legsL: Batch;
+  private readonly tools = {} as Record<Act, Batch>;
+  private readonly carries = {} as Record<Carry, Batch>;
+  private readonly barrows: Batch;
+  private readonly barrowLoads: Batch;
   private walk: WalkGrid | undefined;
   private walkKey = '';
   private grids: Grids = {
@@ -220,23 +95,25 @@ export class CitizensView {
   );
 
   constructor(private readonly map: WorldMap) {
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-    this.bodies = new THREE.InstancedMesh(bodyGeometry(), mat, CAPACITY);
-    this.skirts = new THREE.InstancedMesh(skirtGeometry(), mat, CAPACITY);
-    this.heads = new THREE.InstancedMesh(headGeometry(), mat, CAPACITY);
-    this.hair = new THREE.InstancedMesh(hairGeometry(), mat, CAPACITY);
-    this.legsL = new THREE.InstancedMesh(legGeometry(), mat, CAPACITY);
-    this.legsR = new THREE.InstancedMesh(legGeometry(), mat, CAPACITY);
-    for (const k of Object.keys(TOOL_GEOMETRY) as (keyof typeof TOOL_GEOMETRY)[]) {
-      // Uzaktan okunsun diye gerçek boyundan biraz iri.
-      this.tools[k] = new THREE.InstancedMesh(TOOL_GEOMETRY[k]().scale(1.35, 1.35, 1.35), mat, CAPACITY);
-    }
-    for (const k of Object.keys(CARRY_GEOMETRY) as Carry[]) {
-      this.carries[k] = new THREE.InstancedMesh(CARRY_GEOMETRY[k](), mat, CAPACITY);
-    }
-    this.barrows = new THREE.InstancedMesh(barrowGeometry(), mat, CAPACITY);
-    this.barrowLoads = new THREE.InstancedMesh(barrowLoadGeometry(), mat, CAPACITY);
-    for (const m of this.meshes()) {
+    const mat = citizenMaterial();
+    const md = this.models;
+    const add = (geo: THREE.BufferGeometry, colored: boolean): Batch => {
+      const b = new Batch(new THREE.InstancedMesh(geo, mat, CAPACITY), colored);
+      this.batches.push(b);
+      return b;
+    };
+    for (const k of Object.keys(md.torso) as Torso[]) this.torsos[k] = add(md.torso[k], true);
+    for (const k of LOOKS) this.heads[k] = add(md.head[k], true);
+    this.skirts = add(md.skirt, true);
+    this.armsR = add(md.arm, true);
+    this.armsL = add(md.arm, true);
+    this.legsR = add(md.leg, false);
+    this.legsL = add(md.leg, false);
+    for (const k of Object.keys(md.tools) as Act[]) this.tools[k] = add(md.tools[k], false);
+    for (const k of Object.keys(md.carries) as Carry[]) this.carries[k] = add(md.carries[k], false);
+    this.barrows = add(md.barrow, false);
+    this.barrowLoads = add(md.barrowLoad, true);
+    for (const { mesh: m } of this.batches) {
       m.castShadow = true;
       m.count = 0;
       m.frustumCulled = false;
@@ -433,144 +310,81 @@ export class CitizensView {
 
   // ---------- Çizim ----------
 
-  private readonly m = new THREE.Matrix4();
   private readonly base = new THREE.Matrix4();
-  private readonly swing = new THREE.Matrix4();
-  private readonly bend = new THREE.Matrix4();
-  private readonly upper = new THREE.Matrix4();
-  private readonly rot = new THREE.Matrix4();
-  private readonly back = new THREE.Matrix4();
   private readonly p = new THREE.Vector3();
   private readonly q = new THREE.Quaternion();
   private readonly s = new THREE.Vector3();
   private readonly up = new THREE.Vector3(0, 1, 0);
-  private readonly color = new THREE.Color();
-
-  private meshes(): THREE.InstancedMesh[] {
-    return [this.bodies, this.skirts, this.heads, this.hair, this.legsL, this.legsR, this.barrows, this.barrowLoads, ...Object.values(this.tools), ...Object.values(this.carries)];
-  }
-
-  /** İş hareketi: aletin omuzdan dönüş açısı ve gövdenin öne eğilmesi. */
-  private pose(act: Act | null | undefined, phase: number): { tool: number; bend: number } {
-    switch (act) {
-      case 'chop':
-      case 'mine': {
-        // Kaldır (yavaş) - indir (hızlı)
-        const t = (phase * 1.3) % 1;
-        const lift = t < 0.7 ? t / 0.7 : 1 - (t - 0.7) / 0.3;
-        return { tool: 0.9 + lift * 1.9, bend: 0.15 * (1 - lift) };
-      }
-      case 'hammer': {
-        const t = (phase * 2.2) % 1;
-        const lift = t < 0.6 ? t / 0.6 : 1 - (t - 0.6) / 0.4;
-        return { tool: 0.9 + lift * 1.2, bend: 0.25 };
-      }
-      case 'dig': {
-        const t = (phase * 0.9) % 1;
-        const lift = Math.sin(t * Math.PI);
-        return { tool: 0.6 + lift * 1.2, bend: 0.3 - lift * 0.15 };
-      }
-      case 'gather':
-        return { tool: 0, bend: 0.55 + Math.sin(phase * 2) * 0.12 };
-      case 'fish':
-        return { tool: 1.9 + Math.sin(phase * 0.8) * 0.06, bend: 0 };
-      default:
-        return { tool: 0, bend: 0 };
-    }
-  }
 
   private draw(state: GameState): void {
-    let n = 0;
-    let nf = 0;
-    let nb = 0;
-    const toolCount: Record<string, number> = {};
-    const carryCount: Record<string, number> = {};
+    for (const b of this.batches) b.n = 0;
+    const rig = this.rig;
     const citizenById = new Map(state.citizens.map((c) => [c.id, c]));
+    let n = 0;
     for (const a of this.agents.values()) {
       if (a.hidden || n >= CAPACITY) continue;
       const c = citizenById.get(a.id);
       if (!c) continue;
-      const child = ageOf(state, c) < AGE_WORK;
-      const k = child ? 0.68 : 1;
+      const app = appearanceOf(state, c);
       const walking = a.walking;
-      const working = a.working;
-      const pose = working ? this.pose(a.leg!.act, a.work) : { tool: 0, bend: 0 };
-      const bounce = walking ? Math.abs(Math.sin(a.bob)) * 0.035 : 0;
+      const act = a.working ? (a.leg?.act ?? null) : null;
+      const carry: Carry | null = walking && !app.child ? (a.leg?.carry ?? null) : null;
+      // El arabası: boştaki taşıyıcı ve şantiyeye malzeme götüren önünde iter.
+      const barrow = !!carry && (c.jobBuildingId === null || a.leg?.kind === 'site');
+      const bounce = walking ? Math.abs(Math.sin(a.bob)) * 0.035 * app.scale : 0;
       const sx = a.side ? Math.sin(a.heading) * a.side : 0;
       const sz = a.side ? Math.cos(a.heading) * a.side : 0;
       this.p.set(tileToWorldX(a.x + sx), bounce, tileToWorldZ(a.z + sz));
       this.q.setFromAxisAngle(this.up, a.heading);
-      this.s.set(k, k, k);
+      this.s.setScalar(app.scale);
       this.base.compose(this.p, this.q, this.s);
-      // Bacaklar dik kalır; gövde kalçadan öne eğilir.
-      const legBase = this.base;
-      const upper = this.upper.copy(this.base);
-      if (pose.bend) {
-        this.bend.makeTranslation(0, HIP, 0).multiply(this.rot.makeRotationZ(-pose.bend)).multiply(this.back.makeTranslation(0, -HIP, 0));
-        upper.multiply(this.bend);
-      }
-      this.bodies.setMatrixAt(n, upper);
-      this.heads.setMatrixAt(n, upper);
-      this.hair.setMatrixAt(n, upper);
-      const palette = BODY_COLORS[c.gender];
-      this.color.setHex(palette[c.id % palette.length]!);
-      this.bodies.setColorAt(n, this.color);
-      if (c.gender === 'F') {
-        this.skirts.setMatrixAt(nf, legBase);
-        this.skirts.setColorAt(nf++, this.color);
-      }
-      this.hair.setColorAt(n, this.color.setHex(HAIR[(c.id * 7) % HAIR.length]!));
-      // Bacaklar: kalçadan sallanır.
-      const sw = walking ? Math.sin(a.bob) * 0.6 : 0;
-      for (const [mesh, side, dir] of [[this.legsL, 0.055, 1], [this.legsR, -0.055, -1]] as const) {
-        this.m.copy(legBase).multiply(this.swing.makeTranslation(0, HIP, side)).multiply(this.rot.makeRotationZ(sw * dir));
-        mesh.setMatrixAt(n, this.m);
-      }
-      // Alet (iş başında)
-      const act = a.leg?.act;
-      if (working && act && act in this.tools) {
-        const mesh = this.tools[act as keyof typeof TOOL_GEOMETRY];
-        const i = toolCount[act] ?? 0;
-        if (i < CAPACITY) {
-          this.m.copy(upper).multiply(this.swing.makeTranslation(SHOULDER.x, SHOULDER.y, SHOULDER.z)).multiply(this.rot.makeRotationZ(pose.tool));
-          mesh.setMatrixAt(i, this.m);
-          toolCount[act] = i + 1;
-        }
-      }
-      // Yük (yürürken)
-      const carry: Carry | null | undefined = walking ? a.leg?.carry : undefined;
-      // El arabası: boştaki taşıyıcı ve şantiyeye malzeme götüren önünde iter.
-      const barrow = !!carry && !child && (c.jobBuildingId === null || a.leg?.kind === 'site');
-      if (barrow && nb < CAPACITY) {
-        this.barrows.setMatrixAt(nb, legBase);
-        this.barrowLoads.setMatrixAt(nb, legBase);
-        this.barrowLoads.setColorAt(nb, this.color.setHex(LOAD_COLOR[carry!]));
-        nb++;
-      } else if (carry && !child) {
-        const i = carryCount[carry] ?? 0;
-        if (i < CAPACITY) {
-          this.carries[carry].setMatrixAt(i, upper);
-          carryCount[carry] = i + 1;
-        }
-      }
+      rig.pose(this.base, app, { walking, step: a.bob, act, work: a.work, carry, barrow });
+
+      this.torsos[app.torso].add(rig.torso, app.cloth);
+      if (app.torso === 'female') this.skirts.add(rig.base, app.cloth);
+      this.heads[app.look].add(rig.head, app.hair);
+      this.armsR.add(rig.armR, app.cloth);
+      this.armsL.add(rig.armL, app.cloth);
+      this.legsR.add(rig.legR);
+      this.legsL.add(rig.legL);
+      if (act) this.tools[act].add(rig.tool);
+      if (barrow) {
+        this.barrows.add(rig.base);
+        this.barrowLoads.add(rig.base, LOAD_COLOR[carry!]);
+      } else if (carry) this.carries[carry].add(rig.torso);
       n++;
     }
     const sel = this.selectedId !== null ? this.agents.get(this.selectedId) : undefined;
     this.ring.visible = !!sel && !sel.hidden;
     if (sel) this.ring.position.set(tileToWorldX(sel.x + Math.sin(sel.heading) * sel.side), 0.03, tileToWorldZ(sel.z + Math.cos(sel.heading) * sel.side));
-    for (const m of [this.bodies, this.heads, this.hair, this.legsL, this.legsR]) m.count = n;
-    this.skirts.count = nf;
-    this.barrows.count = nb;
-    this.barrowLoads.count = nb;
-    for (const [kind, mesh] of Object.entries(this.tools)) mesh.count = toolCount[kind] ?? 0;
-    for (const [kind, mesh] of Object.entries(this.carries)) mesh.count = carryCount[kind] ?? 0;
-    for (const m of this.meshes()) {
-      m.instanceMatrix.needsUpdate = true;
-      if (m.instanceColor) m.instanceColor.needsUpdate = true;
-    }
+    for (const b of this.batches) b.flush();
   }
 }
 
+/** Bir parça türünün örnekli çizimi: her karede baştan doldurulur. */
+class Batch {
+  n = 0;
+  private readonly color = new THREE.Color();
+  constructor(
+    readonly mesh: THREE.InstancedMesh,
+    colored: boolean,
+  ) {
+    if (colored) mesh.setColorAt(0, this.color.setHex(0xffffff));
+  }
+
+  add(m: THREE.Matrix4, color?: number): void {
+    if (this.n >= CAPACITY) return;
+    this.mesh.setMatrixAt(this.n, m);
+    if (color !== undefined) this.mesh.setColorAt(this.n, this.color.setHex(color));
+    this.n++;
+  }
+
+  flush(): void {
+    this.mesh.count = this.n;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+  }
+}
 /** Yol boyunca biriken yürüme maliyeti (pathfinding.ts ile aynı kural: yol, patika, engel). */
 function cumulative(path: Tile[], grids: Grids, walk: WalkGrid | undefined): number[] {
   const out = [0];

@@ -14,6 +14,9 @@ import { broadleafModels, bushModels, coniferModels, flowerGeometry, hillConifer
 import { PALETTES } from '../render/terrain-view';
 import { BRIDGE_MATERIAL, bridgeModels, bridgePieces } from '../render/bridge-models';
 import type { SeasonId } from '../data/calendar';
+import { citizenMaterial, citizenModels, CLOTH_COLORS, GREY_HAIR, HAIR_COLORS, LOOKS, type Look } from '../render/citizen-models';
+import { CHILD_SCALE, CitizenRig, type Appearance, type PoseInput } from '../render/citizen-rig';
+import type { Act, Carry } from '../sim/state';
 
 const view = document.getElementById('view')!;
 const bar = document.getElementById('bar')!;
@@ -76,16 +79,21 @@ window.addEventListener('resize', resize);
 const fakeState = { nextId: 1, buildings: [], layoutVersion: 0 } as unknown as GameState;
 const map = generateMap(1);
 let current: THREE.Group | null = null;
-let currentType: BuildingType | 'nature' | 'bridge' = (new URLSearchParams(location.search).get('b') as BuildingType) ?? 'house';
+type Special = 'nature' | 'bridge' | 'citizens';
+let currentType: BuildingType | Special = (new URLSearchParams(location.search).get('b') as BuildingType) ?? 'house';
 
 function clear(): void {
   if (!current) return;
   scene.remove(current);
   // Doğa vitrini nature-models geometrilerini kendisi üretir; malzemeler paylaşılır, atılmaz.
-  if (currentType === 'nature' || currentType === 'bridge') current.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
+  if (currentType === 'nature' || currentType === 'bridge' || currentType === 'citizens') current.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
   else disposeGroup(current);
   current = null;
+  animate = null;
 }
+
+/** Canlandırılan vitrin (köylüler) her karede bunu çağırır. */
+let animate: ((t: number) => void) | null = null;
 
 function triCount(g: THREE.BufferGeometry): number {
   return Math.round(g.index ? g.index.count / 3 : g.getAttribute('position').count / 3);
@@ -223,6 +231,120 @@ function showBridge(): void {
   history.replaceState(null, '', '?b=bridge');
 }
 
+/**
+ * Köylü vitrini (?b=citizens): citizen-models.ts'teki şekiller, oyundaki hareket
+ * koduyla (citizen-rig.ts) canlandırılır. Sıralar (arkadan öne):
+ * 1) duran: erkek, kadın, oğlan, kız, yaşlı erkek, yaşlı kadın;
+ * 2) aynı görünümler yürürken;
+ * 3) iş başında: balta, çekiç, kürek, kazma, olta, orak;
+ * 4) yük taşırken: kütük, yakacak, çuval, taş, kova, sepet, el arabası.
+ * Sol üstte her parçanın ve bir köylünün toplam üçgen sayısı yazar.
+ */
+function showCitizens(): void {
+  clear();
+  currentType = 'citizens';
+  const g = new THREE.Group();
+  const md = citizenModels();
+  const mat = citizenMaterial();
+  const meshes = new Map<THREE.BufferGeometry, { mesh: THREE.InstancedMesh; n: number }>();
+  const part = (geo: THREE.BufferGeometry) => {
+    let e = meshes.get(geo);
+    if (!e) {
+      const mesh = new THREE.InstancedMesh(geo, mat, 64);
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      mesh.setColorAt(0, new THREE.Color(0xffffff));
+      g.add(mesh);
+      e = { mesh, n: 0 };
+      meshes.set(geo, e);
+    }
+    return e;
+  };
+  const color = new THREE.Color();
+  const put = (geo: THREE.BufferGeometry, m: THREE.Matrix4, c = 0xffffff) => {
+    const e = part(geo);
+    e.mesh.setMatrixAt(e.n, m);
+    e.mesh.setColorAt(e.n, color.setHex(c));
+    e.n++;
+  };
+  const appearance = (look: Look, i: number): Appearance => {
+    const female = look === 'woman' || look === 'girl' || look === 'oldWoman';
+    const torso = female ? 'female' : 'male';
+    const child = look === 'boy' || look === 'girl';
+    const elder = look === 'oldMan' || look === 'oldWoman';
+    return {
+      look,
+      torso,
+      scale: child ? CHILD_SCALE : 1,
+      cloth: CLOTH_COLORS[torso][i % 6]!,
+      hair: elder ? GREY_HAIR[i % 3]! : HAIR_COLORS[i % 5]!,
+      elder,
+      child,
+    };
+  };
+  type Sample = { x: number; z: number; app: Appearance; input: (t: number) => PoseInput };
+  const samples: Sample[] = [];
+  const idle = (t: number): PoseInput => ({ walking: false, step: t, act: null, work: t, carry: null, barrow: false });
+  const walk = (carry: Carry | null = null, barrow = false) => (t: number): PoseInput => ({ walking: true, step: t * 9, act: null, work: t, carry, barrow });
+  LOOKS.forEach((look, i) => {
+    samples.push({ x: -3 + i * 1.2, z: -2.4, app: appearance(look, i), input: idle });
+    samples.push({ x: -3 + i * 1.2, z: -1.1, app: appearance(look, i + 2), input: walk() });
+  });
+  (['chop', 'hammer', 'dig', 'mine', 'fish', 'gather'] as Act[]).forEach((act, i) => {
+    samples.push({ x: -3 + i * 1.2, z: 0.4, app: appearance(i % 2 ? 'woman' : 'man', i), input: (t) => ({ walking: false, step: 0, act, work: t, carry: null, barrow: false }) });
+  });
+  (['log', 'bundle', 'sack', 'stone', 'bucket', 'basket'] as Carry[]).forEach((carry, i) => {
+    samples.push({ x: -3 + i * 1.2, z: 1.8, app: appearance(i % 2 ? 'woman' : 'man', i + 3), input: walk(carry) });
+  });
+  samples.push({ x: 4.2, z: 1.8, app: appearance('man', 1), input: walk('sack', true) });
+
+  const rig = new CitizenRig();
+  const base = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  animate = (t: number) => {
+    for (const e of meshes.values()) e.n = 0;
+    for (const sm of samples) {
+      const input = sm.input(t);
+      const bounce = input.walking ? Math.abs(Math.sin(input.step)) * 0.035 * sm.app.scale : 0;
+      base.compose(new THREE.Vector3(sm.x, bounce, sm.z), q, new THREE.Vector3().setScalar(sm.app.scale));
+      rig.pose(base, sm.app, input);
+      put(md.torso[sm.app.torso], rig.torso, sm.app.cloth);
+      if (sm.app.torso === 'female') put(md.skirt, rig.base, sm.app.cloth);
+      put(md.head[sm.app.look], rig.head, sm.app.hair);
+      put(md.arm, rig.armR, sm.app.cloth);
+      put(md.arm, rig.armL, sm.app.cloth);
+      put(md.leg, rig.legR);
+      put(md.leg, rig.legL);
+      if (input.act) put(md.tools[input.act], rig.tool);
+      if (input.barrow) {
+        put(md.barrow, rig.base);
+        put(md.barrowLoad, rig.base, 0xd8c49a);
+      } else if (input.carry) put(md.carries[input.carry], rig.torso);
+    }
+    for (const e of meshes.values()) {
+      e.mesh.count = e.n;
+      e.mesh.instanceMatrix.needsUpdate = true;
+      if (e.mesh.instanceColor) e.mesh.instanceColor.needsUpdate = true;
+    }
+  };
+  animate(0);
+  current = g;
+  scene.add(g);
+  person.position.set(-4.4, 0.4, -2.4);
+  const tri = triCount;
+  const body = (look: Look) => {
+    const torso = look === 'woman' || look === 'girl' || look === 'oldWoman' ? 'female' : 'male';
+    return tri(md.torso[torso]) + (torso === 'female' ? tri(md.skirt) : 0) + tri(md.head[look]) + 2 * tri(md.arm) + 2 * tri(md.leg);
+  };
+  const tools = (Object.keys(md.tools) as Act[]).map((k) => `${k} ${tri(md.tools[k])}`).join(', ');
+  const carries = (Object.keys(md.carries) as Carry[]).map((k) => `${k} ${tri(md.carries[k])}`).join(', ');
+  info.textContent =
+    `köylüler · bir köylü (gövde+baş+2 kol+2 bacak): ${LOOKS.map((l) => `${l} ${body(l)}`).join(', ')} · ` +
+    `aletler: ${tools} · yükler: ${carries} · el arabası ${tri(md.barrow) + tri(md.barrowLoad)} üçgen`;
+  for (const b of bar.querySelectorAll('button')) b.classList.toggle('active', b.dataset.type === 'citizens');
+  history.replaceState(null, '', '?b=citizens');
+}
+
 /** Doğa malzemelerini bir mevsimin renklerine boyar (kış: kar). */
 function season(id: SeasonId): void {
   const p = PALETTES[id];
@@ -235,8 +357,9 @@ function season(id: SeasonId): void {
   shared.snow.value = id === 'winter' ? 0.8 : 0;
 }
 
-function show(type: BuildingType | 'nature' | 'bridge'): void {
+function show(type: BuildingType | Special): void {
   ground.visible = type !== 'bridge';
+  if (type === 'citizens') return showCitizens();
   if (type === 'bridge') return showBridge();
   if (type === 'nature') return showNature();
   if (!(type in BUILDINGS)) type = 'house';
@@ -278,6 +401,11 @@ bridgeBtn.textContent = '🌉 köprü';
 bridgeBtn.dataset.type = 'bridge';
 bridgeBtn.onclick = () => show('bridge');
 bar.append(bridgeBtn);
+const citizensBtn = document.createElement('button');
+citizensBtn.textContent = '🧑‍🌾 köylüler';
+citizensBtn.dataset.type = 'citizens';
+citizensBtn.onclick = () => show('citizens');
+bar.append(citizensBtn);
 for (const id of ['spring', 'summer', 'autumn', 'winter'] as SeasonId[]) {
   const b = document.createElement('button');
   b.textContent = { spring: 'ilkbahar', summer: 'yaz', autumn: 'sonbahar', winter: 'kış' }[id];
@@ -318,10 +446,13 @@ renderer.domElement.addEventListener(
 );
 
 let last = performance.now();
+let clock = 0;
 function frame(now: number): void {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   if (spin) yaw += dt * 0.35;
+  clock += dt;
+  animate?.(clock);
   const d = 60;
   camera.position.set(Math.sin(yaw) * Math.cos(elevation) * d, 0.8 + Math.sin(elevation) * d, Math.cos(yaw) * Math.cos(elevation) * d);
   camera.lookAt(0, 0.8, 0);
