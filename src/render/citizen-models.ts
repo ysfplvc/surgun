@@ -40,14 +40,14 @@ export const LOOKS: Look[] = ['man', 'woman', 'boy', 'girl', 'oldMan', 'oldWoman
 /** Gövde biçimi: erkek (tunik) ve kadın (elbise üstü). */
 export type Torso = 'male' | 'female';
 
-/** Giysi renkleri (köylü kimliğine göre seçilir; tint: 1 parçalarla çarpılır). */
+/** Soluk, toprak tonlu ortaçağ köylü giysi paleti (tint: 1 parçalarla çarpılır). */
 export const CLOTH_COLORS: Record<Torso, number[]> = {
-  male: [0x5a6f8c, 0x6b5a45, 0x4f6b4a, 0x7a4f3a, 0x8a7a5a, 0x4a5a6a],
-  female: [0xa04a3c, 0x8c6a3a, 0x6a4a7a, 0xb07a48, 0x5a7a6a, 0x9a5a6a],
+  male: [0x586b7d, 0x6f5b46, 0x4f6648, 0x7d513d, 0x87785c, 0x565e66],
+  female: [0x9c4f41, 0x8e6e3f, 0x6d5273, 0xa8784d, 0x587364, 0x8f5963],
 };
 /** Saç renkleri; yaşlılarda `GREY_HAIR`. */
-export const HAIR_COLORS = [0x3a2a1e, 0x5a3c22, 0x8a6a3a, 0x2a2420, 0xb08850];
-export const GREY_HAIR = [0xb8b4ac, 0xd0ccc4, 0x9a968e];
+export const HAIR_COLORS = [0x38281c, 0x593b22, 0x846438, 0x26201c, 0xa67e48];
+export const GREY_HAIR = [0xb6b2aa, 0xcac6be, 0x96928a];
 
 export interface CitizenModels {
   /** Gövde, kolsuz (yere göre: y = 0 ayak tabanı). tint → giysi rengi. Kalçadan öne eğilir. */
@@ -75,7 +75,7 @@ export interface CitizenModels {
   tools: Record<Act, THREE.BufferGeometry>;
   /** Yükler: gövdeye göre (yere göre koordinat), gövdeyle birlikte eğilir. */
   carries: Record<Carry, THREE.BufferGeometry>;
-  /** El arabası: yere göre, köylünün önünde (+x), saplar ellerin hizasında (y ≈ 0,2). */
+  /** El arabası: yere göre, köylünün önünde (+x), saplar ellerin hizasında (y ≈ 0,2–0,32). */
   barrow: THREE.BufferGeometry;
   /** El arabasındaki yük yığını: tint: 1 (renk yük türünden gelir). */
   barrowLoad: THREE.BufferGeometry;
@@ -136,118 +136,295 @@ function mergeAll(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
   return out;
 }
 
-// ---------- Şekiller (Antigravity bu bölümü yeniden tasarlayacak) ----------
+// ---------- Köylü şekilleri (ortaçağ silueti, düşük üçgen bütçeli) ----------
 
-const SKIN = 0xe8c6a0;
-const SKIN_DARK = 0xd8b088;
-const WOOD = 0x8a6038;
-const IRON = 0x7a7e84;
-const SHOE = 0x2e2620;
-const HOSE = 0x4a3e34;
+const SKIN = 0xe8c49e;
+const SKIN_DARK = 0xd6ac82;
+const LINEN = 0xebe3d3;
+const APRON = 0xf0e9da;
+const SCARF = 0xefe7d6;
+const SCARF_ELDER = 0xdcd4c6;
+const CAP_WOOL = 0x5c4d3c;
+const RIBBON = 0xb84a3c;
+const LEATHER = 0x5b402c;
+const LEATHER_DARK = 0x422d1e;
+const BRASS = 0xc8a44e;
+const HOSE = 0x4c4036;
+const SHOE = 0x2c231c;
+const WOOD = 0x865d36;
+const WOOD_DARK = 0x5c3e24;
+const IRON = 0x8a9098;
+const IRON_DARK = 0x545860;
+const ROPE = 0xc2a676;
 
+/** Gövde: erkekte kemerli ve keseli tunik; kadında omuz atkılı elbise üstü ve önlük üstü. */
 function torso(female: boolean): THREE.BufferGeometry {
+  if (!female) {
+    return tinted([
+      // Üst gövde (tunik)
+      { geo: GEO.cyl6, color: 0xffffff, s: [0.19, 0.25, 0.24], p: [0, 0.25, 0], tint: 1 },
+      // Tunik eteği (kalçaya inen kat)
+      { geo: GEO.cyl6, color: 0xede8df, s: [0.205, 0.1, 0.245], p: [0, 0.18, 0], tint: 1 },
+      // Omuz robası
+      { geo: GEO.box, color: 0xf4efe6, s: [0.16, 0.045, 0.26], p: [0, 0.455, 0], tint: 1 },
+      // Keten gömlek yakası
+      { geo: GEO.box, color: LINEN, s: [0.09, 0.055, 0.11], p: [0.06, 0.45, 0] },
+      // Deri kemer
+      { geo: GEO.cyl6, color: LEATHER, s: [0.21, 0.04, 0.25], p: [0, 0.28, 0] },
+      // Kemer tokası
+      { geo: GEO.box, color: BRASS, s: [0.025, 0.045, 0.05], p: [0.105, 0.278, 0] },
+      // Sağ yanda kemer kesesi
+      { geo: GEO.box, color: LEATHER_DARK, s: [0.055, 0.065, 0.04], p: [-0.01, 0.22, 0.125] },
+    ]);
+  }
   return tinted([
-    { geo: GEO.cyl6, color: 0xffffff, s: [0.22, 0.3, 0.17], p: [0, 0.2, 0], tint: 1 },
-    { geo: GEO.box, color: 0xf0ece4, s: [0.24, 0.05, 0.19], p: [0, female ? 0.44 : 0.2, 0], tint: 1 },
-    { geo: GEO.box, color: 0x5a4030, s: [0.23, 0.035, 0.18], p: [0, 0.32, 0] },
+    // Elbise üstü (korsaj)
+    { geo: GEO.cyl6, color: 0xffffff, s: [0.17, 0.23, 0.21], p: [0, 0.27, 0], tint: 1 },
+    // Keten omuz atkısı / yaka
+    { geo: GEO.cyl6, color: LINEN, s: [0.19, 0.055, 0.23], p: [0, 0.445, 0] },
+    // Bel kemeri
+    { geo: GEO.cyl6, color: LEATHER, s: [0.185, 0.035, 0.22], p: [0, 0.285, 0] },
+    // Önlük göğüslüğü (ön yüzde)
+    { geo: GEO.box, color: APRON, s: [0.03, 0.13, 0.13], p: [0.085, 0.3, 0] },
   ]);
 }
 
-/** Baş: orijin boyun. `k` çocuk başının iriliği. */
+/** Kadın eteği (eğilmez) ve önünde keten önlük eteği. */
+function skirt(): THREE.BufferGeometry {
+  return tinted([
+    // Çan etek (beli gövdenin içine oturur)
+    { geo: GEO.cone, color: 0xf4f0e8, s: [0.34, 0.44, 0.36], p: [0, 0.05, 0], tint: 1 },
+    // Önlük alt parçası (etek eğimine paralel)
+    { geo: GEO.box, color: APRON, s: [0.032, 0.22, 0.16], p: [0.13, 0.08, 0], rotZ: 0.22 },
+  ]);
+}
+
+/**
+ * Baş: orijin boyun (y = RIG.neck).
+ * Her görünüm uzaktan siluetiyle ayırt edilir:
+ *  - man: yün köylü başlığı + saç
+ *  - woman: keten başörtüsü + ense topuzu
+ *  - boy: iri çocuk başı + dağınık perçemli saç
+ *  - girl: iri çocuk başı + iki yan örgü + saç bandı
+ *  - oldMan: kel tepe + yan/arka gri saç + uzun gri sakal ve bıyık
+ *  - oldWoman: boynu saran geniş yaşlı başörtüsü + alın saçı
+ */
 function head(look: Look): THREE.BufferGeometry {
   const child = look === 'boy' || look === 'girl';
-  const k = child ? 1.15 : 1;
-  const female = look === 'woman' || look === 'girl' || look === 'oldWoman';
+  const k = child ? 1.2 : 1;
+
+  // Ortak boyun, kafa ve burun
   const parts: Part[] = [
-    { geo: GEO.ico, color: SKIN, s: [0.15 * k, 0.16 * k, 0.15 * k], p: [0, 0, 0] },
-    { geo: GEO.box, color: SKIN_DARK, s: [0.03, 0.03, 0.03], p: [0.075 * k, 0.07 * k, 0] },
-    { geo: GEO.dome, color: 0xffffff, s: [0.17 * k, 0.12 * k, 0.17 * k], p: [-0.01, 0.1 * k, 0], tint: 1 },
-    { geo: GEO.box, color: 0xffffff, s: [0.05 * k, (female ? 0.14 : 0.08) * k, 0.14 * k], p: [-0.07 * k, (female ? -0.04 : 0.03) * k, 0], tint: 1 },
+    { geo: GEO.box, color: SKIN_DARK, s: [0.06 * k, 0.04 * k, 0.06 * k], p: [0, -0.025 * k, 0] },
+    { geo: GEO.ico, color: SKIN, s: [0.15 * k, 0.16 * k, 0.15 * k], p: [0, 0.005 * k, 0] },
+    { geo: GEO.pyramid, color: SKIN_DARK, s: [0.028 * k, 0.03 * k, 0.024 * k], p: [0.075 * k, 0.065 * k, 0], rotZ: -Math.PI / 2 },
   ];
-  if (look === 'oldMan') parts.push({ geo: GEO.cone4, color: 0xffffff, s: [0.08, 0.08, 0.1], p: [0.06, -0.06, 0], rotZ: Math.PI, tint: 1 });
+
+  switch (look) {
+    case 'man':
+      parts.push(
+        // Yan ve ense saçı
+        { geo: GEO.cyl6, color: 0xffffff, s: [0.155, 0.09, 0.16], p: [-0.015, 0.04, 0], tint: 1 },
+        // Yün köylü başlığı (hafif geriye yatık)
+        { geo: GEO.cyl6, color: CAP_WOOL, s: [0.19, 0.055, 0.19], p: [-0.01, 0.13, 0], rotZ: 0.14 },
+        { geo: GEO.cone4, color: CAP_WOOL, s: [0.17, 0.035, 0.17], p: [-0.015, 0.175, 0], rotZ: 0.14 },
+      );
+      break;
+
+    case 'woman':
+      parts.push(
+        // Alın saçı ve ense topuzu
+        { geo: GEO.box, color: 0xffffff, s: [0.03, 0.025, 0.12], p: [0.062, 0.135, 0], tint: 1 },
+        { geo: GEO.ico, color: 0xf2eee6, s: [0.08, 0.08, 0.085], p: [-0.085, 0.03, 0], tint: 1 },
+        // Keten başörtüsü (üst ve ense sarkıntısı)
+        { geo: GEO.cyl6, color: SCARF, s: [0.175, 0.105, 0.185], p: [-0.015, 0.075, 0], rotZ: 0.15 },
+        { geo: GEO.prism, color: SCARF, s: [0.08, 0.13, 0.16], p: [-0.075, -0.02, 0], rotZ: 0.2 },
+      );
+      break;
+
+    case 'boy':
+      parts.push(
+        // Gür çocuk saçı
+        { geo: GEO.ico, color: 0xffffff, s: [0.175 * k, 0.12 * k, 0.175 * k], p: [-0.01 * k, 0.075 * k, 0], tint: 1 },
+        { geo: GEO.box, color: 0xf2eee6, s: [0.07 * k, 0.09 * k, 0.145 * k], p: [-0.055 * k, 0.035 * k, 0], tint: 1 },
+        // Öne düşen hareketli perçem
+        { geo: GEO.cone4, color: 0xffffff, s: [0.06 * k, 0.055 * k, 0.07 * k], p: [0.06 * k, 0.135 * k, 0], rotZ: -0.6, tint: 1 },
+      );
+      break;
+
+    case 'girl':
+      parts.push(
+        // Saç tepesi
+        { geo: GEO.ico, color: 0xffffff, s: [0.175 * k, 0.125 * k, 0.175 * k], p: [-0.01 * k, 0.075 * k, 0], tint: 1 },
+        // Sağ ve sol örgüler / atkuyrukları
+        { geo: GEO.cone4, color: 0xf4f0e8, s: [0.065 * k, 0.13 * k, 0.065 * k], p: [-0.015 * k, 0.095 * k, 0.09 * k], rotZ: Math.PI, rotX: -0.22, tint: 1 },
+        { geo: GEO.cone4, color: 0xf4f0e8, s: [0.065 * k, 0.13 * k, 0.065 * k], p: [-0.015 * k, 0.095 * k, -0.09 * k], rotZ: Math.PI, rotX: 0.22, tint: 1 },
+        // Renkli saç kurdelesi
+        { geo: GEO.box, color: RIBBON, s: [0.035 * k, 0.03 * k, 0.18 * k], p: [0.005 * k, 0.145 * k, 0] },
+      );
+      break;
+
+    case 'oldMan':
+      parts.push(
+        // Tepe açık, yan ve ensede gri saç çemberi
+        { geo: GEO.cyl6, color: 0xffffff, s: [0.165, 0.065, 0.175], p: [-0.018, 0.055, 0], tint: 1 },
+        // Gür kaşlar
+        { geo: GEO.box, color: 0xffffff, s: [0.025, 0.018, 0.09], p: [0.07, 0.095, 0], tint: 1 },
+        // Bıyık ve uzun kır sakal
+        { geo: GEO.box, color: 0xf5f2ec, s: [0.045, 0.035, 0.1], p: [0.072, 0.035, 0], tint: 1 },
+        { geo: GEO.cone4, color: 0xffffff, s: [0.095, 0.14, 0.11], p: [0.058, 0.05, 0], rotZ: Math.PI + 0.15, tint: 1 },
+      );
+      break;
+
+    case 'oldWoman':
+      parts.push(
+        // Alında gri saç çizgisi
+        { geo: GEO.box, color: 0xffffff, s: [0.03, 0.025, 0.11], p: [0.062, 0.135, 0], tint: 1 },
+        // Baş ve çeneyi saran geniş başörtüsü / yemeni
+        { geo: GEO.ico, color: SCARF_ELDER, s: [0.19, 0.165, 0.195], p: [-0.018, 0.02, 0] },
+        { geo: GEO.cyl6, color: SCARF_ELDER, s: [0.14, 0.06, 0.16], p: [-0.01, -0.025, 0] },
+        { geo: GEO.prism, color: SCARF_ELDER, s: [0.09, 0.14, 0.17], p: [-0.08, -0.04, 0], rotZ: 0.25 },
+      );
+      break;
+  }
+
   return tinted(parts);
 }
 
+/** Kol: omuzdan aşağı sarkar, keten manşetli kol yeni ve yuvarlatılmış el. */
 function arm(): THREE.BufferGeometry {
   return tinted([
-    { geo: GEO.box, color: 0xf0ece4, s: [0.06, 0.19, 0.06], p: [0, -0.19, 0], tint: 1 },
-    { geo: GEO.ico, color: SKIN, s: [0.05, 0.05, 0.05], p: [0, -RIG.arm, 0] },
+    { geo: GEO.cyl6, color: 0xf4f0e8, s: [0.068, 0.2, 0.068], p: [0, -0.18, 0], tint: 1 },
+    { geo: GEO.box, color: LINEN, s: [0.056, 0.03, 0.056], p: [0, -0.198, 0] },
+    { geo: GEO.ico, color: SKIN, s: [0.054, 0.058, 0.054], p: [0, -0.245, 0] },
   ]);
 }
 
+/** Bacak: kalçadan yere iner; çorap/şalvar ve deri çizme. */
 function leg(): THREE.BufferGeometry {
   return tinted([
-    { geo: GEO.box, color: HOSE, s: [0.07, RIG.hip, 0.07], p: [0, -RIG.hip, 0] },
-    { geo: GEO.box, color: SHOE, s: [0.09, 0.04, 0.08], p: [0.015, -RIG.hip, 0] },
+    { geo: GEO.cyl6, color: HOSE, s: [0.075, 0.205, 0.075], p: [0, -0.2, 0] },
+    { geo: GEO.box, color: SHOE, s: [0.105, 0.058, 0.078], p: [0.016, -RIG.hip, 0] },
   ]);
 }
 
-/** Aletler: sap elden -y yönüne uzanır, uç ileri (+x) bakar. Uzaktan okunsun diye biraz iri. */
+/** Aletler: orijin sağ elin kavradığı nokta. İnsan boyuna (~0,66) oranlı siluetler. */
 function tools(): Record<Act, THREE.BufferGeometry> {
   return {
+    // Balta: insan boyuna oranlı ahşap sap, demir baş ve kama ağız
     chop: tinted([
-      { geo: GEO.box, color: WOOD, s: [0.04, 0.48, 0.04], p: [0, -0.4, 0] },
-      { geo: GEO.box, color: IRON, s: [0.13, 0.09, 0.035], p: [0.07, -0.4, 0] },
+      { geo: GEO.box, color: WOOD, s: [0.028, 0.35, 0.028], p: [0, -0.28, 0] },
+      { geo: GEO.box, color: IRON_DARK, s: [0.045, 0.065, 0.038], p: [0.008, -0.285, 0] },
+      { geo: GEO.prism, color: IRON, s: [0.088, 0.082, 0.024], p: [0.022, -0.252, 0], rotZ: -Math.PI / 2 },
     ]),
+    // Çekiç: kompakt sap, dengeli demir baş ve arka kama
     hammer: tinted([
-      { geo: GEO.box, color: WOOD, s: [0.04, 0.35, 0.04], p: [0, -0.28, 0] },
-      { geo: GEO.box, color: IRON, s: [0.13, 0.08, 0.08], p: [0.03, -0.28, 0] },
+      { geo: GEO.box, color: WOOD, s: [0.028, 0.27, 0.028], p: [0, -0.21, 0] },
+      { geo: GEO.box, color: IRON_DARK, s: [0.1, 0.058, 0.058], p: [0.01, -0.22, 0] },
+      { geo: GEO.box, color: IRON, s: [0.018, 0.062, 0.062], p: [0.06, -0.222, 0] },
+      { geo: GEO.prism, color: IRON_DARK, s: [0.055, 0.038, 0.05], p: [-0.04, -0.19, 0], rotZ: Math.PI / 2 },
     ]),
+    // Kürek: toplam ~0,50 boy, tutuş noktası sapın orta-üstünde
     dig: tinted([
-      { geo: GEO.box, color: WOOD, s: [0.04, 0.62, 0.04], p: [0, -0.52, 0] },
-      { geo: GEO.box, color: IRON, s: [0.16, 0.04, 0.08], p: [0.08, -0.52, 0] },
+      { geo: GEO.box, color: WOOD, s: [0.026, 0.38, 0.026], p: [0, -0.24, 0] },
+      { geo: GEO.box, color: WOOD_DARK, s: [0.026, 0.024, 0.082], p: [0, 0.135, 0] },
+      { geo: GEO.box, color: IRON, s: [0.018, 0.11, 0.092], p: [0.008, -0.335, 0], rotZ: 0.12 },
+      { geo: GEO.prism, color: IRON, s: [0.018, 0.045, 0.092], p: [0.02, -0.335, 0], rotZ: Math.PI + 0.12 },
     ]),
+    // Kazma: dengeli sap ve çift sivri demir uç
     mine: tinted([
-      { geo: GEO.box, color: WOOD, s: [0.04, 0.5, 0.04], p: [0, -0.43, 0] },
-      { geo: GEO.box, color: IRON, s: [0.05, 0.04, 0.3], p: [0.03, -0.43, 0] },
+      { geo: GEO.box, color: WOOD, s: [0.028, 0.38, 0.028], p: [0, -0.31, 0] },
+      { geo: GEO.box, color: IRON_DARK, s: [0.055, 0.048, 0.048], p: [0, -0.315, 0] },
+      { geo: GEO.cone4, color: IRON, s: [0.036, 0.13, 0.034], p: [0.018, -0.295, 0], rotZ: -Math.PI / 2 + 0.22 },
+      { geo: GEO.cone4, color: IRON, s: [0.036, 0.115, 0.034], p: [-0.018, -0.295, 0], rotZ: Math.PI / 2 - 0.22 },
     ]),
+    // Olta: insan boyuna uyumlu kamış, suya dik sarkan misina ve şamandıra
     fish: tinted([
-      { geo: GEO.box, color: WOOD, s: [0.025, 0.9, 0.025], p: [0, -0.5, 0] },
-      { geo: GEO.box, color: 0xd8d0c0, s: [0.006, 0.5, 0.006], p: [0, -1.0, 0] },
+      { geo: GEO.cone4, color: WOOD, s: [0.028, 0.76, 0.028], p: [0, 0.07, 0], rotZ: Math.PI },
+      { geo: GEO.box, color: 0xe6e0d0, s: [0.007, 0.44, 0.007], p: [0, -0.69, 0], rotZ: Math.PI - 1.9 },
+      { geo: GEO.box, color: 0xc84838, s: [0.026, 0.032, 0.026], p: [-0.416, -0.548, 0] },
     ]),
+    // Orak: ahşap kabza ve kavisli demir bıçak
     gather: tinted([
-      { geo: GEO.box, color: WOOD, s: [0.035, 0.12, 0.035], p: [0, -0.1, 0] },
-      { geo: GEO.box, color: IRON, s: [0.12, 0.02, 0.025], p: [0.05, -0.12, 0] },
+      { geo: GEO.box, color: WOOD, s: [0.028, 0.12, 0.028], p: [0, -0.09, 0] },
+      { geo: GEO.box, color: IRON, s: [0.11, 0.028, 0.015], p: [0.052, -0.11, 0], rotZ: 0.25 },
+      { geo: GEO.prism, color: IRON, s: [0.028, 0.1, 0.015], p: [0.1, -0.085, 0], rotZ: -0.55 },
     ]),
   };
 }
 
+/** Yükler: yere göre koordinatta, gövdeyle birlikte eğilir. */
 function carries(): Record<Carry, THREE.BufferGeometry> {
   return {
-    // Omuzda kütük
-    log: tinted([{ geo: GEO.log, color: 0x7a5232, s: [0.6, 0.11, 0.11], p: [0, 0.48, 0.1] }]),
-    // Sırtta çuval
-    sack: tinted([{ geo: GEO.ico, color: 0xd8c49a, s: [0.2, 0.22, 0.18], p: [-0.13, 0.33, 0] }]),
-    // Kucakta taş
-    stone: tinted([{ geo: GEO.dodeca, color: 0xa8a49a, s: [0.15, 0.13, 0.15], p: [0.15, 0.3, 0] }]),
-    // Elde kova
+    // Omuzda kabuklu kütük ve kesik uçları
+    log: tinted([
+      { geo: GEO.log, color: 0x6b472a, s: [0.64, 0.125, 0.125], p: [0.02, 0.48, 0.11], rotZ: 0.06 },
+      { geo: GEO.box, color: 0xc8a472, s: [0.015, 0.085, 0.085], p: [0.34, 0.52, 0.11], rotZ: 0.06 },
+      { geo: GEO.box, color: 0xc8a472, s: [0.015, 0.085, 0.085], p: [-0.3, 0.48, 0.11], rotZ: 0.06 },
+    ]),
+    // Sırtta ağzı iple bağlı çuval
+    sack: tinted([
+      { geo: GEO.ico, color: 0xc8b288, s: [0.22, 0.26, 0.21], p: [-0.14, 0.28, 0], rotZ: 0.15 },
+      { geo: GEO.box, color: ROPE, s: [0.08, 0.03, 0.08], p: [-0.17, 0.51, 0], rotZ: 0.15 },
+      { geo: GEO.cone4, color: 0xd4be94, s: [0.11, 0.07, 0.11], p: [-0.18, 0.58, 0], rotZ: Math.PI + 0.15 },
+    ]),
+    // Kucakta iki parçalı kaya kütlesi
+    stone: tinted([
+      { geo: GEO.dodeca, color: 0x9a968c, s: [0.18, 0.15, 0.19], p: [0.16, 0.28, 0], rotY: 0.4 },
+      { geo: GEO.ico, color: 0xb0aca2, s: [0.11, 0.09, 0.11], p: [0.15, 0.39, 0.03] },
+    ]),
+    // Sağ elde demir çemberli ahşap su kovası
     bucket: tinted([
-      { geo: GEO.cyl, color: 0x8a6038, s: [0.1, 0.1, 0.1], p: [0.02, 0.1, 0.15] },
-      { geo: GEO.cyl, color: 0x4a86b0, s: [0.085, 0.01, 0.085], p: [0.02, 0.19, 0.15] },
+      { geo: GEO.cyl6, color: WOOD, s: [0.12, 0.13, 0.12], p: [0.03, 0.09, 0.15] },
+      { geo: GEO.cyl6, color: IRON_DARK, s: [0.126, 0.022, 0.126], p: [0.03, 0.14, 0.15] },
+      { geo: GEO.plane, color: 0x4a86b0, s: [0.1, 1, 0.1], p: [0.03, 0.215, 0.15] },
+      { geo: GEO.box, color: IRON_DARK, s: [0.014, 0.014, 0.12], p: [0.03, 0.24, 0.15] },
     ]),
-    // Başta sepet
+    // Başta hasır sepet ve ürün yığını
     basket: tinted([
-      { geo: GEO.cyl6, color: 0xb08850, s: [0.2, 0.08, 0.2], p: [0, 0.66, 0] },
-      { geo: GEO.ico, color: 0x6aa04a, s: [0.15, 0.06, 0.15], p: [0, 0.71, 0] },
+      { geo: GEO.cyl6, color: 0xb89054, s: [0.22, 0.095, 0.22], p: [0, 0.66, 0] },
+      { geo: GEO.cyl6, color: 0x9c763e, s: [0.24, 0.022, 0.24], p: [0, 0.74, 0] },
+      { geo: GEO.ico, color: 0x729848, s: [0.18, 0.08, 0.18], p: [0, 0.73, 0] },
+      { geo: GEO.pyramid, color: 0xc44838, s: [0.05, 0.045, 0.05], p: [0.04, 0.78, 0.03] },
     ]),
-    // Omuzda yakacak demeti
+    // Omuzda iple sarılı yakacak odun demeti
     bundle: tinted([
-      { geo: GEO.log, color: 0x9a7048, s: [0.4, 0.06, 0.06], p: [-0.06, 0.48, 0.13] },
-      { geo: GEO.log, color: 0x8a6038, s: [0.4, 0.06, 0.06], p: [-0.06, 0.48, 0.07] },
-      { geo: GEO.log, color: 0x9a7048, s: [0.4, 0.06, 0.06], p: [-0.06, 0.53, 0.1] },
+      { geo: GEO.log, color: 0x926840, s: [0.44, 0.075, 0.075], p: [-0.04, 0.48, 0.135] },
+      { geo: GEO.log, color: 0x7a5430, s: [0.44, 0.075, 0.075], p: [-0.04, 0.48, 0.07] },
+      { geo: GEO.box, color: 0x9e744a, s: [0.42, 0.065, 0.07], p: [-0.04, 0.535, 0.102] },
+      { geo: GEO.box, color: ROPE, s: [0.04, 0.135, 0.155], p: [-0.04, 0.475, 0.102] },
     ]),
   };
 }
 
+/** Önde itilen ahşap el arabası: eğimli yan tahtalar, destek ayakları, tekerlek ve el hizasında saplar. */
 function barrow(): THREE.BufferGeometry {
   return tinted([
-    { geo: GEO.box, color: 0x9a7048, s: [0.34, 0.03, 0.26], p: [0.48, 0.17, 0] },
-    { geo: GEO.box, color: 0x8a6038, s: [0.34, 0.1, 0.03], p: [0.48, 0.21, 0.13] },
-    { geo: GEO.box, color: 0x8a6038, s: [0.34, 0.1, 0.03], p: [0.48, 0.21, -0.13] },
-    { geo: GEO.box, color: 0x8a6038, s: [0.03, 0.12, 0.26], p: [0.66, 0.21, 0] },
-    { geo: GEO.box, color: 0x5a4030, s: [0.46, 0.025, 0.025], p: [0.36, 0.2, 0.11] },
-    { geo: GEO.box, color: 0x5a4030, s: [0.46, 0.025, 0.025], p: [0.36, 0.2, -0.11] },
-    { geo: GEO.cyl, color: 0x4a3a2a, s: [0.16, 0.035, 0.16], p: [0.68, 0.08, 0], rotX: Math.PI / 2 },
+    // Tekne tabanı
+    { geo: GEO.box, color: 0x946b42, s: [0.36, 0.03, 0.26], p: [0.49, 0.18, 0] },
+    // Dışa eğimli sağ ve sol yan tahtalar
+    { geo: GEO.box, color: 0x845c36, s: [0.36, 0.12, 0.028], p: [0.49, 0.2, 0.135], rotX: 0.18 },
+    { geo: GEO.box, color: 0x845c36, s: [0.36, 0.12, 0.028], p: [0.49, 0.2, -0.135], rotX: -0.18 },
+    // Ön ve arka tahtalar
+    { geo: GEO.box, color: 0x7a5430, s: [0.028, 0.14, 0.28], p: [0.68, 0.2, 0], rotZ: -0.22 },
+    { geo: GEO.box, color: 0x7a5430, s: [0.028, 0.1, 0.25], p: [0.31, 0.2, 0], rotZ: 0.15 },
+    // Ellere doğru yükselen itme sapları
+    { geo: GEO.box, color: WOOD_DARK, s: [0.56, 0.028, 0.028], p: [0.43, 0.25, 0.125], rotZ: -0.22 },
+    { geo: GEO.box, color: WOOD_DARK, s: [0.56, 0.028, 0.028], p: [0.43, 0.25, -0.125], rotZ: -0.22 },
+    // Destek ayakları
+    { geo: GEO.box, color: WOOD_DARK, s: [0.026, 0.16, 0.026], p: [0.35, 0.03, 0.115] },
+    { geo: GEO.box, color: WOOD_DARK, s: [0.026, 0.16, 0.026], p: [0.35, 0.03, -0.115] },
+    // Tekerlek ve demir göbeği (z=0 merkezli, y=0'da yere değer)
+    { geo: GEO.cyl, color: 0x4c3a28, s: [0.18, 0.038, 0.18], p: [0.71, 0.09, -0.019], rotX: Math.PI / 2 },
+    { geo: GEO.box, color: IRON_DARK, s: [0.05, 0.05, 0.055], p: [0.71, 0.065, 0] },
+  ]);
+}
+
+/** El arabasındaki yük yığını (tint: 1, yük türüne göre boyanır). */
+function barrowLoad(): THREE.BufferGeometry {
+  return tinted([
+    { geo: GEO.ico, color: 0xffffff, s: [0.3, 0.14, 0.23], p: [0.5, 0.2, 0], tint: 1 },
+    { geo: GEO.ico, color: 0xeae6de, s: [0.2, 0.11, 0.18], p: [0.46, 0.25, 0.02], tint: 1 },
   ]);
 }
 
@@ -255,14 +432,14 @@ function barrow(): THREE.BufferGeometry {
 export function citizenModels(): CitizenModels {
   return {
     torso: { male: torso(false), female: torso(true) },
-    skirt: tinted([{ geo: GEO.cone, color: 0xffffff, s: [0.3, 0.42, 0.26], p: [0, 0.06, 0], tint: 1 }]),
+    skirt: skirt(),
     head: Object.fromEntries(LOOKS.map((l) => [l, head(l)])) as Record<Look, THREE.BufferGeometry>,
     arm: arm(),
     leg: leg(),
     tools: tools(),
     carries: carries(),
     barrow: barrow(),
-    barrowLoad: tinted([{ geo: GEO.dome, color: 0xffffff, s: [0.3, 0.14, 0.22], p: [0.48, 0.22, 0], tint: 1 }]),
+    barrowLoad: barrowLoad(),
   };
 }
 
@@ -275,7 +452,11 @@ export function citizenMaterial(): THREE.MeshLambertMaterial {
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aTint;')
-      .replace('vColor.rgb *= instanceColor.rgb;', 'vColor.rgb *= mix(vec3(1.0), instanceColor.rgb, aTint);');
+      // Parça (#include) çözülmeden önce çalışır: renk parçasını açıp değiştir.
+      .replace(
+        '#include <color_vertex>',
+        THREE.ShaderChunk.color_vertex.replace('vColor.rgb *= instanceColor.rgb;', 'vColor.rgb *= mix(vec3(1.0), instanceColor.rgb, aTint);'),
+      );
   };
   mat.customProgramCacheKey = () => 'citizen-tint';
   return mat;

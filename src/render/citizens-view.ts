@@ -218,7 +218,7 @@ export class CitizensView {
     v.hidden = false;
     v.working = false;
     v.walking = true;
-    v.bob += gameDt * 12;
+    v.bob += gameDt * 8.5;
     if (v.pathFor !== depart && this.pathBudget > 0) {
       this.pathBudget--;
       v.pathFor = depart;
@@ -331,10 +331,9 @@ export class CitizensView {
       const carry: Carry | null = walking && !app.child ? (a.leg?.carry ?? null) : null;
       // El arabası: boştaki taşıyıcı ve şantiyeye malzeme götüren önünde iter.
       const barrow = !!carry && (c.jobBuildingId === null || a.leg?.kind === 'site');
-      const bounce = walking ? Math.abs(Math.sin(a.bob)) * 0.035 * app.scale : 0;
       const sx = a.side ? Math.sin(a.heading) * a.side : 0;
       const sz = a.side ? Math.cos(a.heading) * a.side : 0;
-      this.p.set(tileToWorldX(a.x + sx), bounce, tileToWorldZ(a.z + sz));
+      this.p.set(tileToWorldX(a.x + sx), 0, tileToWorldZ(a.z + sz));
       this.q.setFromAxisAngle(this.up, a.heading);
       this.s.setScalar(app.scale);
       this.base.compose(this.p, this.q, this.s);

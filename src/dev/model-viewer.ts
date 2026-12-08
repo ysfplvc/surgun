@@ -285,7 +285,7 @@ function showCitizens(): void {
   type Sample = { x: number; z: number; app: Appearance; input: (t: number) => PoseInput };
   const samples: Sample[] = [];
   const idle = (t: number): PoseInput => ({ walking: false, step: t, act: null, work: t, carry: null, barrow: false });
-  const walk = (carry: Carry | null = null, barrow = false) => (t: number): PoseInput => ({ walking: true, step: t * 9, act: null, work: t, carry, barrow });
+  const walk = (carry: Carry | null = null, barrow = false) => (t: number): PoseInput => ({ walking: true, step: t * 6.5, act: null, work: t, carry, barrow });
   LOOKS.forEach((look, i) => {
     samples.push({ x: -3 + i * 1.2, z: -2.4, app: appearance(look, i), input: idle });
     samples.push({ x: -3 + i * 1.2, z: -1.1, app: appearance(look, i + 2), input: walk() });
@@ -305,8 +305,7 @@ function showCitizens(): void {
     for (const e of meshes.values()) e.n = 0;
     for (const sm of samples) {
       const input = sm.input(t);
-      const bounce = input.walking ? Math.abs(Math.sin(input.step)) * 0.035 * sm.app.scale : 0;
-      base.compose(new THREE.Vector3(sm.x, bounce, sm.z), q, new THREE.Vector3().setScalar(sm.app.scale));
+      base.compose(new THREE.Vector3(sm.x, 0, sm.z), q, new THREE.Vector3().setScalar(sm.app.scale));
       rig.pose(base, sm.app, input);
       put(md.torso[sm.app.torso], rig.torso, sm.app.cloth);
       if (sm.app.torso === 'female') put(md.skirt, rig.base, sm.app.cloth);
