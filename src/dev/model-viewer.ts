@@ -17,6 +17,8 @@ import type { SeasonId } from '../data/calendar';
 import { citizenMaterial, citizenModels, CLOTH_COLORS, GREY_HAIR, HAIR_COLORS, LOOKS, type Look } from '../render/citizen-models';
 import { CHILD_SCALE, CitizenRig, type Appearance, type PoseInput } from '../render/citizen-rig';
 import type { Act, Carry } from '../sim/state';
+import { animalModels, ANIMAL_KINDS, wildModels, type AnimalKind } from '../render/animal-models';
+import { poseAnimal, stridePhase } from '../render/animals-view';
 
 const view = document.getElementById('view')!;
 const bar = document.getElementById('bar')!;
@@ -79,14 +81,14 @@ window.addEventListener('resize', resize);
 const fakeState = { nextId: 1, buildings: [], layoutVersion: 0 } as unknown as GameState;
 const map = generateMap(1);
 let current: THREE.Group | null = null;
-type Special = 'nature' | 'bridge' | 'citizens';
+type Special = 'nature' | 'bridge' | 'citizens' | 'animals';
 let currentType: BuildingType | Special = (new URLSearchParams(location.search).get('b') as BuildingType) ?? 'house';
 
 function clear(): void {
   if (!current) return;
   scene.remove(current);
   // Doğa vitrini nature-models geometrilerini kendisi üretir; malzemeler paylaşılır, atılmaz.
-  if (currentType === 'nature' || currentType === 'bridge' || currentType === 'citizens') current.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
+  if (currentType === 'nature' || currentType === 'bridge' || currentType === 'citizens' || currentType === 'animals') current.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
   else disposeGroup(current);
   current = null;
   animate = null;
@@ -344,6 +346,93 @@ function showCitizens(): void {
   history.replaceState(null, '', '?b=citizens');
 }
 
+/**
+ * Hayvan vitrini (?b=animals): animal-models.ts'teki şekiller, oyundaki hareket koduyla
+ * (animals-view.ts `poseAnimal`). Sıralar (arkadan öne): evcil hayvanlar durarak,
+ * aynıları yürürken; yabani hayvanlar durarak ve yürürken, sıçrayan balık;
+ * harita nesneleri (böğürtlen çalısı, elma ağacı, mantar, şifalı ot).
+ */
+function showAnimals(): void {
+  clear();
+  currentType = 'animals';
+  const g = new THREE.Group();
+  const am = animalModels();
+  const wm = wildModels();
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const mesh = (geo: THREE.BufferGeometry, m: THREE.Material = mat) => {
+    const x = new THREE.Mesh(geo, m);
+    x.castShadow = x.receiveShadow = true;
+    x.matrixAutoUpdate = false;
+    g.add(x);
+    return x;
+  };
+  type Sample = { kind: AnimalKind; x: number; z: number; walk: boolean; body: THREE.Mesh; legs: THREE.Mesh[] };
+  const samples: Sample[] = [];
+  const add = (kind: AnimalKind, x: number, z: number, walk: boolean) => {
+    const md = am[kind];
+    samples.push({ kind, x, z, walk, body: mesh(md.body), legs: md.hips.map(() => mesh(md.leg)) });
+  };
+  (['sheep', 'cow', 'pig', 'chicken'] as AnimalKind[]).forEach((k, i) => {
+    add(k, -3 + i * 1.6, -2.6, false);
+    add(k, -3 + i * 1.6, -1.4, true);
+  });
+  (['deer', 'boar', 'rabbit'] as AnimalKind[]).forEach((k, i) => {
+    add(k, -3 + i * 1.6, 0, false);
+    add(k, -3 + i * 1.6 + 0.8, 0.9, true);
+  });
+  // Sıçrayan balık: kavsin üç anı.
+  [0.2, 0.5, 0.8].forEach((t, i) => {
+    const f = mesh(am.fish);
+    f.matrix.compose(
+      new THREE.Vector3(2.2 + t * 0.7, -0.05 + Math.sin(t * Math.PI) * 0.45, 0.3),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, (0.5 - t) * 2.2)),
+      new THREE.Vector3(1, 1, 1),
+    );
+    void i;
+  });
+  // Harita nesneleri: oyundaki gibi çalı ve ağaç doğa modellerinden, üstlerine meyve.
+  const fruit = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const place = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, k = 1) => {
+    const o = mesh(geo, m);
+    o.matrix.compose(new THREE.Vector3(x, 0, 2.4), new THREE.Quaternion(), new THREE.Vector3(k, k, k));
+  };
+  place(bushModels()[2]!, NATURE.bush, -3);
+  place(wm.berries, fruit, -3);
+  const tree = broadleafModels()[0]!;
+  place(tree.trunk, NATURE.bark, -1.2, 0.75);
+  place(tree.crown, NATURE.leaves, -1.2, 0.75);
+  place(wm.apples, fruit, -1.2, 0.75);
+  place(wm.mushrooms, fruit, 0.6);
+  place(wm.herbs, fruit, 1.8);
+  place(rockModels()[0]!, NATURE.rock, 3.2, 0.6);
+
+  const base = new THREE.Matrix4();
+  const body = new THREE.Matrix4();
+  const legs = [0, 1, 2, 3].map(() => new THREE.Matrix4());
+  const q = new THREE.Quaternion();
+  animate = (t: number) => {
+    for (const s of samples) {
+      const md = am[s.kind];
+      base.compose(new THREE.Vector3(s.x, 0.02, s.z), q, new THREE.Vector3(1, 1, 1));
+      const speed = s.kind === 'chicken' ? 0.7 : s.kind === 'rabbit' ? 1.1 : s.kind === 'deer' ? 0.6 : 0.4;
+      poseAnimal(s.kind, md, base, stridePhase(s.kind, md, t * speed), s.walk, body, legs);
+      s.body.matrix.copy(body);
+      s.legs.forEach((l, i) => l.matrix.copy(legs[i]!));
+    }
+  };
+  animate(0);
+  current = g;
+  scene.add(g);
+  person.position.set(-4.4, 0.4, -2.6);
+  const tri = triCount;
+  const animals = ANIMAL_KINDS.map((k) => `${k} ${tri(am[k].body) + am[k].hips.length * tri(am[k].leg)}`).join(', ');
+  info.textContent =
+    `hayvanlar · ${animals}, fish ${tri(am.fish)} · nesneler: berries ${tri(wm.berries)}, apples ${tri(wm.apples)}, ` +
+    `mushrooms ${tri(wm.mushrooms)}, herbs ${tri(wm.herbs)} üçgen`;
+  for (const b of bar.querySelectorAll('button')) b.classList.toggle('active', b.dataset.type === 'animals');
+  history.replaceState(null, '', '?b=animals');
+}
+
 /** Doğa malzemelerini bir mevsimin renklerine boyar (kış: kar). */
 function season(id: SeasonId): void {
   const p = PALETTES[id];
@@ -359,6 +448,7 @@ function season(id: SeasonId): void {
 function show(type: BuildingType | Special): void {
   ground.visible = type !== 'bridge';
   if (type === 'citizens') return showCitizens();
+  if (type === 'animals') return showAnimals();
   if (type === 'bridge') return showBridge();
   if (type === 'nature') return showNature();
   if (!(type in BUILDINGS)) type = 'house';
@@ -405,6 +495,11 @@ citizensBtn.textContent = '🧑‍🌾 köylüler';
 citizensBtn.dataset.type = 'citizens';
 citizensBtn.onclick = () => show('citizens');
 bar.append(citizensBtn);
+const animalsBtn = document.createElement('button');
+animalsBtn.textContent = '🐑 hayvanlar';
+animalsBtn.dataset.type = 'animals';
+animalsBtn.onclick = () => show('animals');
+bar.append(animalsBtn);
 for (const id of ['spring', 'summer', 'autumn', 'winter'] as SeasonId[]) {
   const b = document.createElement('button');
   b.textContent = { spring: 'ilkbahar', summer: 'yaz', autumn: 'sonbahar', winter: 'kış' }[id];

@@ -1,134 +1,51 @@
 import * as THREE from 'three';
-import type { AnimalId } from '../data/livestock';
 import { FISH_SCHOOL, type WildAnimal } from '../data/wildlife';
 import { buildingRect } from '../sim/placement';
 import type { GameState } from '../sim/state';
 import { tileToWorldX, tileToWorldZ } from './coords';
-import { coloredMerge, GEO } from './kit';
+import { animalModels, ANIMAL_KINDS, type AnimalKind, type AnimalModel } from './animal-models';
 
 /**
  * Otlak hayvanları (M7, M10): koyun, inek, tavuk ve domuz, otlağın içinde otlayarak dolaşır.
  * Yalnızca görseldir; sürü büyüklüğü simülasyondaki `Building.herd`'den okunur.
+ * Şekiller `animal-models.ts`'te (gövde + tek bacak); yürürken bacaklar çapraz çiftler
+ * hâlinde sallanır, tavşan sıçrar (`poseAnimal`).
  */
+
+/** Yürüyüş: kalça yüksekliği başına adım evresi ve bacak salınımı (radyan). */
+const LEG_SWING = 0.5;
+const RABBIT_HOP = 0.09;
+
+/**
+ * Bir hayvanın gövde ve bacak matrisleri. `base`: yerdeki konum ve yön.
+ * Dört ayaklıda ön sol ile arka sağ, ön sağ ile arka sol birlikte adım atar.
+ */
+export function poseAnimal(kind: AnimalKind, md: AnimalModel, base: THREE.Matrix4, phase: number, moving: boolean, body: THREE.Matrix4, legs: THREE.Matrix4[]): void {
+  body.copy(base);
+  let swing = 0;
+  if (moving) {
+    if (kind === 'rabbit') body.multiply(T.makeTranslation(0, Math.abs(Math.sin(phase)) * RABBIT_HOP, 0));
+    else {
+      swing = Math.sin(phase) * LEG_SWING;
+      body.multiply(T.makeTranslation(0, Math.abs(Math.cos(phase)) * 0.012, 0));
+    }
+  }
+  md.hips.forEach((h, i) => {
+    const sign = md.hips.length === 2 ? (i === 0 ? 1 : -1) : i === 0 || i === 3 ? 1 : -1;
+    legs[i]!.copy(body).multiply(T.makeTranslation(h[0], h[1], h[2])).multiply(R.makeRotationZ(sign * swing));
+  });
+}
+const T = new THREE.Matrix4();
+const R = new THREE.Matrix4();
+
+/** Adım evresinin ilerleyişi: kat edilen yol başına (kısa bacak daha sık adım atar). */
+export function stridePhase(kind: AnimalKind, md: AnimalModel, distance: number): number {
+  const hip = md.hips[0]?.[1] ?? 0.1;
+  return (distance * Math.PI) / (kind === 'rabbit' ? 0.22 : 0.6 * hip + 0.05);
+}
 
 const MAX_PER_PASTURE = 10;
 const CAP = 600;
-
-function sheepGeometry(): THREE.BufferGeometry {
-  const wool = 0xf1ece0;
-  const face = 0x3a3330;
-  return coloredMerge([
-    { geo: GEO.ico, color: wool, s: [0.5, 0.36, 0.34], p: [0, 0.16, 0] },
-    { geo: GEO.box, color: face, s: [0.14, 0.15, 0.13], p: [0.28, 0.26, 0] },
-    { geo: GEO.box, color: face, s: [0.06, 0.18, 0.06], p: [0.15, 0, 0.09] },
-    { geo: GEO.box, color: face, s: [0.06, 0.18, 0.06], p: [0.15, 0, -0.09] },
-    { geo: GEO.box, color: face, s: [0.06, 0.18, 0.06], p: [-0.15, 0, 0.09] },
-    { geo: GEO.box, color: face, s: [0.06, 0.18, 0.06], p: [-0.15, 0, -0.09] },
-  ]);
-}
-
-function cowGeometry(): THREE.BufferGeometry {
-  const hide = 0x7a5238;
-  const patch = 0xefe6d8;
-  const dark = 0x3a2a20;
-  return coloredMerge([
-    { geo: GEO.box, color: hide, s: [0.72, 0.36, 0.34], p: [0, 0.28, 0] },
-    { geo: GEO.box, color: patch, s: [0.3, 0.3, 0.36], p: [-0.12, 0.31, 0] },
-    { geo: GEO.box, color: hide, s: [0.22, 0.22, 0.22], p: [0.44, 0.42, 0] },
-    { geo: GEO.box, color: patch, s: [0.1, 0.12, 0.18], p: [0.56, 0.4, 0] },
-    { geo: GEO.box, color: patch, s: [0.04, 0.08, 0.04], p: [0.44, 0.62, 0.09] },
-    { geo: GEO.box, color: patch, s: [0.04, 0.08, 0.04], p: [0.44, 0.62, -0.09] },
-    { geo: GEO.box, color: dark, s: [0.08, 0.3, 0.08], p: [0.26, 0, 0.12] },
-    { geo: GEO.box, color: dark, s: [0.08, 0.3, 0.08], p: [0.26, 0, -0.12] },
-    { geo: GEO.box, color: dark, s: [0.08, 0.3, 0.08], p: [-0.26, 0, 0.12] },
-    { geo: GEO.box, color: dark, s: [0.08, 0.3, 0.08], p: [-0.26, 0, -0.12] },
-  ]);
-}
-
-function chickenGeometry(): THREE.BufferGeometry {
-  return coloredMerge([
-    { geo: GEO.ico, color: 0xf4f0e6, s: [0.16, 0.14, 0.12], p: [0, 0.05, 0] },
-    { geo: GEO.box, color: 0xf4f0e6, s: [0.07, 0.08, 0.07], p: [0.07, 0.15, 0] },
-    { geo: GEO.box, color: 0xc0392b, s: [0.03, 0.04, 0.03], p: [0.08, 0.23, 0] },
-    { geo: GEO.box, color: 0xe0a030, s: [0.04, 0.02, 0.02], p: [0.12, 0.17, 0] },
-    { geo: GEO.box, color: 0xe0a030, s: [0.015, 0.06, 0.015], p: [0, 0, 0.03] },
-    { geo: GEO.box, color: 0xe0a030, s: [0.015, 0.06, 0.015], p: [0, 0, -0.03] },
-  ]);
-}
-
-/** Pembe domuz: tıknaz gövde, burun, kıvrık kuyruk. */
-function pigGeometry(): THREE.BufferGeometry {
-  const skin = 0xe8a8a0;
-  const dark = 0xc77f78;
-  return coloredMerge([
-    { geo: GEO.ico, color: skin, s: [0.56, 0.34, 0.36], p: [0, 0.12, 0] },
-    { geo: GEO.box, color: skin, s: [0.18, 0.18, 0.2], p: [0.3, 0.2, 0] },
-    { geo: GEO.box, color: dark, s: [0.06, 0.08, 0.1], p: [0.41, 0.17, 0] },
-    { geo: GEO.pyramid, color: dark, s: [0.06, 0.07, 0.05], p: [0.3, 0.29, 0.07] },
-    { geo: GEO.pyramid, color: dark, s: [0.06, 0.07, 0.05], p: [0.3, 0.29, -0.07] },
-    { geo: GEO.box, color: dark, s: [0.05, 0.05, 0.05], p: [-0.3, 0.24, 0] },
-    { geo: GEO.box, color: dark, s: [0.07, 0.13, 0.07], p: [0.15, 0, 0.1] },
-    { geo: GEO.box, color: dark, s: [0.07, 0.13, 0.07], p: [0.15, 0, -0.1] },
-    { geo: GEO.box, color: dark, s: [0.07, 0.13, 0.07], p: [-0.15, 0, 0.1] },
-    { geo: GEO.box, color: dark, s: [0.07, 0.13, 0.07], p: [-0.15, 0, -0.1] },
-  ]);
-}
-
-/** Geyik: ince bacaklı, kahverengi, küçük boynuzlu. */
-function deerGeometry(): THREE.BufferGeometry {
-  const hide = 0x9a6a3e;
-  const light = 0xd8c0a0;
-  const dark = 0x4a3020;
-  return coloredMerge([
-    { geo: GEO.box, color: hide, s: [0.56, 0.24, 0.22], p: [0, 0.4, 0] },
-    { geo: GEO.box, color: light, s: [0.08, 0.1, 0.16], p: [-0.3, 0.46, 0] },
-    { geo: GEO.box, color: hide, s: [0.1, 0.26, 0.1], p: [0.28, 0.56, 0] },
-    { geo: GEO.box, color: hide, s: [0.2, 0.12, 0.12], p: [0.36, 0.74, 0] },
-    { geo: GEO.box, color: dark, s: [0.02, 0.16, 0.02], p: [0.32, 0.86, 0.05] },
-    { geo: GEO.box, color: dark, s: [0.02, 0.16, 0.02], p: [0.32, 0.86, -0.05] },
-    { geo: GEO.box, color: dark, s: [0.05, 0.4, 0.05], p: [0.2, 0, 0.08] },
-    { geo: GEO.box, color: dark, s: [0.05, 0.4, 0.05], p: [0.2, 0, -0.08] },
-    { geo: GEO.box, color: dark, s: [0.05, 0.4, 0.05], p: [-0.2, 0, 0.08] },
-    { geo: GEO.box, color: dark, s: [0.05, 0.4, 0.05], p: [-0.2, 0, -0.08] },
-  ]);
-}
-
-/** Tavşan: küçük, gri-kahve, uzun kulaklı. */
-function rabbitGeometry(): THREE.BufferGeometry {
-  const fur = 0x8a7a68;
-  return coloredMerge([
-    { geo: GEO.ico, color: fur, s: [0.2, 0.14, 0.13], p: [0, 0.02, 0] },
-    { geo: GEO.ico, color: fur, s: [0.1, 0.1, 0.1], p: [0.1, 0.1, 0] },
-    { geo: GEO.box, color: fur, s: [0.02, 0.1, 0.03], p: [0.09, 0.2, 0.025] },
-    { geo: GEO.box, color: fur, s: [0.02, 0.1, 0.03], p: [0.09, 0.2, -0.025] },
-    { geo: GEO.ico, color: 0xf0ece4, s: [0.05, 0.05, 0.05], p: [-0.1, 0.06, 0] },
-  ]);
-}
-
-/** Yaban domuzu: koyu, kıllı sırtlı, dişli. */
-function boarGeometry(): THREE.BufferGeometry {
-  const fur = 0x4a3a2e;
-  const dark = 0x2a201a;
-  return coloredMerge([
-    { geo: GEO.ico, color: fur, s: [0.6, 0.36, 0.34], p: [0, 0.14, 0] },
-    { geo: GEO.box, color: dark, s: [0.4, 0.08, 0.06], p: [0, 0.36, 0] },
-    { geo: GEO.box, color: fur, s: [0.2, 0.2, 0.2], p: [0.34, 0.2, 0] },
-    { geo: GEO.box, color: dark, s: [0.08, 0.08, 0.12], p: [0.46, 0.16, 0] },
-    { geo: GEO.box, color: 0xeee8d8, s: [0.02, 0.06, 0.02], p: [0.46, 0.2, 0.07] },
-    { geo: GEO.box, color: 0xeee8d8, s: [0.02, 0.06, 0.02], p: [0.46, 0.2, -0.07] },
-    { geo: GEO.box, color: dark, s: [0.07, 0.14, 0.07], p: [0.17, 0, 0.1] },
-    { geo: GEO.box, color: dark, s: [0.07, 0.14, 0.07], p: [0.17, 0, -0.1] },
-    { geo: GEO.box, color: dark, s: [0.07, 0.14, 0.07], p: [-0.17, 0, 0.1] },
-    { geo: GEO.box, color: dark, s: [0.07, 0.14, 0.07], p: [-0.17, 0, -0.1] },
-  ]);
-}
-
-function fishGeometry(): THREE.BufferGeometry {
-  return coloredMerge([
-    { geo: GEO.ico, color: 0xb8c4cc, s: [0.26, 0.09, 0.07], p: [0, 0, 0] },
-    { geo: GEO.pyramid, color: 0x8894a0, s: [0.1, 0.08, 0.02], p: [-0.16, -0.03, 0], rotZ: Math.PI / 2 },
-  ]);
-}
 
 /** Ekranda bir yabani sürüden en çok kaç hayvan görünür ve kaç hayvana bir tane çizilir. */
 const WILD_SHOWN: Record<WildAnimal, { max: number; per: number; speed: number }> = {
@@ -155,17 +72,23 @@ interface Animal {
   tz: number;
   wait: number;
   speed: number;
+  phase: number;
+  moving: boolean;
 }
 
 interface Flock {
-  kind: AnimalId | WildAnimal;
+  kind: AnimalKind;
   animals: Animal[];
   rect: { x0: number; z0: number; x1: number; z1: number };
 }
 
 export class AnimalsView {
   readonly group = new THREE.Group();
-  private readonly meshes: Record<AnimalId | WildAnimal, THREE.InstancedMesh>;
+  private readonly models = animalModels();
+  private readonly bodies = {} as Record<AnimalKind, THREE.InstancedMesh>;
+  private readonly legs = {} as Record<AnimalKind, THREE.InstancedMesh>;
+  private readonly body = new THREE.Matrix4();
+  private readonly legMats = [0, 1, 2, 3].map(() => new THREE.Matrix4());
   private readonly flocks = new Map<string, Flock>();
   private readonly fish: THREE.InstancedMesh;
   private jumps: Jump[] = [];
@@ -178,20 +101,17 @@ export class AnimalsView {
 
   constructor() {
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-    this.meshes = {
-      sheep: new THREE.InstancedMesh(sheepGeometry(), mat, CAP),
-      cow: new THREE.InstancedMesh(cowGeometry(), mat, CAP),
-      chicken: new THREE.InstancedMesh(chickenGeometry(), mat, CAP),
-      pig: new THREE.InstancedMesh(pigGeometry(), mat, CAP),
-      deer: new THREE.InstancedMesh(deerGeometry(), mat, 300),
-      rabbit: new THREE.InstancedMesh(rabbitGeometry(), mat, 300),
-      boar: new THREE.InstancedMesh(boarGeometry(), mat, 200),
-    };
-    this.fish = new THREE.InstancedMesh(fishGeometry(), mat, 64);
+    const cap = (k: AnimalKind) => (k === 'deer' || k === 'rabbit' ? 300 : k === 'boar' ? 200 : CAP);
+    for (const k of ANIMAL_KINDS) {
+      const md = this.models[k];
+      this.bodies[k] = new THREE.InstancedMesh(md.body, mat, cap(k));
+      this.legs[k] = new THREE.InstancedMesh(md.leg, mat, cap(k) * md.hips.length);
+    }
+    this.fish = new THREE.InstancedMesh(this.models.fish, mat, 64);
     this.fish.count = 0;
     this.fish.frustumCulled = false;
     this.group.add(this.fish);
-    for (const mesh of Object.values(this.meshes)) {
+    for (const mesh of [...Object.values(this.bodies), ...Object.values(this.legs)]) {
       mesh.count = 0;
       mesh.castShadow = true;
       mesh.frustumCulled = false;
@@ -217,7 +137,7 @@ export class AnimalsView {
       while (flock.animals.length < shown) {
         const x = rect.x0 + Math.random() * (rect.x1 - rect.x0);
         const z = rect.z0 + Math.random() * (rect.z1 - rect.z0);
-        flock.animals.push({ x, z, heading: Math.random() * 6.28, tx: x, tz: z, wait: Math.random() * 4, speed: b.herd.kind === 'chicken' ? 0.7 : 0.35 });
+        flock.animals.push({ x, z, heading: Math.random() * 6.28, tx: x, tz: z, wait: Math.random() * 4, speed: b.herd.kind === 'chicken' ? 0.7 : 0.35, phase: Math.random() * 6, moving: false });
       }
       flock.animals.length = shown;
     }
@@ -247,19 +167,24 @@ export class AnimalsView {
       while (flock.animals.length < shown) {
         const x = rect.x0 + Math.random() * 5;
         const z = rect.z0 + Math.random() * 5;
-        flock.animals.push({ x, z, heading: Math.random() * 6.28, tx: x, tz: z, wait: Math.random() * 4, speed: cfg.speed });
+        flock.animals.push({ x, z, heading: Math.random() * 6.28, tx: x, tz: z, wait: Math.random() * 4, speed: cfg.speed, phase: Math.random() * 6, moving: false });
       }
       flock.animals.length = shown;
     }
     for (const id of this.flocks.keys()) if (!seen.has(id)) this.flocks.delete(id);
 
     const step = Math.min(dt, 0.1) * (speed > 0 ? Math.min(speed, 2) : 0);
-    const counts: Record<AnimalId | WildAnimal, number> = { sheep: 0, cow: 0, chicken: 0, pig: 0, deer: 0, rabbit: 0, boar: 0 };
+    const counts: Record<AnimalKind, number> = { sheep: 0, cow: 0, chicken: 0, pig: 0, deer: 0, rabbit: 0, boar: 0 };
+    const legCounts: Record<AnimalKind, number> = { sheep: 0, cow: 0, chicken: 0, pig: 0, deer: 0, rabbit: 0, boar: 0 };
     for (const flock of this.flocks.values()) {
-      const mesh = this.meshes[flock.kind];
+      const kind = flock.kind;
+      const md = this.models[kind];
+      const bodies = this.bodies[kind];
+      const legs = this.legs[kind];
       const { x0, z0, x1, z1 } = flock.rect;
       for (const a of flock.animals) {
         if (step > 0) {
+          a.moving = false;
           if (a.wait > 0) a.wait -= step;
           else {
             const dx = a.tx - a.x;
@@ -274,6 +199,8 @@ export class AnimalsView {
               const mv = Math.min(dist, a.speed * step);
               a.x += (dx / dist) * mv;
               a.z += (dz / dist) * mv;
+              a.phase += stridePhase(kind, md, mv);
+              a.moving = true;
               const want = Math.atan2(-dz, dx);
               let diff = want - a.heading;
               diff = Math.atan2(Math.sin(diff), Math.cos(diff));
@@ -281,17 +208,20 @@ export class AnimalsView {
             }
           }
         }
-        if (counts[flock.kind] >= CAP) continue;
+        if (counts[kind] >= bodies.instanceMatrix.count) continue;
         this.p.set(a.x, 0.02, a.z);
         this.q.setFromAxisAngle(this.up, a.heading);
-        mesh.setMatrixAt(counts[flock.kind]++, this.m.compose(this.p, this.q, this.s));
+        poseAnimal(kind, md, this.m.compose(this.p, this.q, this.s), a.phase, a.moving, this.body, this.legMats);
+        bodies.setMatrixAt(counts[kind]++, this.body);
+        for (let i = 0; i < md.hips.length; i++) legs.setMatrixAt(legCounts[kind]++, this.legMats[i]!);
       }
     }
     this.updateFish(state, step);
-    for (const kind of Object.keys(this.meshes) as (AnimalId | WildAnimal)[]) {
-      const mesh = this.meshes[kind];
-      mesh.count = counts[kind];
-      mesh.instanceMatrix.needsUpdate = true;
+    for (const kind of ANIMAL_KINDS) {
+      this.bodies[kind].count = counts[kind];
+      this.legs[kind].count = legCounts[kind];
+      this.bodies[kind].instanceMatrix.needsUpdate = true;
+      this.legs[kind].instanceMatrix.needsUpdate = true;
     }
   }
 

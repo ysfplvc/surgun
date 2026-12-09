@@ -6,7 +6,8 @@ import { layoutGrids } from '../sim/placement';
 import type { GameState } from '../sim/state';
 import { isRipe, wildLeft, wildSpots } from '../sim/wild';
 import { tileHash, tileToWorldX, tileToWorldZ } from './coords';
-import { coloredMerge, GEO, lambert } from './kit';
+import { wildModels } from './animal-models';
+import { lambert } from './kit';
 import { broadleafModels, bushModels, NATURE, rockModels } from './nature-models';
 
 /**
@@ -17,31 +18,6 @@ import { broadleafModels, bushModels, NATURE, rockModels } from './nature-models
 
 const FRUIT = lambert(0xffffff, { vertexColors: true });
 const ORDER_LINE = new THREE.LineBasicMaterial({ color: 0xf5c542, transparent: true, opacity: 0.9, depthTest: false });
-
-function berryGeometry(): THREE.BufferGeometry {
-  // Çalının üstüne serpilen koyu kırmızı meyve öbekleri.
-  const dot = (x: number, y: number, z: number) => ({ geo: GEO.pyramid, color: 0x6a1838, s: [0.09, 0.08, 0.09] as [number, number, number], p: [x, y, z] as [number, number, number] });
-  return coloredMerge([dot(0.2, 0.22, 0.12), dot(-0.18, 0.2, 0.1), dot(0.04, 0.34, -0.12), dot(-0.06, 0.26, -0.2), dot(0.16, 0.12, -0.18)]);
-}
-
-function appleGeometry(): THREE.BufferGeometry {
-  const a = (x: number, y: number, z: number) => ({ geo: GEO.ico, color: 0xc0342a, s: [0.12, 0.12, 0.12] as [number, number, number], p: [x, y, z] as [number, number, number] });
-  return coloredMerge([a(0.35, 1.25, 0.1), a(-0.3, 1.35, 0.2), a(0.1, 1.55, -0.3), a(-0.15, 1.1, -0.32), a(0.28, 1.45, 0.3), a(-0.38, 1.2, -0.05)]);
-}
-
-function mushroomGeometry(): THREE.BufferGeometry {
-  const m = (x: number, z: number, k: number) => [
-    { geo: GEO.cyl6, color: 0xe8dcc0, s: [0.05 * k, 0.1 * k, 0.05 * k] as [number, number, number], p: [x, 0, z] as [number, number, number] },
-    { geo: GEO.dome, color: 0x9a5a2c, s: [0.2 * k, 0.1 * k, 0.2 * k] as [number, number, number], p: [x, 0.09 * k, z] as [number, number, number] },
-  ];
-  return coloredMerge([...m(0, 0, 1), ...m(0.18, 0.12, 0.7), ...m(-0.14, 0.16, 0.8)]);
-}
-
-function herbGeometry(): THREE.BufferGeometry {
-  const leaf = (x: number, z: number, r: number) => ({ geo: GEO.cone4, color: 0x4f7a34, s: [0.12, 0.2, 0.12] as [number, number, number], p: [x, 0, z] as [number, number, number], rotY: r });
-  const bloom = (x: number, z: number) => ({ geo: GEO.ico, color: 0x9a6ad0, s: [0.08, 0.08, 0.08] as [number, number, number], p: [x, 0.18, z] as [number, number, number] });
-  return coloredMerge([leaf(0, 0, 0), leaf(0.14, 0.08, 1), leaf(-0.12, 0.1, 2), leaf(0.04, -0.14, 3), bloom(0, 0), bloom(0.14, 0.08), bloom(-0.12, 0.1)]);
-}
 
 export class WildView {
   readonly group = new THREE.Group();
@@ -66,14 +42,15 @@ export class WildView {
       this.group.add(m);
       return m;
     };
+    const wm = wildModels();
     this.bushes = mk(bushModels()[2]!, NATURE.bush, 1500);
-    this.berries = mk(berryGeometry(), FRUIT, 1500, false);
+    this.berries = mk(wm.berries, FRUIT, 1500, false);
     const tree = broadleafModels()[0]!;
     this.appleTrunks = mk(tree.trunk, NATURE.bark, 400);
     this.appleCrowns = mk(tree.crown, NATURE.leaves, 400);
-    this.apples = mk(appleGeometry(), FRUIT, 400, false);
-    this.mushrooms = mk(mushroomGeometry(), FRUIT, 2500, false);
-    this.herbs = mk(herbGeometry(), FRUIT, 800, false);
+    this.apples = mk(wm.apples, FRUIT, 400, false);
+    this.mushrooms = mk(wm.mushrooms, FRUIT, 2500, false);
+    this.herbs = mk(wm.herbs, FRUIT, 800, false);
     this.stones = rockModels().map((g) => mk(g, NATURE.rock, 200));
     this.orders.renderOrder = 5;
     this.group.add(this.orders);
