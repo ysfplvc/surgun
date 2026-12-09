@@ -6,15 +6,126 @@ import { tileToWorldX, tileToWorldZ } from './coords';
 import { animalModels, ANIMAL_KINDS, type AnimalKind, type AnimalModel } from './animal-models';
 
 /**
- * Otlak hayvanları (M7, M10): koyun, inek, tavuk ve domuz, otlağın içinde otlayarak dolaşır.
- * Yalnızca görseldir; sürü büyüklüğü simülasyondaki `Building.herd`'den okunur.
+ * Otlak ve yaban hayvanları (M7, M10): koyun, inek, tavuk, domuz, geyik, yaban domuzu,
+ * tavşan ve sıçrayan balıklar. Yalnızca görseldir; sürü büyüklüğü simülasyondan okunur.
  * Şekiller `animal-models.ts`'te (gövde + tek bacak); yürürken bacaklar çapraz çiftler
- * hâlinde sallanır, tavşan sıçrar (`poseAnimal`).
+ * hâlinde sallanır, tavşan sıçrar, duraksayınca uzun hareketsizlik aralarına kısa otlama
+ * ve gagalama eylemleri yerleşir (`poseAnimal`).
  */
 
-/** Yürüyüş: kalça yüksekliği başına adım evresi ve bacak salınımı (radyan). */
-const LEG_SWING = 0.5;
-const RABBIT_HOP = 0.09;
+const RABBIT_HOP = 0.1;
+
+/** Türe özgü yürüyüş karakteri: bacak salınımı, gövde esnemesi, yan yalpa ve özel adım boyu. */
+const GAIT: Record<AnimalKind, { swing: number; bob: number; roll: number; pitch: number; stride?: number }> = {
+  cow: { swing: 0.36, bob: 0.004, roll: 0.025, pitch: 0.014 },
+  sheep: { swing: 0.46, bob: 0.005, roll: 0.038, pitch: 0.018 },
+  pig: { swing: 0.48, bob: 0.005, roll: 0.038, pitch: 0.018 },
+  chicken: { swing: 0.52, bob: 0.002, roll: 0.015, pitch: 0.018, stride: 0.11 },
+  deer: { swing: 0.56, bob: 0.006, roll: 0.02, pitch: 0.02 },
+  boar: { swing: 0.5, bob: 0.005, roll: 0.036, pitch: 0.02 },
+  rabbit: { swing: 0.65, bob: 0, roll: 0, pitch: 0.3, stride: 0.32 },
+};
+
+/** Otlaktaki evcil hayvanların yürüyüş hızları (karo/sn). */
+const LIVESTOCK_SPEED: Record<'sheep' | 'cow' | 'pig' | 'chicken', number> = {
+  cow: 0.25,
+  sheep: 0.34,
+  pig: 0.38,
+  chicken: 0.42,
+};
+
+/** Hayvanın duraksayıp beklediği süre aralığı [en az, en çok] (sn). */
+const IDLE_WAIT: Record<AnimalKind, [number, number]> = {
+  cow: [5.5, 12],
+  sheep: [4, 8.5],
+  pig: [3.5, 7],
+  chicken: [1.8, 4.5],
+  deer: [4, 9.5],
+  boar: [3.5, 7],
+  rabbit: [2.5, 6],
+};
+
+function randomWait(kind: AnimalKind): number {
+  const [min, max] = IDLE_WAIT[kind];
+  return min + Math.random() * (max - min);
+}
+
+/** Yumuşak geçiş (0..1 arası smoothstep). */
+function smooth(x: number): number {
+  const c = Math.max(0, Math.min(1, x));
+  return c * c * (3 - 2 * c);
+}
+
+/** [a, b] saniye aralığında yumuşak açılıp kapanan pencere (r: açılış/kapanış süresi). */
+function windowSmooth(t: number, a: number, b: number, r: number): number {
+  if (t <= a || t >= b) return 0;
+  if (t < a + r) return smooth((t - a) / r);
+  if (t > b - r) return smooth((b - t) / r);
+  return 1;
+}
+
+/**
+ * Duraksama anındaki sıralı eylemler (`phase` saniye cinsindendir).
+ * Döngünün ~%70'i tamamen hareketsizdir; yalnızca kısa pencerelerde otlama/gagalama/bakınma oynar.
+ */
+function idlePose(kind: AnimalKind, phase: number): { pitch: number; yaw: number; drop: number } {
+  if (phase === 0) return { pitch: 0, yaw: 0, drop: 0 };
+  const mod = (len: number) => ((phase % len) + len) % len;
+
+  switch (kind) {
+    case 'cow': {
+      // 12 sn döngü: ~8,2 sn tam hareketsiz → ~3,5 sn yavaş otlama
+      const sec = mod(12);
+      const graze = windowSmooth(sec, 8.2, 11.7, 0.7);
+      if (graze === 0) return { pitch: 0, yaw: 0, drop: 0 };
+      const chew = graze > 0.65 ? Math.sin(sec * 3.2) * 0.018 * graze : 0;
+      return { pitch: -(graze * 0.2 + chew), yaw: 0, drop: graze * 0.018 };
+    }
+    case 'sheep': {
+      // 9 sn döngü: ~6 sn tam hareketsiz → ~2,6 sn otlama
+      const sec = mod(9);
+      const graze = windowSmooth(sec, 6.0, 8.6, 0.5);
+      if (graze === 0) return { pitch: 0, yaw: 0, drop: 0 };
+      const nibble = graze > 0.6 ? Math.sin(sec * 4.0) * 0.022 * graze : 0;
+      return { pitch: -(graze * 0.24 + nibble), yaw: 0, drop: graze * 0.015 };
+    }
+    case 'deer': {
+      // 14 sn döngü: 5,5 sn sabit → 1,7 sn çevre kontrolü → 4 sn sabit → 2,4 sn otlama
+      const sec = mod(14);
+      const look = windowSmooth(sec, 5.5, 7.2, 0.35);
+      if (look > 0) return { pitch: 0, yaw: look * Math.sin((sec - 5.5) * 2.2) * 0.22, drop: 0 };
+      const graze = windowSmooth(sec, 11.2, 13.6, 0.5);
+      if (graze > 0) return { pitch: -(graze * 0.26), yaw: 0, drop: graze * 0.022 };
+      return { pitch: 0, yaw: 0, drop: 0 };
+    }
+    case 'pig':
+    case 'boar': {
+      // 8,5 sn döngü: ~6,2 sn tam hareketsiz → ~2 sn sakin toprak eşeleme
+      const sec = mod(8.5);
+      const root = windowSmooth(sec, 6.2, 8.2, 0.4);
+      if (root === 0) return { pitch: 0, yaw: 0, drop: 0 };
+      const dig = Math.sin((sec - 6.2) * 3.4) * 0.025 * root;
+      const wiggle = Math.sin((sec - 6.2) * 2.4) * 0.06 * root;
+      return { pitch: -(root * 0.17 + dig), yaw: wiggle, drop: root * 0.01 };
+    }
+    case 'chicken': {
+      // 4,8 sn döngü: ~3,3 sn tam hareketsiz → 2 seri gagalama vuruşu
+      const sec = mod(4.8);
+      const peck1 = windowSmooth(sec, 3.3, 3.75, 0.12);
+      const peck2 = windowSmooth(sec, 3.85, 4.3, 0.12);
+      const peck = Math.max(peck1, peck2);
+      if (peck === 0) return { pitch: 0, yaw: 0, drop: 0 };
+      return { pitch: -peck * 0.46, yaw: 0, drop: 0 };
+    }
+    case 'rabbit': {
+      // 7,5 sn döngü: ~6 sn tam hareketsiz → ~1,1 sn etrafı dinleme
+      const sec = mod(7.5);
+      const alert = windowSmooth(sec, 6.0, 7.1, 0.25);
+      if (alert === 0) return { pitch: 0, yaw: 0, drop: 0 };
+      return { pitch: alert * 0.09, yaw: alert * Math.sin((sec - 6.0) * 2.8) * 0.16, drop: 0 };
+    }
+  }
+}
 
 /**
  * Bir hayvanın gövde ve bacak matrisleri. `base`: yerdeki konum ve yön.
@@ -22,26 +133,72 @@ const RABBIT_HOP = 0.09;
  */
 export function poseAnimal(kind: AnimalKind, md: AnimalModel, base: THREE.Matrix4, phase: number, moving: boolean, body: THREE.Matrix4, legs: THREE.Matrix4[]): void {
   body.copy(base);
-  let swing = 0;
+  const hipY = md.hips[0]?.[1] ?? 0.1;
+
   if (moving) {
-    if (kind === 'rabbit') body.multiply(T.makeTranslation(0, Math.abs(Math.sin(phase)) * RABBIT_HOP, 0));
-    else {
-      swing = Math.sin(phase) * LEG_SWING;
-      body.multiply(T.makeTranslation(0, Math.abs(Math.cos(phase)) * 0.012, 0));
+    if (kind === 'rabbit') {
+      // Sıçrama döngüsü: yükselirken burun yukarı ve arka ayaklar geriye, inerken öne eğim
+      const u = (((phase / Math.PI) % 1) + 1) % 1;
+      const air = Math.sin(u * Math.PI);
+      const hop = air * RABBIT_HOP;
+      const pitch = Math.cos(u * Math.PI) * GAIT.rabbit.pitch;
+      body.multiply(T.makeTranslation(0, hop, 0));
+      body.multiply(T.makeTranslation(0, hipY, 0)).multiply(R.makeRotationZ(pitch)).multiply(T.makeTranslation(0, -hipY, 0));
+      md.hips.forEach((h, i) => {
+        const legAngle = i < 2 ? air * 0.55 : -air * 0.78;
+        legs[i]!.copy(body).multiply(T.makeTranslation(h[0], h[1], h[2])).multiply(R.makeRotationZ(legAngle));
+      });
+      return;
     }
+
+    const g = GAIT[kind];
+    const s = Math.sin(phase);
+    const swing = s * g.swing;
+    const bob = (1 - Math.cos(phase * 2)) * 0.5 * g.bob;
+    const roll = s * g.roll;
+    const pitch = kind === 'chicken' ? -0.04 + Math.sin(phase * 2) * g.pitch : Math.cos(phase * 2) * g.pitch;
+
+    if (bob) body.multiply(T.makeTranslation(0, bob, 0));
+    if (pitch || roll) {
+      body.multiply(T.makeTranslation(0, hipY, 0));
+      if (pitch) body.multiply(R.makeRotationZ(pitch));
+      if (roll) body.multiply(R.makeRotationX(roll));
+      body.multiply(T.makeTranslation(0, -hipY, 0));
+    }
+
+    // Yürürken bacaklar gövdeye bağlı kalır; gövde hareketiyle arada kopma oluşmaz.
+    md.hips.forEach((h, i) => {
+      const sign = md.hips.length === 2 ? (i === 0 ? 1 : -1) : i === 0 || i === 3 ? 1 : -1;
+      legs[i]!.copy(body).multiply(T.makeTranslation(h[0], h[1], h[2])).multiply(R.makeRotationZ(sign * swing));
+    });
+    return;
+  }
+
+  // Duraksama: ayaklar yerde sabit, üst uçları gövdeye gömülü olduğundan eğilmede kopma olmaz.
+  const idle = idlePose(kind, phase);
+  if (idle.drop) body.multiply(T.makeTranslation(0, -idle.drop, 0));
+  if (idle.pitch || idle.yaw) {
+    body.multiply(T.makeTranslation(0, hipY, 0));
+    if (idle.yaw) body.multiply(R.makeRotationY(idle.yaw));
+    if (idle.pitch) body.multiply(R.makeRotationZ(idle.pitch));
+    body.multiply(T.makeTranslation(0, -hipY, 0));
   }
   md.hips.forEach((h, i) => {
-    const sign = md.hips.length === 2 ? (i === 0 ? 1 : -1) : i === 0 || i === 3 ? 1 : -1;
-    legs[i]!.copy(body).multiply(T.makeTranslation(h[0], h[1], h[2])).multiply(R.makeRotationZ(sign * swing));
+    legs[i]!.copy(base).multiply(T.makeTranslation(h[0], h[1], h[2]));
   });
 }
 const T = new THREE.Matrix4();
 const R = new THREE.Matrix4();
 
-/** Adım evresinin ilerleyişi: kat edilen yol başına (kısa bacak daha sık adım atar). */
+/**
+ * Adım evresinin ilerleyişi: kat edilen yol, hayvanın fiziksel adım açıklığına
+ * (2 × kalça × sin(salınım)) bölünür ki ayaklar zeminde kaymasın.
+ */
 export function stridePhase(kind: AnimalKind, md: AnimalModel, distance: number): number {
   const hip = md.hips[0]?.[1] ?? 0.1;
-  return (distance * Math.PI) / (kind === 'rabbit' ? 0.22 : 0.6 * hip + 0.05);
+  const g = GAIT[kind];
+  const stepLen = g.stride ?? Math.max(0.11, 2 * hip * Math.sin(g.swing));
+  return (distance * Math.PI) / stepLen;
 }
 
 const MAX_PER_PASTURE = 10;
@@ -49,10 +206,11 @@ const CAP = 600;
 
 /** Ekranda bir yabani sürüden en çok kaç hayvan görünür ve kaç hayvana bir tane çizilir. */
 const WILD_SHOWN: Record<WildAnimal, { max: number; per: number; speed: number }> = {
-  deer: { max: 6, per: 4, speed: 0.6 },
-  rabbit: { max: 6, per: 12, speed: 1.1 },
-  boar: { max: 5, per: 3, speed: 0.4 },
+  deer: { max: 6, per: 4, speed: 0.62 },
+  rabbit: { max: 6, per: 12, speed: 1.0 },
+  boar: { max: 5, per: 3, speed: 0.42 },
 };
+
 /** Sıçrayan balık: konum, yön, yaş (sn). */
 interface Jump {
   x: number;
@@ -137,7 +295,17 @@ export class AnimalsView {
       while (flock.animals.length < shown) {
         const x = rect.x0 + Math.random() * (rect.x1 - rect.x0);
         const z = rect.z0 + Math.random() * (rect.z1 - rect.z0);
-        flock.animals.push({ x, z, heading: Math.random() * 6.28, tx: x, tz: z, wait: Math.random() * 4, speed: b.herd.kind === 'chicken' ? 0.7 : 0.35, phase: Math.random() * 6, moving: false });
+        flock.animals.push({
+          x,
+          z,
+          heading: Math.random() * 6.28,
+          tx: x,
+          tz: z,
+          wait: randomWait(b.herd.kind),
+          speed: LIVESTOCK_SPEED[b.herd.kind],
+          phase: Math.random() * 14,
+          moving: false,
+        });
       }
       flock.animals.length = shown;
     }
@@ -167,7 +335,17 @@ export class AnimalsView {
       while (flock.animals.length < shown) {
         const x = rect.x0 + Math.random() * 5;
         const z = rect.z0 + Math.random() * 5;
-        flock.animals.push({ x, z, heading: Math.random() * 6.28, tx: x, tz: z, wait: Math.random() * 4, speed: cfg.speed, phase: Math.random() * 6, moving: false });
+        flock.animals.push({
+          x,
+          z,
+          heading: Math.random() * 6.28,
+          tx: x,
+          tz: z,
+          wait: randomWait(h.kind),
+          speed: cfg.speed,
+          phase: Math.random() * 14,
+          moving: false,
+        });
       }
       flock.animals.length = shown;
     }
@@ -185,14 +363,17 @@ export class AnimalsView {
       for (const a of flock.animals) {
         if (step > 0) {
           a.moving = false;
-          if (a.wait > 0) a.wait -= step;
-          else {
+          if (a.wait > 0) {
+            a.wait -= step;
+            // Duraksama döngüsü gerçek saniye hızında ilerler.
+            a.phase += step;
+          } else {
             const dx = a.tx - a.x;
             const dz = a.tz - a.z;
             const dist = Math.hypot(dx, dz);
             if (dist < 0.05) {
-              // Otlama molası, sonra yakında yeni bir nokta.
-              a.wait = 2 + Math.random() * 6;
+              // Türe özgü otlama/dinlenme molası, sonra yakında yeni bir nokta.
+              a.wait = randomWait(kind);
               a.tx = THREE.MathUtils.clamp(a.x + (Math.random() - 0.5) * 3, x0, x1);
               a.tz = THREE.MathUtils.clamp(a.z + (Math.random() - 0.5) * 3, z0, z1);
             } else {
@@ -247,8 +428,9 @@ export class AnimalsView {
     for (const j of this.jumps) {
       const t = j.age / JUMP_TIME;
       this.p.set(j.x + j.dx * t * 0.7, WATER_Y + Math.sin(t * Math.PI) * 0.45, j.z + j.dz * t * 0.7);
-      // Kavis boyunca baş önce yukarı, sonra aşağı.
-      this.e.set(0, Math.atan2(-j.dz, j.dx), (0.5 - t) * 2.2, 'YXZ');
+      // Kavis boyunca baş önce yukarı, sonra aşağı; havada hafif kuyruk çırpma yalpası.
+      const wiggle = Math.sin(t * 24) * 0.16;
+      this.e.set(wiggle, Math.atan2(-j.dz, j.dx), (0.5 - t) * 2.2, 'YXZ');
       this.q.setFromEuler(this.e);
       this.fish.setMatrixAt(n++, this.m.compose(this.p, this.q, this.s));
     }

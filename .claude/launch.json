@@ -33,6 +33,18 @@
         "--strictPort"
       ],
       "port": 4179
+    },
+    {
+      "name": "surgun-gorsel",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "../surgun-gorsel",
+        "--port",
+        "5181",
+        "--strictPort"
+      ],
+      "port": 5181
     }
   ]
 }

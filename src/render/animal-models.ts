@@ -45,137 +45,272 @@ export interface WildModels {
   herbs: THREE.BufferGeometry;
 }
 
-// ---------- Şekiller (Antigravity bu bölümü yeniden tasarlayacak) ----------
+// ---------- Yardımcılar ----------
 
 type Part = Parameters<typeof coloredMerge>[0][number];
-const leg = (color: number, w: number, len: number): THREE.BufferGeometry =>
-  coloredMerge([{ geo: GEO.box, color, s: [w, len, w], p: [0, -len, 0] }]);
-const quad = (x: number, z: number, y: number): [number, number, number][] => [
-  [x, y, -z],
-  [x, y, z],
-  [-x, y, -z],
-  [-x, y, z],
+
+/**
+ * Toynaklı dört ayaklı bacağı (24 üçgen): taban y = -len, üst uç gövdenin içine
+ * `embed` kadar uzanır ki yuvarlak gövdeyle arada boşluk kalmasın.
+ */
+function hoofedLeg(upperColor: number, hoofColor: number, w: number, len: number, embed: number): THREE.BufferGeometry {
+  const hoofH = Math.min(0.04, len * 0.25);
+  const upperBottom = -(len - hoofH * 0.7);
+  const upperH = len - hoofH * 0.7 + embed;
+  return coloredMerge([
+    { geo: GEO.box, color: upperColor, s: [w, upperH, w], p: [0, upperBottom, 0] },
+    { geo: GEO.box, color: hoofColor, s: [w * 1.12, hoofH, w * 1.12], p: [w * 0.08, -len, 0] },
+  ]);
+}
+
+/** Dört ayaklı kalça yerleşimi: ön sol, ön sağ, arka sol, arka sağ. */
+const quad = (frontX: number, backX: number, z: number, y: number): [number, number, number][] => [
+  [frontX, y, -z],
+  [frontX, y, z],
+  [-backX, y, -z],
+  [-backX, y, z],
 ];
 
+// ---------- Evcil hayvanlar ----------
+
+/** Koyun: kabarık üç öbekli yün gövde, koyu yüz, sarkık kulaklar ve yünlü kuyruk. */
 function sheep(): AnimalModel {
-  const wool = 0xf1ece0;
-  const face = 0x3a3330;
+  const wool = 0xf0ebe0;
+  const woolShade = 0xe4ddd0;
+  const woolLight = 0xf6f2e8;
+  const face = 0x38312d;
+  const dark = 0x26201d;
   return {
     body: coloredMerge([
-      { geo: GEO.ico, color: wool, s: [0.5, 0.36, 0.34], p: [0, 0.16, 0] },
-      { geo: GEO.box, color: face, s: [0.14, 0.15, 0.13], p: [0.28, 0.26, 0] },
+      // Kabarık yün gövde (üç katmanlı bulut silueti)
+      { geo: GEO.ico, color: wool, s: [0.46, 0.34, 0.36], p: [0, 0.16, 0] },
+      { geo: GEO.ico, color: woolLight, s: [0.3, 0.28, 0.3], p: [0.14, 0.18, 0], rotY: 0.7 },
+      { geo: GEO.ico, color: woolShade, s: [0.32, 0.28, 0.31], p: [-0.14, 0.17, 0], rotY: 1.2 },
+      // Yünlü kuyruk ve alın perçemi
+      { geo: GEO.ico, color: woolShade, s: [0.11, 0.11, 0.1], p: [-0.28, 0.23, 0] },
+      { geo: GEO.ico, color: woolLight, s: [0.11, 0.08, 0.11], p: [0.26, 0.36, 0] },
+      // Koyu baş ve burun
+      { geo: GEO.box, color: face, s: [0.15, 0.13, 0.12], p: [0.28, 0.26, 0], rotZ: -0.22 },
+      { geo: GEO.box, color: dark, s: [0.08, 0.08, 0.09], p: [0.36, 0.24, 0], rotZ: -0.15 },
+      // Sarkık kulaklar
+      { geo: GEO.pyramid, color: face, s: [0.04, 0.08, 0.05], p: [0.24, 0.35, 0.09], rotX: 2.35 },
+      { geo: GEO.pyramid, color: face, s: [0.04, 0.08, 0.05], p: [0.24, 0.35, -0.09], rotX: -2.35 },
     ]),
-    leg: leg(face, 0.06, 0.18),
-    hips: quad(0.15, 0.09, 0.18),
+    leg: hoofedLeg(face, dark, 0.052, 0.18, 0.08),
+    hips: quad(0.13, 0.13, 0.082, 0.18),
   };
 }
 
+/** İnek: en iri evcil hayvan; alacalı post, boynuz, kulaklar, pembe meme ve püsküllü kuyruk. */
 function cow(): AnimalModel {
-  const hide = 0x7a5238;
-  const patch = 0xefe6d8;
-  const dark = 0x3a2a20;
+  const hide = 0x7a5036;
+  const hideDark = 0x64402a;
+  const patch = 0xefe7d8;
+  const muzzle = 0xe4d0be;
+  const horn = 0xddd4c2;
+  const udder = 0xe2a6a0;
+  const hoof = 0x261d17;
   return {
     body: coloredMerge([
-      { geo: GEO.box, color: hide, s: [0.72, 0.36, 0.34], p: [0, 0.28, 0] },
-      { geo: GEO.box, color: patch, s: [0.3, 0.3, 0.36], p: [-0.12, 0.31, 0] },
-      { geo: GEO.box, color: hide, s: [0.22, 0.22, 0.22], p: [0.44, 0.42, 0] },
-      { geo: GEO.box, color: patch, s: [0.1, 0.12, 0.18], p: [0.56, 0.4, 0] },
-      { geo: GEO.box, color: patch, s: [0.04, 0.08, 0.04], p: [0.44, 0.62, 0.09] },
-      { geo: GEO.box, color: patch, s: [0.04, 0.08, 0.04], p: [0.44, 0.62, -0.09] },
+      // Ana gövde (yuvarlatılmış altıgen fıçı)
+      { geo: GEO.log, color: hide, s: [0.74, 0.36, 0.36], p: [0, 0.28, 0] },
+      // Alacalı beyaz sırt ve sağrı lekeleri
+      { geo: GEO.log, color: patch, s: [0.3, 0.368, 0.372], p: [-0.05, 0.278, 0] },
+      { geo: GEO.box, color: patch, s: [0.18, 0.22, 0.33], p: [-0.26, 0.37, 0.01] },
+      // Boyun ve baş
+      { geo: GEO.box, color: hide, s: [0.2, 0.25, 0.22], p: [0.34, 0.34, 0], rotZ: -0.3 },
+      { geo: GEO.box, color: hide, s: [0.22, 0.19, 0.2], p: [0.46, 0.43, 0], rotZ: -0.18 },
+      { geo: GEO.box, color: muzzle, s: [0.1, 0.12, 0.17], p: [0.56, 0.39, 0] },
+      // Boynuzlar (hafif dışa ve öne kıvrık)
+      { geo: GEO.cone4, color: horn, s: [0.042, 0.12, 0.042], p: [0.43, 0.59, 0.085], rotX: 0.42, rotZ: -0.2 },
+      { geo: GEO.cone4, color: horn, s: [0.042, 0.12, 0.042], p: [0.43, 0.59, -0.085], rotX: -0.42, rotZ: -0.2 },
+      // Kulaklar
+      { geo: GEO.pyramid, color: hideDark, s: [0.05, 0.1, 0.04], p: [0.41, 0.55, 0.12], rotX: 1.35 },
+      { geo: GEO.pyramid, color: hideDark, s: [0.05, 0.1, 0.04], p: [0.41, 0.55, -0.12], rotX: -1.35 },
+      // Meme
+      { geo: GEO.ico, color: udder, s: [0.15, 0.11, 0.14], p: [-0.16, 0.21, 0] },
+      // Kuyruk ve uç püskülü
+      { geo: GEO.box, color: hideDark, s: [0.032, 0.25, 0.032], p: [-0.38, 0.27, 0], rotZ: 0.22 },
+      { geo: GEO.pyramid, color: hoof, s: [0.048, 0.075, 0.048], p: [-0.43, 0.21, 0], rotZ: Math.PI + 0.15 },
     ]),
-    leg: leg(dark, 0.08, 0.3),
-    hips: quad(0.26, 0.12, 0.3),
+    leg: hoofedLeg(hideDark, hoof, 0.074, 0.29, 0.09),
+    hips: quad(0.24, 0.24, 0.105, 0.29),
   };
 }
 
-function chicken(): AnimalModel {
+/** Domuz: pembe, tıknaz gövde, yassı burun, öne düşen kulaklar ve kıvrık kuyruk. */
+function pig(): AnimalModel {
+  const skin = 0xe4a29a;
+  const shade = 0xd28a82;
+  const snout = 0xc97b74;
+  const hoof = 0x4a3430;
   return {
     body: coloredMerge([
-      { geo: GEO.ico, color: 0xf4f0e6, s: [0.16, 0.14, 0.12], p: [0, 0.05, 0] },
-      { geo: GEO.box, color: 0xf4f0e6, s: [0.07, 0.08, 0.07], p: [0.07, 0.15, 0] },
-      { geo: GEO.box, color: 0xc0392b, s: [0.03, 0.04, 0.03], p: [0.08, 0.23, 0] },
-      { geo: GEO.box, color: 0xe0a030, s: [0.04, 0.02, 0.02], p: [0.12, 0.17, 0] },
+      // Tıknaz yuvarlak gövde
+      { geo: GEO.ico, color: skin, s: [0.54, 0.33, 0.35], p: [0.02, 0.12, 0] },
+      { geo: GEO.ico, color: shade, s: [0.32, 0.28, 0.31], p: [-0.14, 0.13, 0], rotY: 0.8 },
+      // Baş ve yassı burun
+      { geo: GEO.ico, color: skin, s: [0.22, 0.2, 0.22], p: [0.28, 0.17, 0] },
+      { geo: GEO.log, color: snout, s: [0.07, 0.095, 0.11], p: [0.4, 0.18, 0] },
+      // Öne yatık kulaklar
+      { geo: GEO.pyramid, color: shade, s: [0.055, 0.085, 0.055], p: [0.28, 0.32, 0.075], rotZ: -0.55, rotX: 0.35 },
+      { geo: GEO.pyramid, color: shade, s: [0.055, 0.085, 0.055], p: [0.28, 0.32, -0.075], rotZ: -0.55, rotX: -0.35 },
+      // Kıvrık kuyruk (iki açılı parça)
+      { geo: GEO.box, color: snout, s: [0.055, 0.03, 0.03], p: [-0.29, 0.25, 0], rotZ: 0.65 },
+      { geo: GEO.box, color: snout, s: [0.045, 0.028, 0.028], p: [-0.31, 0.29, 0.015], rotZ: -0.7 },
     ]),
-    leg: leg(0xe0a030, 0.015, 0.06),
+    leg: hoofedLeg(shade, hoof, 0.064, 0.13, 0.075),
+    hips: quad(0.14, 0.14, 0.086, 0.13),
+  };
+}
+
+/** Tavuk: küçük iki ayaklı; ibik, gaga, katlı kanatlar ve dik kuyruk tüyleri. */
+function chicken(): AnimalModel {
+  const feather = 0xf2ece0;
+  const wing = 0xe3dac8;
+  const tail = 0xd6cbb6;
+  const comb = 0xc4362a;
+  const beak = 0xdf9e2c;
+  return {
+    body: coloredMerge([
+      // Gövde
+      { geo: GEO.ico, color: feather, s: [0.18, 0.14, 0.13], p: [0, 0.06, 0] },
+      // Yan kanatlar
+      { geo: GEO.prism, color: wing, s: [0.11, 0.07, 0.03], p: [-0.01, 0.09, 0.065], rotX: 0.2 },
+      { geo: GEO.prism, color: wing, s: [0.11, 0.07, 0.03], p: [-0.01, 0.09, -0.065], rotX: -0.2 },
+      // Boyun ve baş
+      { geo: GEO.ico, color: feather, s: [0.085, 0.095, 0.08], p: [0.075, 0.15, 0] },
+      // İbik ve sakal (gaga altı)
+      { geo: GEO.pyramid, color: comb, s: [0.03, 0.045, 0.018], p: [0.085, 0.23, 0] },
+      { geo: GEO.pyramid, color: comb, s: [0.026, 0.038, 0.016], p: [0.062, 0.225, 0], rotZ: 0.25 },
+      { geo: GEO.box, color: comb, s: [0.018, 0.022, 0.018], p: [0.105, 0.152, 0] },
+      // Gaga
+      { geo: GEO.cone4, color: beak, s: [0.024, 0.045, 0.024], p: [0.112, 0.19, 0], rotZ: -Math.PI / 2 },
+      // Dik kuyruk tüyleri
+      { geo: GEO.prism, color: tail, s: [0.07, 0.095, 0.035], p: [-0.095, 0.12, 0], rotZ: 0.55 },
+      { geo: GEO.prism, color: wing, s: [0.06, 0.08, 0.028], p: [-0.085, 0.11, 0.024], rotZ: 0.45, rotX: 0.2 },
+      { geo: GEO.prism, color: wing, s: [0.06, 0.08, 0.028], p: [-0.085, 0.11, -0.024], rotZ: 0.45, rotX: -0.2 },
+    ]),
+    // İki ince ayak ve pençe (üst ucu gövdeye gömülü, 20 üçgen)
+    leg: coloredMerge([
+      { geo: GEO.box, color: beak, s: [0.015, 0.108, 0.015], p: [0, -0.068, 0] },
+      { geo: GEO.pyramid, color: beak, s: [0.038, 0.014, 0.032], p: [0.008, -0.07, 0] },
+    ]),
     hips: [
-      [0, 0.06, -0.03],
-      [0, 0.06, 0.03],
+      [0, 0.07, -0.028],
+      [0, 0.07, 0.028],
     ],
   };
 }
 
-function pig(): AnimalModel {
-  const skin = 0xe8a8a0;
-  const dark = 0xc77f78;
-  return {
-    body: coloredMerge([
-      { geo: GEO.ico, color: skin, s: [0.56, 0.34, 0.36], p: [0, 0.12, 0] },
-      { geo: GEO.box, color: skin, s: [0.18, 0.18, 0.2], p: [0.3, 0.2, 0] },
-      { geo: GEO.box, color: dark, s: [0.06, 0.08, 0.1], p: [0.41, 0.17, 0] },
-      { geo: GEO.pyramid, color: dark, s: [0.06, 0.07, 0.05], p: [0.3, 0.29, 0.07] },
-      { geo: GEO.pyramid, color: dark, s: [0.06, 0.07, 0.05], p: [0.3, 0.29, -0.07] },
-      { geo: GEO.box, color: dark, s: [0.05, 0.05, 0.05], p: [-0.3, 0.24, 0] },
-    ]),
-    leg: leg(dark, 0.07, 0.13),
-    hips: quad(0.15, 0.1, 0.13),
-  };
-}
+// ---------- Yabani hayvanlar ve balık ----------
 
+/** Geyik: ince uzun bacaklı, zarif boyunlu, dallı boynuzlu ve beyaz kuyruk altlı. */
 function deer(): AnimalModel {
-  const hide = 0x9a6a3e;
-  const light = 0xd8c0a0;
-  const dark = 0x4a3020;
+  const hide = 0x9c6c40;
+  const hideDark = 0x825632;
+  const belly = 0xdcc8ac;
+  const white = 0xf2ece0;
+  const antler = 0x523b28;
+  const hoof = 0x2c2018;
   return {
     body: coloredMerge([
-      { geo: GEO.box, color: hide, s: [0.56, 0.24, 0.22], p: [0, 0.4, 0] },
-      { geo: GEO.box, color: light, s: [0.08, 0.1, 0.16], p: [-0.3, 0.46, 0] },
-      { geo: GEO.box, color: hide, s: [0.1, 0.26, 0.1], p: [0.28, 0.56, 0] },
-      { geo: GEO.box, color: hide, s: [0.2, 0.12, 0.12], p: [0.36, 0.74, 0] },
-      { geo: GEO.box, color: dark, s: [0.02, 0.16, 0.02], p: [0.32, 0.86, 0.05] },
-      { geo: GEO.box, color: dark, s: [0.02, 0.16, 0.02], p: [0.32, 0.86, -0.05] },
+      // İnce, uzun gövde ve açık renkli karın
+      { geo: GEO.log, color: hide, s: [0.58, 0.23, 0.22], p: [0, 0.39, 0] },
+      { geo: GEO.box, color: belly, s: [0.44, 0.07, 0.17], p: [0.02, 0.375, 0] },
+      // Beyaz kuyruk altı ve kahverengi üst kuyruk
+      { geo: GEO.prism, color: white, s: [0.09, 0.11, 0.14], p: [-0.29, 0.43, 0], rotZ: 0.3 },
+      { geo: GEO.pyramid, color: hideDark, s: [0.05, 0.08, 0.06], p: [-0.31, 0.51, 0], rotZ: 0.7 },
+      // Uzun, öne eğimli boyun
+      { geo: GEO.cyl6, color: hide, s: [0.11, 0.29, 0.105], p: [0.24, 0.49, 0], rotZ: -0.36 },
+      // Baş ve incelen burun
+      { geo: GEO.box, color: hide, s: [0.15, 0.1, 0.1], p: [0.35, 0.71, 0], rotZ: -0.14 },
+      { geo: GEO.cone4, color: hideDark, s: [0.07, 0.11, 0.07], p: [0.41, 0.74, 0], rotZ: -Math.PI / 2 - 0.12 },
+      // Dik kulaklar
+      { geo: GEO.pyramid, color: hideDark, s: [0.036, 0.09, 0.042], p: [0.31, 0.8, 0.065], rotX: 0.55, rotZ: 0.2 },
+      { geo: GEO.pyramid, color: hideDark, s: [0.036, 0.09, 0.042], p: [0.31, 0.8, -0.065], rotX: -0.55, rotZ: 0.2 },
+      // Dallı boynuzlar (ana gövde + ikişer çatal uç)
+      { geo: GEO.box, color: antler, s: [0.022, 0.21, 0.022], p: [0.33, 0.8, 0.045], rotX: 0.32, rotZ: 0.18 },
+      { geo: GEO.box, color: antler, s: [0.022, 0.21, 0.022], p: [0.33, 0.8, -0.045], rotX: -0.32, rotZ: 0.18 },
+      { geo: GEO.cone4, color: antler, s: [0.022, 0.11, 0.022], p: [0.32, 0.88, 0.07], rotZ: -0.75, rotX: 0.25 },
+      { geo: GEO.cone4, color: antler, s: [0.022, 0.11, 0.022], p: [0.32, 0.88, -0.07], rotZ: -0.75, rotX: -0.25 },
+      { geo: GEO.cone4, color: antler, s: [0.02, 0.095, 0.02], p: [0.29, 0.96, 0.1], rotZ: -0.2, rotX: 0.45 },
+      { geo: GEO.cone4, color: antler, s: [0.02, 0.095, 0.02], p: [0.29, 0.96, -0.1], rotZ: -0.2, rotX: -0.45 },
     ]),
-    leg: leg(dark, 0.05, 0.4),
-    hips: quad(0.2, 0.08, 0.4),
+    leg: hoofedLeg(hideDark, hoof, 0.046, 0.4, 0.085),
+    hips: quad(0.19, 0.19, 0.068, 0.4),
   };
 }
 
-function rabbit(): AnimalModel {
-  const fur = 0x8a7a68;
-  return {
-    body: coloredMerge([
-      { geo: GEO.ico, color: fur, s: [0.2, 0.14, 0.13], p: [0, 0.03, 0] },
-      { geo: GEO.ico, color: fur, s: [0.1, 0.1, 0.1], p: [0.1, 0.11, 0] },
-      { geo: GEO.box, color: fur, s: [0.02, 0.1, 0.03], p: [0.09, 0.21, 0.025] },
-      { geo: GEO.box, color: fur, s: [0.02, 0.1, 0.03], p: [0.09, 0.21, -0.025] },
-      { geo: GEO.ico, color: 0xf0ece4, s: [0.05, 0.05, 0.05], p: [-0.1, 0.07, 0] },
-    ]),
-    // Tavşan yürümez, sıçrar: kısa ön ve arka ayaklar.
-    leg: leg(fur, 0.035, 0.03),
-    hips: quad(0.06, 0.04, 0.03),
-  };
-}
-
+/** Yaban domuzu: koyu kıllı, omuzları iri, dik sırt yelesi ve kıvrık fildişi dişler. */
 function boar(): AnimalModel {
-  const fur = 0x4a3a2e;
-  const dark = 0x2a201a;
+  const fur = 0x4c3c30;
+  const dark = 0x2c221b;
+  const mane = 0x221a15;
+  const tusk = 0xf0e8d4;
   return {
     body: coloredMerge([
-      { geo: GEO.ico, color: fur, s: [0.6, 0.36, 0.34], p: [0, 0.14, 0] },
-      { geo: GEO.box, color: dark, s: [0.4, 0.08, 0.06], p: [0, 0.36, 0] },
-      { geo: GEO.box, color: fur, s: [0.2, 0.2, 0.2], p: [0.34, 0.2, 0] },
-      { geo: GEO.box, color: dark, s: [0.08, 0.08, 0.12], p: [0.46, 0.16, 0] },
-      { geo: GEO.box, color: 0xeee8d8, s: [0.02, 0.06, 0.02], p: [0.46, 0.2, 0.07] },
-      { geo: GEO.box, color: 0xeee8d8, s: [0.02, 0.06, 0.02], p: [0.46, 0.2, -0.07] },
+      // Omuzu yüksek koyu gövde
+      { geo: GEO.ico, color: fur, s: [0.58, 0.36, 0.34], p: [0.02, 0.14, 0] },
+      // Kıllı sırt yelesi (üç dişli sırt şeridi)
+      { geo: GEO.prism, color: mane, s: [0.16, 0.085, 0.06], p: [0.14, 0.44, 0], rotZ: -0.08 },
+      { geo: GEO.prism, color: mane, s: [0.17, 0.08, 0.055], p: [-0.01, 0.45, 0] },
+      { geo: GEO.prism, color: mane, s: [0.14, 0.065, 0.05], p: [-0.15, 0.42, 0], rotZ: 0.12 },
+      // Ağır baş ve uzun yaban domuzu burnu
+      { geo: GEO.box, color: fur, s: [0.2, 0.19, 0.19], p: [0.33, 0.19, 0], rotZ: -0.18 },
+      { geo: GEO.cone4, color: dark, s: [0.11, 0.13, 0.12], p: [0.41, 0.22, 0], rotZ: -Math.PI / 2 - 0.12 },
+      // Yukarı kıvrık dişler
+      { geo: GEO.cone4, color: tusk, s: [0.026, 0.095, 0.026], p: [0.44, 0.19, 0.065], rotZ: -0.35, rotX: 0.3 },
+      { geo: GEO.cone4, color: tusk, s: [0.026, 0.095, 0.026], p: [0.44, 0.19, -0.065], rotZ: -0.35, rotX: -0.3 },
+      // Sivri kulaklar
+      { geo: GEO.pyramid, color: dark, s: [0.05, 0.08, 0.045], p: [0.31, 0.36, 0.075], rotX: 0.3 },
+      { geo: GEO.pyramid, color: dark, s: [0.05, 0.08, 0.045], p: [0.31, 0.36, -0.075], rotX: -0.3 },
+      // Kısa koyu kuyruk
+      { geo: GEO.box, color: dark, s: [0.032, 0.11, 0.032], p: [-0.29, 0.22, 0], rotZ: 0.35 },
     ]),
-    leg: leg(dark, 0.07, 0.14),
-    hips: quad(0.17, 0.1, 0.14),
+    leg: hoofedLeg(dark, mane, 0.066, 0.15, 0.08),
+    hips: quad(0.155, 0.155, 0.084, 0.15),
   };
 }
 
+/** Tavşan: küçük, uzun kulaklı, kabarık beyaz kuyruklu ve sıçramaya uygun kısa ayaklı. */
+function rabbit(): AnimalModel {
+  const fur = 0x8c7b68;
+  const furDark = 0x766654;
+  const chest = 0xc6baa6;
+  const tail = 0xf4f0e8;
+  const nose = 0xd89894;
+  return {
+    body: coloredMerge([
+      // Kambur yumuşak gövde ve açık göğüs
+      { geo: GEO.ico, color: fur, s: [0.21, 0.145, 0.14], p: [0, 0.03, 0] },
+      { geo: GEO.ico, color: chest, s: [0.125, 0.095, 0.11], p: [0.05, 0.028, 0] },
+      // Baş ve burun
+      { geo: GEO.ico, color: fur, s: [0.105, 0.1, 0.1], p: [0.105, 0.105, 0] },
+      { geo: GEO.box, color: nose, s: [0.02, 0.018, 0.02], p: [0.155, 0.142, 0] },
+      // Uzun kulaklar
+      { geo: GEO.cone4, color: furDark, s: [0.024, 0.12, 0.034], p: [0.095, 0.185, 0.026], rotZ: 0.22, rotX: 0.14 },
+      { geo: GEO.cone4, color: furDark, s: [0.024, 0.12, 0.034], p: [0.095, 0.185, -0.026], rotZ: 0.22, rotX: -0.14 },
+      // Kabarık beyaz kuyruk
+      { geo: GEO.ico, color: tail, s: [0.065, 0.065, 0.065], p: [-0.11, 0.065, 0] },
+    ]),
+    // Tavşan sıçrar: kısa ayaklar (üst ucu gövdeye gömülü, 12 üçgen)
+    leg: coloredMerge([{ geo: GEO.box, color: furDark, s: [0.038, 0.068, 0.034], p: [0.005, -0.035, 0] }]),
+    hips: quad(0.055, 0.06, 0.036, 0.035),
+  };
+}
+
+/** Sıçrayan balık: orijin gövde ortası, +x baş; gümüşi gövde, sırt/karın yüzgeci ve çatal kuyruk. */
 function fish(): THREE.BufferGeometry {
   return coloredMerge([
-    { geo: GEO.ico, color: 0xb8c4cc, s: [0.26, 0.09, 0.07], p: [0, 0, 0] },
-    { geo: GEO.pyramid, color: 0x8894a0, s: [0.1, 0.08, 0.02], p: [-0.16, -0.03, 0], rotZ: Math.PI / 2 },
+    // Gümüşi-mavi gövde (dikeyde y = 0 merkezli)
+    { geo: GEO.ico, color: 0x9eb8c6, s: [0.27, 0.095, 0.065], p: [0, -0.047, 0] },
+    // Sırt ve karın yüzgeçleri
+    { geo: GEO.prism, color: 0x647f92, s: [0.095, 0.042, 0.014], p: [-0.01, 0.032, 0] },
+    { geo: GEO.prism, color: 0x7e99aa, s: [0.065, 0.03, 0.012], p: [-0.03, -0.032, 0], rotX: Math.PI },
+    // Çatal kuyruk yüzgeci
+    { geo: GEO.pyramid, color: 0x6b8496, s: [0.055, 0.095, 0.018], p: [-0.115, 0.012, 0], rotZ: Math.PI / 2 - 0.35 },
+    { geo: GEO.pyramid, color: 0x6b8496, s: [0.055, 0.095, 0.018], p: [-0.115, -0.012, 0], rotZ: Math.PI / 2 + 0.35 },
   ]);
 }
 
@@ -186,29 +321,119 @@ export function animalModels(): AnimalModels {
 
 // ---------- Harita nesneleri ----------
 
+/**
+ * Böğürtlen öbekleri (72 üçgen ≤ 80): `bushModels()[2]` çalısının dış yüzeyine serpilir.
+ * Alt öbek (merkez y=0,19; r≈0,29) ve üst öbek (merkez x=0,08, y=0,28, z=0,04; r≈0,21) üstüne oturur.
+ */
 function berries(): THREE.BufferGeometry {
-  // Çalının üstüne serpilen koyu kırmızı meyve öbekleri.
-  const dot = (x: number, y: number, z: number): Part => ({ geo: GEO.pyramid, color: 0x6a1838, s: [0.09, 0.08, 0.09], p: [x, y, z] });
-  return coloredMerge([dot(0.2, 0.22, 0.12), dot(-0.18, 0.2, 0.1), dot(0.04, 0.34, -0.12), dot(-0.06, 0.26, -0.2), dot(0.16, 0.12, -0.18)]);
+  const b1 = 0x5c1438;
+  const b2 = 0x7a1c46;
+  const b3 = 0x48102e;
+  const dot = (x: number, y: number, z: number, color: number, s = 0.088, rotY = 0): Part => ({
+    geo: GEO.pyramid,
+    color,
+    s: [s, s * 0.9, s],
+    p: [x, y, z],
+    rotY,
+  });
+  return coloredMerge([
+    dot(0.25, 0.19, 0.14, b1, 0.092, 0.2),
+    dot(-0.24, 0.18, 0.13, b2, 0.088, 1.1),
+    dot(0.21, 0.16, -0.18, b3, 0.086, 2.0),
+    dot(-0.22, 0.21, -0.15, b1, 0.09, 0.6),
+    dot(0.02, 0.22, 0.26, b2, 0.088, 1.7),
+    dot(-0.04, 0.15, -0.26, b3, 0.084, 2.5),
+    dot(0.2, 0.34, 0.14, b2, 0.088, 0.9),
+    dot(-0.06, 0.36, 0.1, b1, 0.09, 1.4),
+    dot(0.1, 0.39, -0.09, b2, 0.086, 2.2),
+  ]);
 }
 
+/**
+ * Kırmızı elmalar (140 üçgen ≤ 150): `broadleafModels()[0]` (meşe) tacının dış öbeklerine yayılır.
+ * `wild-view.ts` ağaçla aynı 0,75 ölçeği uygular; koordinatlar meşe tacının kendi uzayındadır.
+ */
 function apples(): THREE.BufferGeometry {
-  const a = (x: number, y: number, z: number): Part => ({ geo: GEO.ico, color: 0xc0342a, s: [0.12, 0.12, 0.12], p: [x, y, z] });
-  return coloredMerge([a(0.35, 1.25, 0.1), a(-0.3, 1.35, 0.2), a(0.1, 1.55, -0.3), a(-0.15, 1.1, -0.32), a(0.28, 1.45, 0.3), a(-0.38, 1.2, -0.05)]);
+  const red1 = 0xc63228;
+  const red2 = 0xd84632;
+  const red3 = 0xb82c24;
+  const a = (x: number, y: number, z: number, color: number, s = 0.13): Part => ({
+    geo: GEO.ico,
+    color,
+    s: [s, s * 0.96, s],
+    p: [x, y, z],
+  });
+  return coloredMerge([
+    a(-0.56, 1.1, 0.38, red1, 0.135),
+    a(0.56, 1.2, -0.34, red2, 0.13),
+    a(0.34, 0.88, 0.28, red3, 0.125),
+    a(-0.28, 0.86, -0.34, red1, 0.13),
+    a(0.12, 1.54, 0.36, red2, 0.135),
+    a(-0.28, 1.52, -0.24, red3, 0.125),
+    a(0.32, 1.6, 0.06, red1, 0.13),
+  ]);
 }
 
+/**
+ * Orman mantarı öbeği (120 üçgen ≤ 150): 4 farklı boyda hafif eğik mantar.
+ * Şapka basık `ico` (20 üçgen) + sap `cone4` (10 üçgen) = mantar başına 30 üçgen.
+ */
 function mushrooms(): THREE.BufferGeometry {
-  const m = (x: number, z: number, k: number): Part[] => [
-    { geo: GEO.cyl6, color: 0xe8dcc0, s: [0.05 * k, 0.1 * k, 0.05 * k], p: [x, 0, z] },
-    { geo: GEO.dome, color: 0x9a5a2c, s: [0.2 * k, 0.1 * k, 0.2 * k], p: [x, 0.09 * k, z] },
+  const stem = 0xeadec4;
+  const m = (x: number, z: number, k: number, capColor: number, tiltX: number, tiltZ: number): Part[] => [
+    { geo: GEO.cone4, color: stem, s: [0.06 * k, 0.12 * k, 0.06 * k], p: [x, 0, z], rotX: tiltX, rotZ: tiltZ },
+    { geo: GEO.ico, color: capColor, s: [0.21 * k, 0.105 * k, 0.21 * k], p: [x - tiltZ * 0.08 * k, 0.085 * k, z + tiltX * 0.08 * k], rotX: tiltX, rotZ: tiltZ },
   ];
-  return coloredMerge([...m(0, 0, 1), ...m(0.18, 0.12, 0.7), ...m(-0.14, 0.16, 0.8)]);
+  return coloredMerge([
+    ...m(0, 0, 1.0, 0x9c5a2c, 0.05, -0.06),
+    ...m(0.17, 0.11, 0.76, 0xb26d38, -0.12, -0.14),
+    ...m(-0.15, 0.14, 0.84, 0x864a24, 0.14, 0.12),
+    ...m(0.05, -0.16, 0.62, 0xc27c42, -0.16, 0.08),
+  ]);
 }
 
+/**
+ * Şifalı ot öbeği (116 üçgen ≤ 120): dışa açılan adaçayı/lavanta yeşili yapraklar ve mor çiçek başakları.
+ */
 function herbs(): THREE.BufferGeometry {
-  const leaf = (x: number, z: number, r: number): Part => ({ geo: GEO.cone4, color: 0x4f7a34, s: [0.12, 0.2, 0.12], p: [x, 0, z], rotY: r });
-  const bloom = (x: number, z: number): Part => ({ geo: GEO.ico, color: 0x9a6ad0, s: [0.08, 0.08, 0.08], p: [x, 0.18, z] });
-  return coloredMerge([leaf(0, 0, 0), leaf(0.14, 0.08, 1), leaf(-0.12, 0.1, 2), leaf(0.04, -0.14, 3), bloom(0, 0), bloom(0.14, 0.08), bloom(-0.12, 0.1)]);
+  const leaf1 = 0x4b7838;
+  const leaf2 = 0x5c8a44;
+  const bloom1 = 0x8e5ec8;
+  const bloom2 = 0xa676de;
+  const bloom3 = 0x7a4cb6;
+  const stalk = (x: number, z: number, h: number, color: number, rotX: number, rotZ: number): Part => ({
+    geo: GEO.cone4,
+    color,
+    s: [0.095, h, 0.095],
+    p: [x, 0, z],
+    rotX,
+    rotZ,
+  });
+  const spike = (x: number, y: number, z: number, color: number, s: number, rotX: number, rotZ: number): Part => ({
+    geo: GEO.cone4,
+    color,
+    s: [s, s * 1.45, s],
+    p: [x, y, z],
+    rotX,
+    rotZ,
+  });
+  return coloredMerge([
+    // 5 yapraklı sap (50 üçgen)
+    stalk(0, 0, 0.24, leaf1, 0.04, -0.04),
+    stalk(0.11, 0.07, 0.21, leaf2, 0.18, -0.22),
+    stalk(-0.11, 0.08, 0.22, leaf1, 0.2, 0.22),
+    stalk(0.06, -0.11, 0.2, leaf2, -0.22, -0.15),
+    stalk(-0.08, -0.09, 0.19, leaf1, -0.18, 0.2),
+    // 5 mor çiçek başağı (50 üçgen)
+    spike(0.01, 0.21, 0.01, bloom1, 0.078, 0.04, -0.04),
+    spike(0.15, 0.18, 0.1, bloom2, 0.072, 0.18, -0.22),
+    spike(-0.15, 0.19, 0.11, bloom3, 0.074, 0.2, 0.22),
+    spike(0.09, 0.17, -0.14, bloom2, 0.068, -0.22, -0.15),
+    spike(-0.11, 0.16, -0.12, bloom1, 0.068, -0.18, 0.2),
+    // 2 yan tomurcuk (16 üçgen)
+    { geo: GEO.pyramid, color: bloom2, s: [0.055, 0.065, 0.055], p: [0.06, 0.15, 0.14], rotX: 0.35 },
+    { geo: GEO.pyramid, color: bloom3, s: [0.055, 0.065, 0.055], p: [-0.03, 0.14, -0.14], rotX: -0.35 },
+  ]);
 }
 
 export function wildModels(): WildModels {

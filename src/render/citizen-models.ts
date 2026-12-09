@@ -140,6 +140,12 @@ function mergeAll(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
 
 const SKIN = 0xe8c49e;
 const SKIN_DARK = 0xd6ac82;
+const EYE = 0x261e18;
+const MOUTH = 0xbd8468;
+/** Yumuşak gölgeli oval kafa (64 üçgen, tabanı y = 0'da). */
+const SMOOTH_HEAD = new THREE.SphereGeometry(0.5, 8, 5).translate(0, 0.5, 0);
+/** Yüz ayrıntıları (göz, kaş, ağız) için +x yönüne bakan 2 üçgenli düzlem. */
+const FACE_QUAD = new THREE.PlaneGeometry(1, 1).rotateY(Math.PI / 2);
 const LINEN = 0xebe3d3;
 const APRON = 0xf0e9da;
 const SCARF = 0xefe7d6;
@@ -201,89 +207,102 @@ function skirt(): THREE.BufferGeometry {
 
 /**
  * Baş: orijin boyun (y = RIG.neck).
- * Her görünüm uzaktan siluetiyle ayırt edilir:
- *  - man: yün köylü başlığı + saç
- *  - woman: keten başörtüsü + ense topuzu
- *  - boy: iri çocuk başı + dağınık perçemli saç
- *  - girl: iri çocuk başı + iki yan örgü + saç bandı
- *  - oldMan: kel tepe + yan/arka gri saç + uzun gri sakal ve bıyık
- *  - oldWoman: boynu saran geniş yaşlı başörtüsü + alın saçı
+ * Yumuşak gölgeli oval kafa, göz, kaş, burun ve görünüme özgü saç/başlık silueti.
  */
 function head(look: Look): THREE.BufferGeometry {
   const child = look === 'boy' || look === 'girl';
   const k = child ? 1.2 : 1;
+  const coveredEars = look === 'woman' || look === 'oldWoman';
 
-  // Ortak boyun, kafa ve burun
+  // Ortak boyun, yumuşak oval kafa, gözler, kaşlar ve burun
   const parts: Part[] = [
-    { geo: GEO.box, color: SKIN_DARK, s: [0.06 * k, 0.04 * k, 0.06 * k], p: [0, -0.025 * k, 0] },
-    { geo: GEO.ico, color: SKIN, s: [0.15 * k, 0.16 * k, 0.15 * k], p: [0, 0.005 * k, 0] },
-    { geo: GEO.pyramid, color: SKIN_DARK, s: [0.028 * k, 0.03 * k, 0.024 * k], p: [0.075 * k, 0.065 * k, 0], rotZ: -Math.PI / 2 },
+    { geo: GEO.box, color: SKIN_DARK, s: [0.058 * k, 0.04 * k, 0.058 * k], p: [0, -0.025 * k, 0] },
+    { geo: SMOOTH_HEAD, color: SKIN, s: [0.145 * k, 0.165 * k, 0.14 * k], p: [0, 0.005 * k, 0] },
+    // Gözler (yüz eğimine paralel)
+    { geo: FACE_QUAD, color: EYE, s: [1, 0.015 * k, 0.016 * k], p: [0.0635 * k, 0.088 * k, 0.026 * k], rotY: -0.38 },
+    { geo: FACE_QUAD, color: EYE, s: [1, 0.015 * k, 0.016 * k], p: [0.0635 * k, 0.088 * k, -0.026 * k], rotY: 0.38 },
+    // Kaşlar (saç rengiyle uyumlu)
+    { geo: FACE_QUAD, color: 0xeae6de, s: [1, 0.009 * k, 0.025 * k], p: [0.062 * k, 0.106 * k, 0.026 * k], rotY: -0.38, tint: 1 },
+    { geo: FACE_QUAD, color: 0xeae6de, s: [1, 0.009 * k, 0.025 * k], p: [0.062 * k, 0.106 * k, -0.026 * k], rotY: 0.38, tint: 1 },
+    // Yumuşak burun
+    { geo: GEO.box, color: SKIN_DARK, s: [0.02 * k, 0.022 * k, 0.015 * k], p: [0.068 * k, 0.063 * k, 0] },
   ];
+
+  // Ağız (yaşlı erkekte bıyık altında kalacağı için eklenmez)
+  if (look !== 'oldMan') {
+    parts.push({ geo: FACE_QUAD, color: MOUTH, s: [1, 0.007 * k, 0.022 * k], p: [0.061 * k, 0.044 * k, 0] });
+  }
+
+  // Başörtüsü takmayan görünümlerde kulaklar
+  if (!coveredEars) {
+    parts.push(
+      { geo: GEO.box, color: SKIN_DARK, s: [0.018 * k, 0.026 * k, 0.015 * k], p: [-0.004 * k, 0.072 * k, 0.069 * k] },
+      { geo: GEO.box, color: SKIN_DARK, s: [0.018 * k, 0.026 * k, 0.015 * k], p: [-0.004 * k, 0.072 * k, -0.069 * k] },
+    );
+  }
 
   switch (look) {
     case 'man':
       parts.push(
-        // Yan ve ense saçı
-        { geo: GEO.cyl6, color: 0xffffff, s: [0.155, 0.09, 0.16], p: [-0.015, 0.04, 0], tint: 1 },
-        // Yün köylü başlığı (hafif geriye yatık)
-        { geo: GEO.cyl6, color: CAP_WOOL, s: [0.19, 0.055, 0.19], p: [-0.01, 0.13, 0], rotZ: 0.14 },
-        { geo: GEO.cone4, color: CAP_WOOL, s: [0.17, 0.035, 0.17], p: [-0.015, 0.175, 0], rotZ: 0.14 },
+        // Yanakları kapatmadan şakak ve enseyi saran saç
+        { geo: GEO.cyl6, color: 0xffffff, s: [0.132, 0.085, 0.154], p: [-0.026, 0.058, 0], tint: 1 },
+        // Yün köylü başlığı
+        { geo: GEO.cyl6, color: CAP_WOOL, s: [0.175, 0.05, 0.175], p: [-0.01, 0.135, 0], rotZ: 0.14 },
+        { geo: GEO.cone4, color: CAP_WOOL, s: [0.16, 0.032, 0.16], p: [-0.014, 0.176, 0], rotZ: 0.14 },
       );
       break;
 
     case 'woman':
       parts.push(
-        // Alın saçı ve ense topuzu
-        { geo: GEO.box, color: 0xffffff, s: [0.03, 0.025, 0.12], p: [0.062, 0.135, 0], tint: 1 },
-        { geo: GEO.ico, color: 0xf2eee6, s: [0.08, 0.08, 0.085], p: [-0.085, 0.03, 0], tint: 1 },
-        // Keten başörtüsü (üst ve ense sarkıntısı)
-        { geo: GEO.cyl6, color: SCARF, s: [0.175, 0.105, 0.185], p: [-0.015, 0.075, 0], rotZ: 0.15 },
-        { geo: GEO.prism, color: SCARF, s: [0.08, 0.13, 0.16], p: [-0.075, -0.02, 0], rotZ: 0.2 },
+        // Başörtüsünün altından hafifçe görünen alın saçı ve ense topuzu
+        { geo: GEO.box, color: 0xffffff, s: [0.04, 0.026, 0.105], p: [0.034, 0.118, 0], tint: 1 },
+        { geo: GEO.ico, color: 0xf2eee6, s: [0.075, 0.075, 0.08], p: [-0.082, 0.045, 0], tint: 1 },
+        // Alnı açık bırakan keten başörtüsü
+        { geo: GEO.cyl6, color: SCARF, s: [0.168, 0.095, 0.176], p: [-0.022, 0.088, 0], rotZ: 0.18 },
+        { geo: GEO.prism, color: SCARF, s: [0.075, 0.125, 0.155], p: [-0.074, -0.015, 0], rotZ: 0.2 },
       );
       break;
 
     case 'boy':
       parts.push(
-        // Gür çocuk saçı
-        { geo: GEO.ico, color: 0xffffff, s: [0.175 * k, 0.12 * k, 0.175 * k], p: [-0.01 * k, 0.075 * k, 0], tint: 1 },
-        { geo: GEO.box, color: 0xf2eee6, s: [0.07 * k, 0.09 * k, 0.145 * k], p: [-0.055 * k, 0.035 * k, 0], tint: 1 },
-        // Öne düşen hareketli perçem
-        { geo: GEO.cone4, color: 0xffffff, s: [0.06 * k, 0.055 * k, 0.07 * k], p: [0.06 * k, 0.135 * k, 0], rotZ: -0.6, tint: 1 },
+        // Alnı açık bırakan gür çocuk saçı
+        { geo: GEO.ico, color: 0xffffff, s: [0.162 * k, 0.1 * k, 0.164 * k], p: [-0.016 * k, 0.092 * k, 0], tint: 1 },
+        { geo: GEO.box, color: 0xf2eee6, s: [0.06 * k, 0.085 * k, 0.136 * k], p: [-0.052 * k, 0.042 * k, 0], tint: 1 },
+        // Öne düşen perçem
+        { geo: GEO.cone4, color: 0xffffff, s: [0.052 * k, 0.048 * k, 0.062 * k], p: [0.052 * k, 0.145 * k, 0], rotZ: -0.65, tint: 1 },
       );
       break;
 
     case 'girl':
       parts.push(
         // Saç tepesi
-        { geo: GEO.ico, color: 0xffffff, s: [0.175 * k, 0.125 * k, 0.175 * k], p: [-0.01 * k, 0.075 * k, 0], tint: 1 },
-        // Sağ ve sol örgüler / atkuyrukları
-        { geo: GEO.cone4, color: 0xf4f0e8, s: [0.065 * k, 0.13 * k, 0.065 * k], p: [-0.015 * k, 0.095 * k, 0.09 * k], rotZ: Math.PI, rotX: -0.22, tint: 1 },
-        { geo: GEO.cone4, color: 0xf4f0e8, s: [0.065 * k, 0.13 * k, 0.065 * k], p: [-0.015 * k, 0.095 * k, -0.09 * k], rotZ: Math.PI, rotX: 0.22, tint: 1 },
+        { geo: GEO.ico, color: 0xffffff, s: [0.162 * k, 0.105 * k, 0.164 * k], p: [-0.016 * k, 0.092 * k, 0], tint: 1 },
+        // Sağ ve sol örgüler
+        { geo: GEO.cone4, color: 0xf4f0e8, s: [0.06 * k, 0.125 * k, 0.06 * k], p: [-0.015 * k, 0.098 * k, 0.086 * k], rotZ: Math.PI, rotX: -0.22, tint: 1 },
+        { geo: GEO.cone4, color: 0xf4f0e8, s: [0.06 * k, 0.125 * k, 0.06 * k], p: [-0.015 * k, 0.098 * k, -0.086 * k], rotZ: Math.PI, rotX: 0.22, tint: 1 },
         // Renkli saç kurdelesi
-        { geo: GEO.box, color: RIBBON, s: [0.035 * k, 0.03 * k, 0.18 * k], p: [0.005 * k, 0.145 * k, 0] },
+        { geo: GEO.box, color: RIBBON, s: [0.03 * k, 0.026 * k, 0.168 * k], p: [0.002 * k, 0.152 * k, 0] },
       );
       break;
 
     case 'oldMan':
       parts.push(
         // Tepe açık, yan ve ensede gri saç çemberi
-        { geo: GEO.cyl6, color: 0xffffff, s: [0.165, 0.065, 0.175], p: [-0.018, 0.055, 0], tint: 1 },
-        // Gür kaşlar
-        { geo: GEO.box, color: 0xffffff, s: [0.025, 0.018, 0.09], p: [0.07, 0.095, 0], tint: 1 },
+        { geo: GEO.cyl6, color: 0xffffff, s: [0.142, 0.062, 0.162], p: [-0.026, 0.062, 0], tint: 1 },
         // Bıyık ve uzun kır sakal
-        { geo: GEO.box, color: 0xf5f2ec, s: [0.045, 0.035, 0.1], p: [0.072, 0.035, 0], tint: 1 },
-        { geo: GEO.cone4, color: 0xffffff, s: [0.095, 0.14, 0.11], p: [0.058, 0.05, 0], rotZ: Math.PI + 0.15, tint: 1 },
+        { geo: GEO.box, color: 0xf5f2ec, s: [0.032, 0.024, 0.082], p: [0.063, 0.042, 0], tint: 1 },
+        { geo: GEO.cone4, color: 0xffffff, s: [0.088, 0.125, 0.102], p: [0.048, 0.048, 0], rotZ: Math.PI + 0.18, tint: 1 },
       );
       break;
 
     case 'oldWoman':
       parts.push(
         // Alında gri saç çizgisi
-        { geo: GEO.box, color: 0xffffff, s: [0.03, 0.025, 0.11], p: [0.062, 0.135, 0], tint: 1 },
-        // Baş ve çeneyi saran geniş başörtüsü / yemeni
-        { geo: GEO.ico, color: SCARF_ELDER, s: [0.19, 0.165, 0.195], p: [-0.018, 0.02, 0] },
-        { geo: GEO.cyl6, color: SCARF_ELDER, s: [0.14, 0.06, 0.16], p: [-0.01, -0.025, 0] },
-        { geo: GEO.prism, color: SCARF_ELDER, s: [0.09, 0.14, 0.17], p: [-0.08, -0.04, 0], rotZ: 0.25 },
+        { geo: GEO.box, color: 0xffffff, s: [0.036, 0.022, 0.096], p: [0.032, 0.118, 0], tint: 1 },
+        // Yüzü açık bırakan geniş yaşlı başörtüsü ve boyun sargısı
+        { geo: GEO.ico, color: SCARF_ELDER, s: [0.172, 0.15, 0.18], p: [-0.032, 0.032, 0] },
+        { geo: GEO.cyl6, color: SCARF_ELDER, s: [0.132, 0.052, 0.152], p: [-0.01, -0.022, 0] },
+        { geo: GEO.prism, color: SCARF_ELDER, s: [0.085, 0.135, 0.162], p: [-0.08, -0.035, 0], rotZ: 0.25 },
       );
       break;
   }

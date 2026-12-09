@@ -216,8 +216,10 @@ const CARRY_ARMS: Record<Carry, CarryHold> = {
 /** Parça matrisleri: hepsi dünya koordinatında, `pose` her çağrıda yeniden yazar. */
 export class CitizenRig {
   readonly torso = new THREE.Matrix4();
-  /** Bacak tabanı: etek ve el arabası buna bağlıdır (eğilmez, zıplamaz). */
+  /** Bacak tabanı: el arabası buna bağlıdır (eğilmez, zıplamaz). */
   readonly base = new THREE.Matrix4();
+  /** Kadın eteği: yürürken yerden kesilmeden adım ritmiyle hafifçe salınır. */
+  readonly skirt = new THREE.Matrix4();
   readonly head = new THREE.Matrix4();
   readonly armR = new THREE.Matrix4();
   readonly armL = new THREE.Matrix4();
@@ -237,8 +239,8 @@ export class CitizenRig {
       ? workStance(input.act!, input.work)
       : { armR: 0, armL: 0, armRIn: 0, armLIn: 0, bend: 0, twist: 0, grip: 0 };
 
-    // Bacaklar ve serbest kollar yürürken karşılıklı sallanır.
-    const sw = input.walking ? Math.sin(input.step) * (app.elder ? 0.35 : 0.48) : 0;
+    // Bacak salınımı yetişkin adım boyuyla (ADULT_STRIDE ≈ 0,26) uyumludur.
+    const sw = input.walking ? Math.sin(input.step) * (app.elder ? 0.44 : 0.58) : 0;
     let armR = s.armR;
     let armL = s.armL;
     let armRIn = s.armRIn;
@@ -260,7 +262,17 @@ export class CitizenRig {
 
     // Zıplama yerine yalnızca gövdede çok hafif adım esnemesi ve yan ağırlık aktarımı.
     const walkBob = input.walking ? (1 - Math.cos(input.step * 2)) * 0.008 : 0;
-    const sway = input.walking ? Math.sin(input.step) * 0.032 : 0;
+    const sway = input.walking ? Math.sin(input.step) * 0.036 : 0;
+
+    // Etek: kalçadan çok hafif yan/ileri adım salınımı (kayma hissini kırar, zıplamaz).
+    this.skirt.copy(base);
+    if (input.walking) {
+      this.skirt
+        .multiply(t.makeTranslation(0, RIG.hip, 0))
+        .multiply(r.makeRotationX(sway * 0.75))
+        .multiply(r.makeRotationZ(Math.sin(input.step) * 0.045))
+        .multiply(t.makeTranslation(0, -RIG.hip, 0));
+    }
 
     // Gövde kalçadan öne eğilir, gerekirse döner ve yürürken hafifçe esner.
     this.torso.copy(base);

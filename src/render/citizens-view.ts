@@ -24,6 +24,10 @@ const CAPACITY = 2048;
 /** Çarpışma: bu yakınlıktaki (karo) yürüyen köylüler yana kayar; en fazla kayma. */
 const PERSONAL_SPACE = 0.42;
 const MAX_SIDESTEP = 0.3;
+/** Yetişkin bir köylünün tek adımda (π radyan) kat ettiği fiziksel mesafe (karo). */
+const ADULT_STRIDE = 0.26;
+/** Yaşlının adımı: bacağı daha az açılır (citizen-rig: 0,44 / 0,58), adımı da o oranda kısa. */
+const ELDER_STRIDE = 0.2;
 
 /** Bir köylünün ekrandaki hâli (simülasyondan türetilir, durumda saklanmaz). */
 interface View {
@@ -218,7 +222,6 @@ export class CitizensView {
     v.hidden = false;
     v.working = false;
     v.walking = true;
-    v.bob += gameDt * 8.5;
     if (v.pathFor !== depart && this.pathBudget > 0) {
       this.pathBudget--;
       v.pathFor = depart;
@@ -247,7 +250,12 @@ export class CitizensView {
     }
     const dx = nx - v.x;
     const dz = nz - v.z;
-    if (dx * dx + dz * dz > 1e-6) this.turnTo(v, Math.atan2(-dz, dx), gameDt);
+    const moved = Math.hypot(dx, dz);
+    if (moved > 1e-4) {
+      this.turnTo(v, Math.atan2(-dz, dx), gameDt);
+      // Adım evresi kat edilen gerçek mesafeye bağlı ilerler (kaymayı önler).
+      v.bob += (Math.min(moved, 0.6) * Math.PI) / ADULT_STRIDE;
+    }
     v.x = nx;
     v.z = nz;
   }
@@ -337,10 +345,10 @@ export class CitizensView {
       this.q.setFromAxisAngle(this.up, a.heading);
       this.s.setScalar(app.scale);
       this.base.compose(this.p, this.q, this.s);
-      rig.pose(this.base, app, { walking, step: a.bob, act, work: a.work, carry, barrow });
+      rig.pose(this.base, app, { walking, step: (app.elder ? (a.bob * ADULT_STRIDE) / ELDER_STRIDE : a.bob) / app.scale, act, work: a.work, carry, barrow });
 
       this.torsos[app.torso].add(rig.torso, app.cloth);
-      if (app.torso === 'female') this.skirts.add(rig.base, app.cloth);
+      if (app.torso === 'female') this.skirts.add(rig.skirt, app.cloth);
       this.heads[app.look].add(rig.head, app.hair);
       this.armsR.add(rig.armR, app.cloth);
       this.armsL.add(rig.armL, app.cloth);
@@ -384,6 +392,7 @@ class Batch {
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
   }
 }
+
 /** Yol boyunca biriken yürüme maliyeti (pathfinding.ts ile aynı kural: yol, patika, engel). */
 function cumulative(path: Tile[], grids: Grids, walk: WalkGrid | undefined): number[] {
   const out = [0];
