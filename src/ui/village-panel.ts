@@ -1,8 +1,8 @@
 import { BUILDINGS } from '../data/buildings';
 import { AGE_ADULT, AGE_CHILD, AGE_ELDER, AGE_RETIRE, AGE_WORK } from '../data/population';
 import { t } from '../i18n';
-import { ageOf, findBuilding, findCitizen, housingCapacity } from '../sim/queries';
-import { DEATH_CAUSES, type Citizen, type GameState } from '../sim/state';
+import { ageOf, findBuilding, findCitizen, householdHead, housingCapacity } from '../sim/queries';
+import { DEATH_CAUSES, type Citizen, type GameState, type Household } from '../sim/state';
 import { agePyramid, type PyramidBand } from './chart';
 import { averageHappiness, happinessContext, happinessFactors } from '../sim/systems/happiness';
 import { dailyServices } from '../sim/systems/services';
@@ -63,6 +63,12 @@ export function citizenJobText(state: GameState, c: Citizen): string {
   return age >= AGE_WORK && age < AGE_RETIRE ? t('citizen.laborer') : t(lifeStage(age));
 }
 
+/** Hane reisinin adı soyadı (aynı soyadlı aileler ayırt edilsin). */
+export function householdHeadName(state: GameState, h: Household): string {
+  const head = householdHead(state, h);
+  return head ? `${head.firstName} ${head.familyName}` : h.familyName;
+}
+
 /**
  * Köy paneli (GDD 5, 18): özet, yaş piramidi, köylü listesi ve köylü kartı
  * (kişisel bilgi, aile, iş, sağlık, eşyalar).
@@ -87,6 +93,8 @@ export class VillagePanel extends Panel {
   private busyPct: Record<BusyKind, HTMLElement> | null = null;
   /** Listede açılmış aileler (hane kimliği). */
   private expanded = new Set<number>();
+  /** Son dokunulan aile satırı ve ekrandaki yeri (yeniden çizimde korunur). */
+  private anchor: { id: number; top: number } | null = null;
   private pyramidOpen = localStorage.getItem(PYRAMID_KEY) === '1';
 
   constructor(root: HTMLElement, private readonly actions: VillagePanelActions) {
@@ -227,22 +235,25 @@ export class VillagePanel extends Panel {
     }
     const families = state.households
       .filter((h) => byHousehold.has(h.id))
-      .sort((a, b) => a.familyName.localeCompare(b.familyName, 'tr') || a.id - b.id);
+      .map((h) => ({ h, headName: householdHeadName(state, h) }))
+      .sort((a, b) => a.headName.localeCompare(b.headName, 'tr') || a.h.id - b.h.id);
     const rows: HTMLElement[] = [];
-    for (const h of families) {
+    for (const { h, headName } of families) {
       // Önce ebeveynler (yaşa göre), sonra çocuklar.
       const members = byHousehold.get(h.id)!.sort((a, b) => a.birthTick - b.birthTick);
       const open = !!this.query || this.expanded.has(h.id);
       const home = h.homeId !== null ? findBuilding(state, h.homeId) : undefined;
       const head = button('', () => {
+        this.anchor = { id: h.id, top: head.getBoundingClientRect().top };
         if (this.expanded.has(h.id)) this.expanded.delete(h.id);
         else this.expanded.add(h.id);
         this.invalidate();
       }, `family-row${open ? ' open' : ''}`);
+      head.dataset.household = String(h.id);
       const total = state.citizens.filter((c) => c.householdId === h.id).length;
       head.append(
         el('span', 'family-caret', open ? '▾' : '▸'),
-        el('span', 'citizen-name', t('village.family', { name: h.familyName })),
+        el('span', 'citizen-name', total > 1 ? t('village.family', { name: headName }) : headName),
         el('span', `citizen-meta${home ? '' : ' warn'}`, `${t('village.familySize', { n: total })} · ${home ? t(BUILDINGS[home.type].nameKey) : t('citizen.homeless')}`),
       );
       rows.push(head);
@@ -273,6 +284,12 @@ export class VillagePanel extends Panel {
       }
     }
     this.listBox.replaceChildren(...rows);
+    // Dokunulan aile satırı ekranda aynı yerde kalsın (liste kaymasın).
+    if (this.anchor) {
+      const row = this.listBox.querySelector<HTMLElement>(`[data-household="${this.anchor.id}"]`);
+      if (row) this.body.scrollTop += row.getBoundingClientRect().top - this.anchor.top;
+      this.anchor = null;
+    }
   }
 
   /** Meslek süzgeci için anahtar: binanın mesleği ya da 'laborer'. */

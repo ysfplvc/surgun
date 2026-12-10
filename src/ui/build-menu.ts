@@ -96,7 +96,6 @@ export function costText(type: BuildingType, site?: Pick<Site, 'w' | 'h'>): stri
 export interface BuildMenuActions {
   startPlacing(type: BuildingType): void;
   startRoad(remove: boolean): void;
-  startFieldErase(): void;
   startOrder(remove: boolean): void;
   close(): void;
 }
@@ -126,12 +125,6 @@ export class BuildMenu extends Panel {
         this.cards.set(type, card);
         this.locks.set(type, lock);
         grid.append(card);
-        // Modüler tarla (M11 aşama 3): tarladan karo silme aracı tarlanın yanında.
-        if (type === 'field') {
-          const erase = button('', () => actions.startFieldErase(), 'build-card');
-          erase.append(el('span', 'build-icon', '🚫'), el('span', 'build-name', t('ui.fieldErase')), el('span', 'build-cost', '—'));
-          grid.append(erase);
-        }
       }
       this.body.append(grid);
     }
@@ -183,6 +176,8 @@ export class BuildMenu extends Panel {
 }
 
 export interface PlacementActions {
+  /** Tarla aracında boyama ile karo silme arasında geçer. */
+  toggleErase(): void;
   rotate(): void;
   confirm(): void;
   cancel(): void;
@@ -194,6 +189,8 @@ export interface PlacementView {
   info: string;
   problem: string | null;
   canRotate: boolean;
+  /** Tarla aracında karo silme açık mı; diğer araçlarda yok. */
+  erasing?: boolean;
 }
 
 /** Yerleştirme sırasında görünen çubuk: döndür / onayla / iptal (mobilde parmağın altı görünmez). */
@@ -203,6 +200,7 @@ export class PlacementBar {
   private readonly problem = el('div', 'placement-problem');
   private readonly confirmBtn: HTMLButtonElement;
   private readonly rotateBtn: HTMLButtonElement;
+  private readonly eraseBtn: HTMLButtonElement;
 
   constructor(root: HTMLElement, actions: PlacementActions) {
     const info = el('div', 'placement-info');
@@ -210,7 +208,9 @@ export class PlacementBar {
     const buttons = el('div', 'placement-buttons');
     this.confirmBtn = button('✓', () => actions.confirm(), 'btn btn-lg btn-ok', t('ui.confirm'));
     this.rotateBtn = button('↻', () => actions.rotate(), 'btn btn-lg', t('ui.rotate'));
+    this.eraseBtn = button('🚫', () => actions.toggleErase(), 'btn btn-lg', t('ui.fieldErase'));
     buttons.append(
+      this.eraseBtn,
       this.rotateBtn,
       button('✕', () => actions.cancel(), 'btn btn-lg', t('ui.cancel')),
       this.confirmBtn,
@@ -227,6 +227,8 @@ export class PlacementBar {
     this.problem.classList.toggle('bad', !!view.problem);
     this.confirmBtn.disabled = !!view.problem;
     this.rotateBtn.hidden = !view.canRotate;
+    this.eraseBtn.hidden = view.erasing === undefined;
+    this.eraseBtn.classList.toggle('active', !!view.erasing);
   }
 
   disableConfirm(): void {

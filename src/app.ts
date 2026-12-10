@@ -160,7 +160,6 @@ export class App {
     this.buildMenu = new BuildMenu(uiRoot, {
       startPlacing: (type) => this.startPlacing(type),
       startRoad: (remove) => this.startRoad(remove),
-      startFieldErase: () => this.startFieldErase(),
       startOrder: (remove) => this.startOrder(remove),
       close: () => this.openPanel(null),
     });
@@ -236,6 +235,11 @@ export class App {
       openMenu: () => this.openGameMenu(),
     });
     this.placementBar = new PlacementBar(uiRoot, {
+      toggleErase: () => {
+        if (this.placing?.kind !== 'field') return;
+        this.placing.remove = !this.placing.remove;
+        this.placing.taps = 0;
+      },
       rotate: () => this.rotatePlacement(),
       confirm: () => this.confirmPlacement(),
       cancel: () => this.stopPlacing(),
@@ -760,14 +764,6 @@ export class App {
     this.placing = { kind: 'building', type, site: centeredSite(type, this.renderer.centerTile(), 0) };
   }
 
-  /** Tarla karosu silme (M11 aşama 3): dikdörtgendeki tarla karoları çıkarılır. */
-  private startFieldErase(): void {
-    this.openPanel(null);
-    this.selectBuilding(null);
-    const c = this.renderer.centerTile();
-    this.placing = { kind: 'field', a: c, b: { x: c.x + 3, y: c.y + 3 }, taps: 0, remove: true };
-  }
-
   private startRoad(remove: boolean): void {
     this.openPanel(null);
     this.selectBuilding(null);
@@ -886,6 +882,7 @@ export class App {
         info: `${info} · ${t('ui.fieldHint')}`,
         problem: plan.problem,
         canRotate: false,
+        erasing: p.remove,
       });
       return;
     }

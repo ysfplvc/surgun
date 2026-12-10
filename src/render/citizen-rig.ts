@@ -213,6 +213,10 @@ const CARRY_ARMS: Record<Carry, CarryHold> = {
   basket: { armR: 2.9, armL: null },
 };
 
+/** Etek ucunun yüksekliği ve eğilmede belin öne yatma katsayısı. */
+const SKIRT_HEM = 0.05;
+const SKIRT_LEAN = 0.7;
+
 /** Parça matrisleri: hepsi dünya koordinatında, `pose` her çağrıda yeniden yazar. */
 export class CitizenRig {
   readonly torso = new THREE.Matrix4();
@@ -272,6 +276,14 @@ export class CitizenRig {
         .multiply(r.makeRotationX(sway * 0.75))
         .multiply(r.makeRotationZ(Math.sin(input.step) * 0.045))
         .multiply(t.makeTranslation(0, -RIG.hip, 0));
+    }
+
+    // Eğilince etek ucu yerde kalır, beli gövdeyle birlikte öne yatar (kaydırma).
+    if (s.bend) {
+      this.skirt
+        .multiply(t.makeTranslation(0, SKIRT_HEM, 0))
+        .multiply(r.makeShear(0, 0, Math.sin(s.bend) * SKIRT_LEAN, 0, 0, 0))
+        .multiply(t.makeTranslation(0, -SKIRT_HEM, 0));
     }
 
     // Gövde kalçadan öne eğilir, gerekirse döner ve yürürken hafifçe esner.

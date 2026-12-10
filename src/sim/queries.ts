@@ -1,6 +1,6 @@
 import { BUILDINGS, type BuildingType } from '../data/buildings';
 import { TICKS_PER_YEAR } from '../data/calendar';
-import { consumptionFactor, FOOD_PER_ADULT_PER_MONTH } from '../data/population';
+import { AGE_ADULT, consumptionFactor, FOOD_PER_ADULT_PER_MONTH } from '../data/population';
 import { FOOD_IDS, FOODS } from '../data/resources';
 import type { Building, Citizen, GameState, Household } from './state';
 
@@ -54,6 +54,13 @@ export function findCitizen(state: GameState, id: number): Citizen | undefined {
 
 export function householdMembers(state: GameState, h: Household): Citizen[] {
   return state.citizens.filter((c) => c.householdId === h.id);
+}
+
+/** Hane reisi: en yaşlı yetişkin erkek; yoksa en yaşlı yetişkin, o da yoksa en büyük üye. */
+export function householdHead(state: GameState, h: Household): Citizen | undefined {
+  const members = householdMembers(state, h).sort((a, b) => a.birthTick - b.birthTick || a.id - b.id);
+  const adults = members.filter((c) => ageOf(state, c) >= AGE_ADULT);
+  return adults.find((c) => c.gender === 'M') ?? adults[0] ?? members[0];
 }
 
 /** Konut binası kimliği → orada oturan kişi sayısı. */

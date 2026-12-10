@@ -27,7 +27,7 @@ import { WILDLIFE, type WildAnimal } from '../data/wildlife';
 import { WILD_GATHER_RADIUS } from '../data/wild';
 import type { Building, Citizen, GameState } from '../sim/state';
 import type { BuildingType } from '../data/buildings';
-import { citizenJobText } from './village-panel';
+import { citizenJobText, householdHeadName } from './village-panel';
 import { commuteOf } from '../sim/systems/workforce';
 import { efficiency, workerCandidates } from '../sim/systems/workforce';
 import { dateFromTick } from '../sim/calendar';
@@ -96,7 +96,10 @@ export class BuildingCard {
       const b = this.state && this.buildingId !== null ? findBuilding(this.state, this.buildingId) : undefined;
       if (b) actions.openGuide(b.type);
     }, 'btn', t('card.guide'));
-    head.append(this.title, guide, button('✕', () => actions.close(), 'btn'));
+    // Rehber düğmesi çarpının hemen yanında.
+    const headButtons = el('div', 'card-head-buttons');
+    headButtons.append(guide, button('✕', () => actions.close(), 'btn'));
+    head.append(this.title, headButtons);
 
     const minus = button('−', () => this.changeWorkers(-1), 'btn btn-lg');
     const plus = button('+', () => this.changeWorkers(1), 'btn btn-lg');
@@ -361,12 +364,13 @@ export class BuildingCard {
     if (def.housing) {
       const people = occupancyByHome(state).get(b.id) ?? 0;
       const homeFamilies = state.households.filter((h) => h.homeId === b.id);
-      const families = homeFamilies.map((h) => h.familyName);
+      const families = homeFamilies.map((h) => householdHeadName(state, h));
       const lines = [families.length ? t('card.families', { names: families.join(', ') }) : t('card.empty')];
       // M9 aşama 4: ailelerin kileri.
       for (const h of homeFamilies) {
         const list = invText(h.pantry);
-        lines.push(list ? t('card.pantry', { family: h.familyName, list }) : t('card.pantryEmpty', { family: h.familyName }));
+        const family = householdHeadName(state, h);
+        lines.push(list ? t('card.pantry', { family, list }) : t('card.pantryEmpty', { family }));
       }
       if (b.upgrade) {
         lines.push(t('card.upgrading', { building: BUILDINGS[b.upgrade.to].nameKey, percent: Math.floor((b.upgrade.progress / Math.max(1, upgradeWork(b))) * 100) }));

@@ -3,6 +3,7 @@ import { FISH_SCHOOL, type WildAnimal } from '../data/wildlife';
 import { buildingRect } from '../sim/placement';
 import type { GameState } from '../sim/state';
 import { tileToWorldX, tileToWorldZ } from './coords';
+import { shared } from './kit';
 import { animalModels, ANIMAL_KINDS, type AnimalKind, type AnimalModel } from './animal-models';
 
 /**
@@ -240,6 +241,9 @@ interface Flock {
   rect: { x0: number; z0: number; x1: number; z1: number };
 }
 
+/** Bu kar örtüsünün üstünde su buzlu sayılır (balık sıçramaz). */
+const FISH_FROZEN_SNOW = 0.15;
+
 export class AnimalsView {
   readonly group = new THREE.Group();
   private readonly models = animalModels();
@@ -408,8 +412,11 @@ export class AnimalsView {
 
   /** Balık sürülerinin üstünde ara sıra sıçrayan balıklar (sürü büyüdükçe sık). */
   private updateFish(state: GameState, step: number): void {
+    // Nehir buz tutarken (kar örtüsü belirginken) balık sıçramaz.
+    const frozen = shared.snow.value > FISH_FROZEN_SNOW;
+    if (frozen) this.jumps.length = 0;
     if (step > 0) {
-      for (const s of state.wildlife?.fish ?? []) {
+      for (const s of frozen ? [] : state.wildlife?.fish ?? []) {
         if (this.jumps.length >= this.fish.instanceMatrix.count) break;
         if (Math.random() > step * 0.35 * (s.n / FISH_SCHOOL.capacity)) continue;
         const a = Math.random() * Math.PI * 2;

@@ -437,6 +437,12 @@ body.in-menu .alert-banner {
 }
 
 /* Bina kartı */
+.card-head-buttons {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
 .building-card {
   position: absolute;
   left: 0;

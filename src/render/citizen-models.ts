@@ -195,7 +195,7 @@ function torso(female: boolean): THREE.BufferGeometry {
   ]);
 }
 
-/** Kadın eteği (eğilmez) ve önünde keten önlük eteği. */
+/** Kadın eteği (eğilince beli öne yatar, citizen-rig) ve önünde keten önlük eteği. */
 function skirt(): THREE.BufferGeometry {
   return tinted([
     // Çan etek (beli gövdenin içine oturur)

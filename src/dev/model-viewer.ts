@@ -310,7 +310,7 @@ function showCitizens(): void {
       base.compose(new THREE.Vector3(sm.x, 0, sm.z), q, new THREE.Vector3().setScalar(sm.app.scale));
       rig.pose(base, sm.app, input);
       put(md.torso[sm.app.torso], rig.torso, sm.app.cloth);
-      if (sm.app.torso === 'female') put(md.skirt, rig.base, sm.app.cloth);
+      if (sm.app.torso === 'female') put(md.skirt, rig.skirt, sm.app.cloth);
       put(md.head[sm.app.look], rig.head, sm.app.hair);
       put(md.arm, rig.armR, sm.app.cloth);
       put(md.arm, rig.armL, sm.app.cloth);
