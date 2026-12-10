@@ -197,7 +197,7 @@ export class GameAudio {
   private animalSound(state: GameState, view: AudioView, now: number, closeness: number): void {
     const radius = 6 + view.zoom * 0.35;
     const near = state.buildings.filter(
-      (b) => b.type === 'pasture' && b.complete && b.herd && b.herd.count >= 1 && Math.abs(b.x - view.focusX) < radius && Math.abs(b.y - view.focusY) < radius,
+      (b) => b.type === 'pasture' && b.complete && (b.herd?.animals?.length ?? 0) >= 1 && Math.abs(b.x - view.focusX) < radius && Math.abs(b.y - view.focusY) < radius,
     );
     const b = near[Math.floor(Math.random() * near.length)];
     if (!b?.herd) return;

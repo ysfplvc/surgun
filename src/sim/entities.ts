@@ -1,5 +1,4 @@
 import { BUILDINGS, type BuildingType } from '../data/buildings';
-import { ANIMALS } from '../data/livestock';
 import { yearsToTicks } from './calendar';
 import type { Building, Citizen, GameState, Gender, Household } from './state';
 
@@ -38,14 +37,15 @@ export function createBuilding(
     nearTrees: -1,
     complete,
     buildProgress: complete ? def.buildWork : 0,
-    desiredWorkers: 0,
+    // Okul bir öğretmenle açılır; yoksa hiçbir çocuk okuyamaz ve oyuncu nedenini göremez.
+    desiredWorkers: type === 'school' ? 1 : 0,
     field:
       type === 'field'
         ? { crop: 'wheat', stage: 'fallow', sownTiles: 0, harvestedTiles: 0, soil: 1, lastCrop: null }
         : null,
     burning: 0,
-    // Otlağın ilk sürüsü inşaat bitince gelir (sim/systems/construction.ts).
-    herd: type === 'pasture' ? { kind: 'sheep', count: complete ? ANIMALS.sheep.initial : 0 } : null,
+    // Otlak boş kurulur; ilk hayvanlar tüccardan alınır (2026-12-11).
+    herd: type === 'pasture' ? { kind: 'sheep', animals: [] } : null,
     upgrade: null,
   };
   state.buildings.push(b);

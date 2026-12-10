@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEPOSIT, FIELD_MIN_TILES } from '../src/data/economy';
+import { DEPOSIT } from '../src/data/economy';
 import { paintField, placeBuilding } from '../src/sim/commands';
 import { depositLeft, extractDeposit } from '../src/sim/deposits';
 import { createBuilding } from '../src/sim/entities';
@@ -19,7 +19,7 @@ function openArea(s: GameState, w: number, h: number) {
 }
 
 describe('modüler tarla (M11 aşama 3)', () => {
-  it('yeni tarla boyanır, yanına boyanan karolar ona katılır, silinen karolar çıkar', () => {
+  it('tarla çizilir, dikdörtgeni bozmayan ek ona katılır, silinen karolar çıkar', () => {
     const s = createInitialState(11);
     s.resources.logs = 100;
     const o = openArea(s, 12, 12);
@@ -31,33 +31,36 @@ describe('modüler tarla (M11 aşama 3)', () => {
     expect(fieldTiles(f)).toBe(16);
     expect(f.mask).toBeUndefined();
 
-    // Sağına 2×2 ekle: L biçimi olur, aynı tarla.
-    const r2 = paintField(s, { x: o.x + 4, y: o.y }, { x: o.x + 5, y: o.y + 1 }, false);
-    expect(r2.ok).toBe(true);
+    // Sağ kenarın tamamına 2 sütun ekle: 6×4 dikdörtgen, aynı tarla.
+    const r2 = paintField(s, { x: o.x + 4, y: o.y }, { x: o.x + 5, y: o.y + 3 }, false);
     expect((r2 as { id: number }).id).toBe(id);
-    expect(fieldTiles(f)).toBe(20);
-    expect(f.mask?.length).toBe(20);
-    expect(f.w).toBe(6);
-    expect(layoutGrids(s).occupancy[tileIndex(o.x + 5, o.y + 1)]).toBe(id);
-    expect(layoutGrids(s).occupancy[tileIndex(o.x + 5, o.y + 3)]).toBe(0);
-
-    // O 2×2'yi geri sil: dikdörtgene döner, maske kalkar.
-    expect(paintField(s, { x: o.x + 4, y: o.y }, { x: o.x + 5, y: o.y + 1 }, true).ok).toBe(true);
-    expect(fieldTiles(f)).toBe(16);
+    expect(fieldTiles(f)).toBe(24);
     expect(f.mask).toBeUndefined();
+    expect(layoutGrids(s).occupancy[tileIndex(o.x + 5, o.y + 3)]).toBe(id);
+
+    // Köşeden parça silmek L biçimi bırakırdı: izin yok.
+    expect(paintField(s, { x: o.x + 4, y: o.y }, { x: o.x + 5, y: o.y + 1 }, true).ok).toBe(false);
+    // Sütunları tam silmek serbest.
+    expect(paintField(s, { x: o.x + 4, y: o.y }, { x: o.x + 5, y: o.y + 3 }, true).ok).toBe(true);
+    expect(fieldTiles(f)).toBe(16);
+
+    // Yanındaki kısa parça L yapmaz, ayrı tarla olur.
+    const r3 = paintField(s, { x: o.x + 4, y: o.y }, { x: o.x + 5, y: o.y + 1 }, false);
+    expect(r3.ok).toBe(true);
+    expect((r3 as { id: number }).id).not.toBe(id);
+    expect(fieldTiles(f)).toBe(16);
 
     // Hepsini silince tarla yıkılır.
     expect(paintField(s, o, { x: o.x + 3, y: o.y + 3 }, true).ok).toBe(true);
     expect(findBuilding(s, id)).toBeUndefined();
   });
 
-  it('yeni tarla en az FIELD_MIN_TILES karo olmalı', () => {
+  it('yeni tarla en az 2×2 olmalı', () => {
     const s = createInitialState(11);
     s.resources.logs = 100;
     const o = openArea(s, 12, 12);
-    const r = paintField(s, o, { x: o.x + 1, y: o.y + 1 }, false);
-    expect(4).toBeLessThan(FIELD_MIN_TILES);
-    expect(r.ok).toBe(false);
+    expect(paintField(s, o, { x: o.x + 5, y: o.y }, false).ok).toBe(false);
+    expect(paintField(s, o, { x: o.x + 1, y: o.y + 1 }, false).ok).toBe(true);
   });
 
   it('aynı ürün ve evredeki iki tarla aralarına boyanınca birleşir', () => {

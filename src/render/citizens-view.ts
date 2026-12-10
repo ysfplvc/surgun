@@ -19,7 +19,9 @@ import { appearanceOf, CitizenRig } from './citizen-rig';
  * verdiği çıkış-varış süresine sığacak hızla yürür. Render durumu değiştirmez.
  */
 
-const MAX_PATHS_PER_FRAME = 8;
+/** Bir karede yol bulmaya ayrılan en çok süre (ms) ve yol sayısı; telefon takılmasın. */
+const PATH_MS_PER_FRAME = 4;
+const MAX_PATHS_PER_FRAME = 24;
 const CAPACITY = 2048;
 /** Çarpışma: bu yakınlıktaki (karo) yürüyen köylüler yana kayar; en fazla kayma. */
 const PERSONAL_SPACE = 0.42;
@@ -89,6 +91,7 @@ export class CitizensView {
   private layoutVersion = -1;
   private seed = -1;
   private pathBudget = 0;
+  private pathDeadline = 0;
   /** Yumuşatılmış simülasyon zamanı (tick, kesirli): tick'ler arasında akıcı yürüyüş için. */
   private now = 0;
   /** Seçili köylü (ayağının altında halka). */
@@ -159,6 +162,7 @@ export class CitizensView {
       this.walk = walk;
     }
     this.pathBudget = MAX_PATHS_PER_FRAME;
+    this.pathDeadline = performance.now() + PATH_MS_PER_FRAME;
     // Saat tick'leri kesikli ilerletir; aradaki zamanı tahmin edip [tick, tick+1] içinde tutarız.
     this.now += dt * speed * TICKS_PER_REAL_SECOND_AT_1X;
     if (this.now < state.tick - 2 || this.now > state.tick + 2) this.now = state.tick;
@@ -222,10 +226,11 @@ export class CitizensView {
     v.hidden = false;
     v.working = false;
     v.walking = true;
-    if (v.pathFor !== depart && this.pathBudget > 0) {
+    if (v.pathFor !== depart && this.pathBudget > 0 && performance.now() < this.pathDeadline) {
       this.pathBudget--;
       v.pathFor = depart;
-      v.path = findPath(this.map, this.grids, from, leg.to, 6000, this.walk);
+      // Engeller pahalı olduğundan arama geniştir; bulunamazsa engelsiz yol (düz çizgi binalardan geçerdi).
+      v.path = findPath(this.map, this.grids, from, leg.to, 25000, this.walk) ?? findPath(this.map, this.grids, from, leg.to, 25000);
       v.cum = v.path ? cumulative(v.path, this.grids, this.walk) : [];
     }
     const p = Math.min(1, Math.max(0, (this.now - depart) / (arrive - depart)));
@@ -243,8 +248,12 @@ export class CitizensView {
       const f = seg > 0 ? (want - v.cum[i - 1]!) / seg : 1;
       nx = a.x + 0.5 + (b.x - a.x) * f;
       nz = a.y + 0.5 + (b.y - a.y) * f;
+    } else if (v.pathFor !== depart) {
+      // Yol bu karede bulunamadı (sıra bekliyor): düz çizgi binaların içinden geçerdi, beklesin.
+      nx = v.x;
+      nz = v.z;
     } else {
-      // Yol henüz bulunmadı ya da yok: düz çizgi.
+      // Hiç yol yok (çok nadir): düz çizgi.
       nx = from.x + 0.5 + (leg.to.x - from.x) * p;
       nz = from.y + 0.5 + (leg.to.y - from.y) * p;
     }
@@ -399,7 +408,12 @@ function cumulative(path: Tile[], grids: Grids, walk: WalkGrid | undefined): num
   for (let i = 1; i < path.length; i++) {
     const a = path[i - 1]!;
     const b = path[i]!;
-    const step = stepCost(grids, walk, a.y * mapSize() + a.x, b.y * mapSize() + b.x, a.x !== b.x && a.y !== b.y);
+    // Süre yalnızca uzunluk ve yol/patika hızıyla: engel maliyeti yol seçimi içindir, köylü
+    // ağacın yanında yavaşlamaz.
+    const ia = a.y * mapSize() + a.x;
+    const ib = b.y * mapSize() + b.x;
+    const diagonal = a.x !== b.x && a.y !== b.y;
+    const step = stepCost(grids, walk, ia, ib, diagonal) / (walk && !(grids.road[ia] && grids.road[ib]) ? walk.enter[ib]! : 1);
     out.push(out[i - 1]! + step);
   }
   return out;

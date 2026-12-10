@@ -1,7 +1,7 @@
 import { BUILDINGS } from '../data/buildings';
 import { CROP_IDS, CROPS, type CropId } from '../data/crops';
 import { ANIMAL_IDS, ANIMALS, type AnimalId } from '../data/livestock';
-import { KNOWLEDGE_PER_DAY, PUPILS_PER_TEACHER, SCHOOL_MIN_AGE } from '../data/progress';
+import { KNOWLEDGE_PER_DAY, PUPILS_PER_TEACHER, SCHOOL_DAYS_TO_GRADUATE, SCHOOL_MIN_AGE, SCHOOL_TERM_MONTHS, SCHOOL_TERM_START } from '../data/progress';
 import { AGE_WORK } from '../data/population';
 import { upgradeProblem, upgradeTarget } from '../sim/commands';
 import { isFood, type MaterialId, type ResourceId } from '../data/resources';
@@ -9,12 +9,13 @@ import { FOOD_ICONS } from './economy-panel';
 import { HAULER, PRESENCE_FULL } from '../data/agents';
 import { MATERIAL_ICONS } from './build-menu';
 import { deliveredFraction, siteCost, siteDelivered, upgradeWork } from '../sim/systems/construction';
-import { herdCare } from '../sim/systems/livestock';
+import { herdCare, herdSize, isAdult } from '../sim/systems/livestock';
 import { ageOf } from '../sim/queries';
 import { materialsText } from './build-menu';
 import { JOBS } from '../data/jobs';
 import { t } from '../i18n';
-import { buildingRect, maxWorkersOf } from '../sim/placement';
+import { buildingDistance, buildingRect, maxWorkersOf } from '../sim/placement';
+import { reputation } from '../sim/trade';
 import { findBuilding, occupancyByHome } from '../sim/queries';
 import { invUnits, storageUse } from '../sim/storage';
 import { fieldTiles, landFertility } from '../sim/systems/farming';
@@ -37,7 +38,7 @@ const EXTRA_REFRESH_TICKS = 10;
 /** İşçi seçiminde gösterilen aday sayısı (eve en yakın olanlar). */
 const CHOOSER_ROWS = 15;
 import { BUILDING_ICONS } from './build-menu';
-import { homesServedBy } from '../sim/systems/services';
+import { dailyServices, homesServedBy } from '../sim/systems/services';
 import { HEALER_PATIENTS_PER_DAY } from '../data/society';
 import { MONTHS, TICKS_PER_DAY } from '../data/calendar';
 import { button, el } from './dom';
@@ -100,6 +101,12 @@ export class BuildingCard {
     const headButtons = el('div', 'card-head-buttons');
     headButtons.append(guide, button('✕', () => actions.close(), 'btn'));
     head.append(this.title, headButtons);
+    // Telefonda alt çekmece: tutamaç ya da başlık aşağı çekilince kart küçülür, sonra kapanır.
+    const top = el('div', 'sheet-top');
+    const handle = el('div', 'sheet-handle');
+    handle.title = t('card.sheetHandle');
+    top.append(handle, head);
+    this.attachSheetDrag(top, handle);
 
     const minus = button('−', () => this.changeWorkers(-1), 'btn btn-lg');
     const plus = button('+', () => this.changeWorkers(1), 'btn btn-lg');
@@ -123,7 +130,7 @@ export class BuildingCard {
       this.routesOn = !this.routesOn;
       this.lastText = '';
     }, 'btn');
-    this.box.append(head, this.status, this.workersRow, this.routesBtn, this.cropRow, this.animalRow, this.detail, this.extra, this.upgradeBtn, this.tradeBtn, this.demolishBtn);
+    this.box.append(top, this.status, this.workersRow, this.routesBtn, this.cropRow, this.animalRow, this.detail, this.extra, this.upgradeBtn, this.tradeBtn, this.demolishBtn);
     this.box.hidden = true;
     root.append(this.box);
   }
@@ -138,6 +145,45 @@ export class BuildingCard {
     this.lastText = '';
     this.extraKey = '';
     this.box.hidden = buildingId === null;
+    this.setCollapsed(false);
+    this.box.scrollTop = 0;
+  }
+
+  private setCollapsed(on: boolean): void {
+    this.box.classList.toggle('collapsed', on);
+  }
+
+  /** Aşağı çek: küçült, küçükken kapat. Yukarı çek: aç. Tutamaca dokunmak değiştirir. */
+  private attachSheetDrag(top: HTMLElement, handle: HTMLElement): void {
+    let startY: number | null = null;
+    const end = (dy: number, onHandle: boolean) => {
+      startY = null;
+      this.box.style.transform = '';
+      const collapsed = this.box.classList.contains('collapsed');
+      if (dy > 40) {
+        if (collapsed) this.actions.close();
+        else this.setCollapsed(true);
+      } else if (dy < -30) this.setCollapsed(false);
+      else if (onHandle && Math.abs(dy) < 6) this.setCollapsed(!collapsed);
+    };
+    top.addEventListener('pointerdown', (e) => {
+      if ((e.target as HTMLElement).closest('button') || getComputedStyle(handle).display === 'none') return;
+      startY = e.clientY;
+      try {
+        top.setPointerCapture(e.pointerId);
+      } catch {
+        // yapay (betikle üretilmiş) olaylarda yakalama yapılamaz
+      }
+    });
+    top.addEventListener('pointermove', (e) => {
+      if (startY !== null) this.box.style.transform = `translateY(${Math.max(0, e.clientY - startY)}px)`;
+    });
+    top.addEventListener('pointerup', (e) => {
+      if (startY !== null) end(e.clientY - startY, e.target === handle);
+    });
+    top.addEventListener('pointercancel', () => {
+      if (startY !== null) end(0, false);
+    });
   }
 
   get selected(): number | null {
@@ -176,10 +222,12 @@ export class BuildingCard {
     const names = assigned.map((c) => c.firstName);
     this.updateExtra(state, b, assigned);
     const lines = this.describe(state, b, names);
-    const tradeHere = b.type === 'trading_post' && b.complete && state.merchant !== null;
+    const merchantHere = state.merchant !== null;
+    // Otlak kartında da: hayvanlar tüccardan alınır.
+    const tradeHere = (b.type === 'trading_post' && b.complete) || (b.type === 'pasture' && b.complete && merchantHere);
     const target = upgradeTarget(b.type);
     const upgradeIssue = target ? upgradeProblem(state, b.id) : null;
-    const text = JSON.stringify([b.desiredWorkers, assigned.length, b.complete, lines, b.field?.crop, b.field?.stage, this.demolishArmed, tradeHere, b.burning, b.herd?.kind, upgradeIssue, state.progress.tier, this.routesOn]);
+    const text = JSON.stringify([b.desiredWorkers, assigned.length, b.complete, lines, b.field?.crop, b.field?.stage, this.demolishArmed, tradeHere, merchantHere, b.burning, b.herd?.kind, b.herd?.animals?.length, upgradeIssue, state.progress.tier, this.routesOn]);
     if (text === this.lastText) return;
     this.lastText = text;
 
@@ -187,6 +235,7 @@ export class BuildingCard {
     this.status.textContent = b.burning > 0 ? `🔥 ${t('card.burning')} ${lines.status}` : lines.status;
     this.status.classList.toggle('warn', b.burning > 0);
     this.tradeBtn.hidden = !tradeHere;
+    this.tradeBtn.textContent = `⚖️ ${t(merchantHere ? 'card.openTrade' : 'card.openTradePanel')}`;
     const known = distances.filter((d): d is number => d !== null);
     const avg = known.length ? t('card.commuteAvg', { d: Math.round(known.reduce((a, d) => a + d, 0) / known.length) }) : '';
     this.detail.textContent = [...lines.detail.split('\n'), avg].filter(Boolean).join('\n');
@@ -216,7 +265,11 @@ export class BuildingCard {
 
     // Otlak: hayvan türü (M6).
     this.animalRow.hidden = !b.herd;
-    if (b.herd) for (const [kind, btn] of this.animalButtons) btn.classList.toggle('active', b.herd.kind === kind);
+    // Tür yalnızca boş otlakta değişir (hayvanlar tek tek yaşar).
+    if (b.herd) for (const [kind, btn] of this.animalButtons) {
+      btn.classList.toggle('active', b.herd.kind === kind);
+      btn.disabled = herdSize(b) > 0 && b.herd.kind !== kind;
+    }
 
     // Ev yükseltme (M6): ahşap ev → taş ev.
     this.upgradeBtn.hidden = !target || !b.complete || !!b.upgrade;
@@ -246,11 +299,15 @@ export class BuildingCard {
     const residents = def.housing && b.complete ? this.residentsOf(state, b) : [];
     const hasJob = !!def.job && b.complete;
     const candidates = hasJob && this.chooserOpen ? workerCandidates(state, b).slice(0, CHOOSER_ROWS) : [];
+    const pupils = b.type === 'school' && b.complete ? this.pupilsOf(state, b) : null;
+    // Evi hiçbir okulun yarıçapında olmayan çocuk okula gidemez; listede nedeni yazar.
+    const covered = pupils ? dailyServices(state, null).school : null;
     const log = b.madeLog ?? [];
     const eff = assigned.length ? assigned.reduce((s, c) => s + efficiency(state, c), 0) / assigned.length : null;
     const key = JSON.stringify([
       b.id,
       residents.map((c) => [c.id, c.jobBuildingId, Math.floor(ageOf(state, c))]),
+      pupils?.map((c) => [c.id, Math.floor(ageOf(state, c)), c.schooling, !!c.inSchool, covered!.has(homeOf(state, c)?.id ?? -1)]),
       hasJob && assigned.map((c) => [c.id, c.pinned, commuteOf(state, c)]),
       this.chooserOpen,
       candidates.map((x) => [x.citizen.id, x.citizen.jobBuildingId, x.distance]),
@@ -271,6 +328,17 @@ export class BuildingCard {
     if (residents.length) {
       parts.push(el('div', 'card-sub', t('card.residentsList', { n: residents.length })));
       for (const c of residents) parts.push(person(c, `${Math.floor(ageOf(state, c))} · ${citizenJobText(state, c)}`, () => this.actions.showCitizen(c.id)));
+    }
+
+    if (pupils) {
+      parts.push(el('div', 'card-sub', t('card.pupilList', { n: pupils.length })));
+      if (pupils.length === 0) parts.push(el('div', 'card-hint', t('card.pupilNone')));
+      const holiday = !SCHOOL_TERM_MONTHS.includes(dateFromTick(state.tick).month);
+      for (const c of pupils) {
+        const meta = t('card.pupil', { age: Math.floor(ageOf(state, c)), days: c.schooling, total: SCHOOL_DAYS_TO_GRADUATE });
+        const status = c.inSchool ? t('card.pupilToday') : holiday ? t('card.pupilHoliday', { month: t(MONTHS[SCHOOL_TERM_START]!.nameKey) }) : !covered!.has(homeOf(state, c)?.id ?? -1) ? t('card.pupilFar') : t('card.pupilNoSeat');
+        parts.push(person(c, `${meta} · ${status}`, () => this.actions.showCitizen(c.id)));
+      }
     }
 
     if (hasJob) {
@@ -336,6 +404,22 @@ export class BuildingCard {
     this.extra.hidden = parts.length === 0;
   }
 
+  /** Okul çağındaki ve en yakın okulu bu olan çocuklar. */
+  private pupilsOf(state: GameState, school: Building): Citizen[] {
+    const schools = state.buildings.filter((x) => x.type === 'school' && x.complete);
+    const nearest = (c: Citizen): number | undefined => {
+      const home = homeOf(state, c);
+      if (!home || schools.length < 2) return school.id;
+      return schools.reduce((a, x) => (buildingDistance(home, x) < buildingDistance(home, a) ? x : a)).id;
+    };
+    return state.citizens
+      .filter((c) => {
+        const age = ageOf(state, c);
+        return age >= SCHOOL_MIN_AGE && age < AGE_WORK && nearest(c) === school.id;
+      })
+      .sort((x, y) => x.birthTick - y.birthTick);
+  }
+
   /** Evde oturanlar: hane hane, büyükten küçüğe. */
   private residentsOf(state: GameState, b: Building): Citizen[] {
     const homes = new Set(state.households.filter((h) => h.homeId === b.id).map((h) => h.id));
@@ -387,9 +471,26 @@ export class BuildingCard {
       const effort = state.citizens.filter((c) => c.jobBuildingId === b.id).length;
       const a = ANIMALS[b.herd.kind];
       const care = Math.round(herdCare(b, effort) * 100);
+      const herd = b.herd.animals ?? [];
+      if (herd.length === 0) {
+        return {
+          status: t('card.herdEmpty', { animal: a.nameKey }),
+          detail: t(state.merchant ? 'card.herdBuyNow' : 'card.herdBuy'),
+        };
+      }
+      const young = herd.filter((x) => !isAdult(state, b.herd!.kind, x)).length;
+      const females = herd.filter((x) => x.female).length;
+      const males = herd.length - females;
+      const lines = [
+        t('card.herdMix', { young, females, males }),
+        ...(herd.some((x) => !x.female && isAdult(state, b.herd!.kind, x)) ? [] : [t('card.herdNoMale')]),
+        workerNames.length ? '' : t('card.noWorkers'),
+        t('card.herdCare', { percent: care }),
+        t('card.herdHint'),
+      ];
       return {
-        status: t('card.herd', { count: Math.floor(b.herd.count), capacity: a.capacity, animal: a.nameKey }),
-        detail: [workerNames.length ? '' : t('card.noWorkers'), t('card.herdCare', { percent: care }), t('card.herdHint')].join('\n'),
+        status: t('card.herd', { count: herd.length, capacity: a.capacity, animal: a.nameKey }),
+        detail: lines.filter(Boolean).join('\n'),
       };
     }
     if (b.field) {
@@ -499,7 +600,7 @@ export class BuildingCard {
       case 'monastery':
         return { status: job, detail: [who, t('card.knowledge', { rate: ((KNOWLEDGE_PER_DAY.monastery ?? 0) * 360).toFixed(0) })].join('\n') };
       case 'school': {
-        const pupils = state.citizens.filter((c) => !c.educated && ageOf(state, c) >= SCHOOL_MIN_AGE && ageOf(state, c) < AGE_WORK).length;
+        const pupils = state.citizens.filter((c) => ageOf(state, c) >= SCHOOL_MIN_AGE && ageOf(state, c) < AGE_WORK).length;
         const educated = state.citizens.filter((c) => c.educated).length;
         return {
           status: job,
@@ -529,7 +630,10 @@ export class BuildingCard {
         const days = m ? Math.max(0, Math.ceil((m.leavesTick - state.tick) / TICKS_PER_DAY)) : 0;
         return {
           status: '',
-          detail: m ? [t('card.merchantHere', { kind: `merchant.${m.kind}`, days }), ...(m.plague ? [t('trade.sick')] : [])].join('\n') : t('trade.waiting'),
+          detail: [
+            ...(m ? [t('card.merchantHere', { kind: `merchant.${m.kind}`, days }), ...(m.plague ? [t('trade.sick')] : [])] : [t('trade.waiting')]),
+            t('card.reputation', { rep: Math.round(reputation(state)) }),
+          ].join('\n'),
         };
       }
       default:

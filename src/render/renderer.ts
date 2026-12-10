@@ -210,7 +210,10 @@ export class GameRenderer {
     w.buildings.sync(state);
     w.buildings.animate(dt, speed);
     w.citizens.update(state, dt, speed);
-    w.animals.update(state, dt, speed);
+    // Yabani hayvanlar avcı dışındaki köylülerden kaçar.
+    const hunterHuts = new Set(state.buildings.filter((b) => b.type === 'hunter_cabin').map((b) => b.id));
+    const hunters = new Set(state.citizens.filter((c) => c.jobBuildingId !== null && hunterHuts.has(c.jobBuildingId)).map((c) => c.id));
+    w.animals.update(state, dt, speed, w.citizens.visibleAgents().filter((a) => !hunters.has(a.id)));
     this.isoCamera.update(dt);
     const f = this.isoCamera.focus;
     w.effects.update(state, w.buildings.smokeSources(state), w.buildings.version, dt, f, this.isoCamera.zoomHeight);

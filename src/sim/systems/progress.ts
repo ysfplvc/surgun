@@ -26,7 +26,7 @@ import {
   PUPILS_PER_TEACHER,
   SCHOOL_DAYS_TO_GRADUATE,
   SCHOOL_MIN_AGE,
-  SCHOOL_SESSION,
+  SCHOOL_TERM_MONTHS,
   SUPPLIES_CLOTHES,
   SUPPLIES_TOOLS,
   TAX_FAIL_PENALTY,
@@ -46,7 +46,7 @@ import { hashFloat, nextFloat } from '../rng';
 import type { Decision, GameState, LordRequest } from '../state';
 import { store } from '../storage';
 import { dietVariety } from './consumption';
-import { totalAnimals } from './livestock';
+import { addAnimals, herdSize, totalAnimals } from './livestock';
 import type { WorkDay } from './production';
 import type { ServiceCoverage } from './services';
 
@@ -78,28 +78,26 @@ export function dailyKnowledge(state: GameState, day: WorkDay): void {
  */
 export function dailySchool(state: GameState, day: WorkDay, coverage: ServiceCoverage): void {
   for (const c of state.citizens) if (c.inSchool) delete c.inSchool;
-  if (coverage.school.size === 0) return;
-  const session = SCHOOL_SESSION[MONTHS[day.month]!.season];
-  if (session <= 0) return;
-  const dayIndex = Math.floor(state.tick / TICKS_PER_DAY);
+  if (coverage.school.size === 0 || !SCHOOL_TERM_MONTHS.includes(day.month)) return;
   let seats = 0;
   for (const b of state.buildings) if (b.type === 'school' && b.complete) seats += (day.effort.get(b.id) ?? 0) * PUPILS_PER_TEACHER;
-  seats = Math.floor(seats);
+  seats = Math.ceil(seats);
   if (seats <= 0) return;
   const homeOf = new Map(state.households.map((h) => [h.id, h.homeId]));
-  for (const c of state.citizens) {
-    if (seats <= 0) break;
-    if (c.educated || c.householdId === null) continue;
-    const age = ageOf(state, c);
-    if (age < SCHOOL_MIN_AGE || age >= AGE_WORK) continue;
-    const home = homeOf.get(c.householdId) ?? null;
-    if (home === null || !coverage.school.has(home)) continue;
-    // Yarım dönemde çocuk günlerin yarısında okulda (çocuğa ve güne göre deterministik).
-    if (session < 1 && hashFloat(state.seed, 8300 + c.id, dayIndex) >= session) continue;
-    seats--;
-    c.inSchool = true;
-    c.schooling += 1;
-    if (c.schooling >= SCHOOL_DAYS_TO_GRADUATE) c.educated = true;
+  // Okul çağı boyunca devam: önce mezun olmamışlar, yer kalırsa mezunlar.
+  for (const graduates of [false, true]) {
+    for (const c of state.citizens) {
+      if (seats <= 0) break;
+      if (!!c.educated !== graduates || c.householdId === null) continue;
+      const age = ageOf(state, c);
+      if (age < SCHOOL_MIN_AGE || age >= AGE_WORK) continue;
+      const home = homeOf.get(c.householdId) ?? null;
+      if (home === null || !coverage.school.has(home)) continue;
+      seats--;
+      c.inSchool = true;
+      c.schooling += 1;
+      if (c.schooling >= SCHOOL_DAYS_TO_GRADUATE) c.educated = true;
+    }
   }
 }
 
@@ -127,7 +125,7 @@ export function producibleResources(state: GameState): Set<ResourceId> {
     const job = BUILDINGS[b.type].job;
     if (job) for (const r of Object.keys(JOBS[job].output) as ResourceId[]) set.add(r);
     if (b.field) set.add(CROPS[b.field.crop].food);
-    if (b.herd && b.herd.count > 0) for (const r of Object.keys(ANIMALS[b.herd.kind].produce) as ResourceId[]) set.add(r);
+    if (b.herd && herdSize(b) > 0) for (const r of Object.keys(ANIMALS[b.herd.kind].produce) as ResourceId[]) set.add(r);
   }
   return set;
 }
@@ -258,11 +256,11 @@ export function spendFavorNow(
       break;
     case 'livestock': {
       if (pastures.length === 0) return 'favor.needPasture';
-      // En boş otlaklara sırayla.
-      for (let i = 0; i < LIVESTOCK_GIFT; i++) {
-        const fill = (b: (typeof pastures)[number]) => b.herd!.count / ANIMALS[b.herd!.kind].capacity;
-        const target = [...pastures].sort((a, b) => fill(a) - fill(b) || a.id - b.id)[0]!;
-        target.herd!.count += 1;
+      // Otlakların türünden (boşsa koyun) yer olan otlaklara.
+      let left = LIVESTOCK_GIFT;
+      for (const b of pastures) {
+        if (left <= 0) break;
+        left -= addAnimals(state, herdSize(b) > 0 ? b.herd!.kind : 'sheep', left);
       }
       break;
     }

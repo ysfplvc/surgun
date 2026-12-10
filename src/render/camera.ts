@@ -20,7 +20,8 @@ import {
 
 // Ortografik kamerada uzaklık görüntüyü değiştirmez; dağlar kameranın arkasında kesilmesin diye uzak.
 const CAMERA_DISTANCE = 300;
-const MIN_VIEW_HEIGHT = 10;
+// En yakın görünüm: ekranda ~4 karo yükseklik (köylüler yakından görülür).
+const MIN_VIEW_HEIGHT = 4;
 const MAX_VIEW_HEIGHT = 90;
 const DEFAULT_VIEW_HEIGHT = 36;
 
@@ -235,7 +236,8 @@ export class IsoCamera {
           let da = tw.angle - this.lastTwist.angle;
           if (da > Math.PI) da -= Math.PI * 2;
           if (da < -Math.PI) da += Math.PI * 2;
-          this.targetYaw -= da;
+          // Sahne parmaklarla aynı yönde döner.
+          this.targetYaw += da;
           this.yaw = this.targetYaw;
           this.tilt(tw.midY - this.lastTwist.midY);
         }

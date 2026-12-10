@@ -20,7 +20,8 @@ import { siteRefund } from './systems/construction';
 import { releaseStall } from './systems/agents';
 import { canWork } from './systems/workforce';
 import { applyDecision, applyTrade, merchantArrives, offerMigrants, validChoice, type DecisionChoice } from './systems/events';
-import type { Bundle } from './trade';
+import type { AnimalBundle, Bundle } from './trade';
+import { herdSize } from './systems/livestock';
 
 /**
  * Oyuncu komutları. Arayüz ve botlar durumu YALNIZCA bu fonksiyonlarla değiştirir.
@@ -310,8 +311,8 @@ export function resolveDecision(state: GameState, decisionId: number, choice: De
 }
 
 /** Köydeki tüccarla takas: köy `give` verir, `take` alır. */
-export function tradeWithMerchant(state: GameState, give: Bundle, take: Bundle): CommandResult {
-  const problem = applyTrade(state, give, take);
+export function tradeWithMerchant(state: GameState, give: Bundle, take: Bundle, animals: AnimalBundle = {}): CommandResult {
+  const problem = applyTrade(state, give, take, animals);
   return problem ? { ok: false, reason: problem } : { ok: true };
 }
 
@@ -367,15 +368,15 @@ export function spendFavor(state: GameState, id: LordRewardId): CommandResult {
 }
 
 /**
- * Otlağın hayvan türünü değiştirir: sürü komşu köylerle takas edilir, doluluk
- * oranı korunur (12 koyunluk dolu otlak → 6 inek). Boş otlak boş kalır.
+ * Otlağın hayvan türünü seçer. Yalnızca boş otlakta: hayvanlar tek tek yaşar, türü
+ * değiştirmek için sürü önce bitmeli (2026-12-11). Hayvanlar tüccardan alınır.
  */
 export function setPastureAnimal(state: GameState, buildingId: number, kind: AnimalId): CommandResult {
   const b = findBuilding(state, buildingId);
   if (!b?.herd) return { ok: false, reason: 'cmd.notAPasture' };
   if (b.herd.kind === kind) return { ok: true };
-  const fill = b.herd.count / ANIMALS[b.herd.kind].capacity;
-  b.herd = { kind, count: b.complete ? fill * ANIMALS[kind].capacity : 0 };
+  if (herdSize(b) > 0) return { ok: false, reason: 'cmd.pastureNotEmpty' };
+  b.herd = { kind, animals: [] };
   return { ok: true };
 }
 

@@ -226,8 +226,10 @@ export const PATH_MIN_TRIP = 3;
  * Tam engel değildir: ormanın içi ulaşılabilir kalır.
  */
 export const OBSTACLE_COST = {
-  view: { tree: 1.8, bush: 1.5 },
-  sim: { tree: 1.15, bush: 1.1 },
+  // Ekranda köylü ağaç ve çalının arasından değil etrafından dolaşır; üstünden yürünebilen
+  // binaların (tarla, mera, mezarlık, stok alanı, pazar…) içinden yalnızca oraya gidiyorsa geçer.
+  view: { tree: 6, bush: 4, building: 25 },
+  sim: { tree: 1.15, bush: 1.1, building: 1 },
 } as const;
 
 /**
@@ -246,8 +248,8 @@ export const WHEELBARROW = { load: 1.5, roadRelief: 1 } as const;
  * (`producerPileShare` doluluk) kendisi taşır.
  */
 export const HAULER = {
-  /** Depocunun hizmet yarıçapı (depo merkezinden karo, Manhattan). */
-  radius: 24,
+  /** Depocunun hizmet yarıçapı (depo merkezinden karo; daire). Eski eşkenar dörtgenle (24) aynı alan. */
+  radius: 19,
   /** Depocunun alacağı en küçük yığın (yük oranı); işçisi olmayan binada her miktar. */
   minPile: 0.5,
   /** Yapacak iş yoksa depoda bekleme (tick). */

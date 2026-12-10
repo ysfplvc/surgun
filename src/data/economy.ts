@@ -89,13 +89,13 @@ export const SOIL_ROTATION_GAIN = 0.05;
 export const SOIL_FALLOW_GAIN = 0.15;
 export const SOIL_CONDITION_MIN = 0.5;
 /** Oyuncunun çizdiği tarla boyutu sınırları (karo). */
-export const FIELD_MIN_SIZE = 4;
+export const FIELD_MIN_SIZE = 2;
 export const FIELD_MAX_SIZE = 12;
 /**
- * Modüler tarla (M11 aşama 3): oyuncu karo karo boyar, komşu tarlaya boyanan karolar ona katılır.
- * Yeni tarla en az `FIELD_MIN_TILES`, bir tarla en çok `FIELD_MAX_TILES` karo olur.
+ * Tarla (M11, GDD 22.1): oyuncu iki köşeyle dikdörtgen çizer; yandaki tarlayla birlikte yine
+ * dikdörtgen oluyorsa ona katılır. Yeni tarla en az 2×2, bir tarla en çok `FIELD_MAX_TILES` karo.
  */
-export const FIELD_MIN_TILES = 16;
+export const FIELD_MIN_TILES = FIELD_MIN_SIZE * FIELD_MIN_SIZE;
 export const FIELD_MAX_TILES = 144;
 /** Tarlada işçi sınırı: her bu kadar karo için bir çiftçi. */
 export const FIELD_TILES_PER_WORKER = 16;

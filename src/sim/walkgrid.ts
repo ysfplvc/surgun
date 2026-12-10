@@ -51,7 +51,10 @@ export function walkGrid(state: GameState, use: WalkUse = 'sim'): WalkGrid {
       fast[i] = 1;
       continue;
     }
-    if (grids.occupancy[i] !== 0) continue;
+    if (grids.occupancy[i] !== 0) {
+      enter[i] = cost.building;
+      continue;
+    }
     // Ay başında burada olgun ağaç var mıydı?
     const p = planted[i];
     let tree: boolean;

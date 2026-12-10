@@ -23,6 +23,10 @@ export interface WaterField {
   flowZ: Float32Array;
 }
 
+/** Su yüzeyi ve yatağın yüksekliği (zemin 0). */
+export const WATER_Y = -0.14;
+export const BED_Y = -0.55;
+
 /** Derinlik bu karo sayısında tam koyuya ulaşır. */
 const DEEP_TILES = 3;
 
@@ -389,22 +393,10 @@ export function groundMaterial(map: THREE.Texture, waterY: number): THREE.MeshLa
   return mat;
 }
 
-/** Harita dışına uzanan nehir şeridi: derin ve akan suyun öznitelikleriyle. */
-export function riverStrip(width: number, length: number, flowZ: number): THREE.BufferGeometry {
-  const geo = new THREE.PlaneGeometry(width, length, 1, 4).rotateX(-Math.PI / 2);
-  const n = geo.getAttribute('position').count;
-  const dep = new Float32Array(n).fill(1);
-  const flow = new Float32Array(n * 2);
-  for (let i = 0; i < n; i++) flow[i * 2 + 1] = flowZ;
-  geo.setAttribute('aDepth', new THREE.BufferAttribute(dep, 1));
-  geo.setAttribute('aFlow', new THREE.BufferAttribute(flow, 2));
-  return geo;
-}
-
 // ---------- Kıyı süsleri ----------
 
 /** Kamış: birkaç ince, uca doğru daralan sap; bazılarında kahverengi püskül. */
-function reedGeometry(): THREE.BufferGeometry {
+export function reedGeometry(): THREE.BufferGeometry {
   const parts: Parameters<typeof coloredMerge>[0] = [];
   const stems = [
     [0, 0, 0.62, 0.05],

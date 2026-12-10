@@ -34,6 +34,8 @@ export interface MaterialOptions {
   emissive?: number;
   /** Kar yalnızca `aSnow` köşe değeri 1 olan parçalara yağar (birleştirilmiş bina modeli). */
   snowMask?: boolean;
+  /** Kar miktarı zemindeki lekeli karın ortalamasını izler (harita dışı tepeler). */
+  groundSnow?: boolean;
 }
 
 const patched = new WeakSet<THREE.Material>();
@@ -85,13 +87,13 @@ export function patchMaterial(mat: THREE.MeshLambertMaterial, opts: MaterialOpti
       fs = fs.replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        float snowK = smoothstep(0.32, 0.72, vSnowUp) * uSnow;
+        float snowK = smoothstep(0.32, 0.72, vSnowUp) * ${opts.groundSnow ? 'clamp(uSnow * 1.6 - 0.3, 0.0, 1.0)' : 'uSnow'};
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${SNOW_COLOR.r.toFixed(3)}, ${SNOW_COLOR.g.toFixed(3)}, ${SNOW_COLOR.b.toFixed(3)}), snowK);`,
       );
     }
     shader.fragmentShader = fs;
   };
-  mat.customProgramCacheKey = () => `kit|${opts.snow ? 1 : 0}|${mask ? 1 : 0}|${wind ? `${wind.amp}|${wind.base}|${wind.speed ?? 1.4}` : 0}`;
+  mat.customProgramCacheKey = () => `kit|${opts.snow ? 1 : 0}|${opts.groundSnow ? 1 : 0}|${mask ? 1 : 0}|${wind ? `${wind.amp}|${wind.base}|${wind.speed ?? 1.4}` : 0}`;
 }
 
 export function lambert(color: number, opts: MaterialOptions = {}): THREE.MeshLambertMaterial {

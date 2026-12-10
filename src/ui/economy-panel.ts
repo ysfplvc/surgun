@@ -15,6 +15,8 @@ export interface EconomyPanelActions {
   close(): void;
   /** Rehberin üretim ağacını açar. */
   openTree(): void;
+  /** Takas panelini açar (tüccar yokken de: itibar görünür). */
+  openTrade(): void;
 }
 
 type Tab = 'stocks' | 'forecast' | 'charts';
@@ -59,7 +61,7 @@ export class EconomyPanel extends Panel {
 
   constructor(root: HTMLElement, actions: EconomyPanelActions) {
     super(root, t('economy.title'), () => actions.close());
-    this.body.append(this.tabs, button(`🌳 ${t('economy.tree')}`, () => actions.openTree(), 'btn btn-wide tree-btn'), this.content);
+    this.body.append(this.tabs, button(`🌳 ${t('economy.tree')}`, () => actions.openTree(), 'btn btn-wide tree-btn'), button(`⚖️ ${t('economy.trade')}`, () => actions.openTrade(), 'btn btn-wide tree-btn'), this.content);
   }
 
   protected override key(state: GameState): string {

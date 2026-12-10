@@ -1,5 +1,4 @@
 import { BUILDINGS } from '../../data/buildings';
-import { ANIMALS } from '../../data/livestock';
 import { UPGRADE_WORK_FACTOR } from '../../data/progress';
 import { ARCHITECTURE_BUILD_FACTOR } from '../../data/tech';
 import { addLog } from '../log';
@@ -104,11 +103,6 @@ export function siteRefund(state: GameState, b: Building): Materials {
   return out;
 }
 
-/** İnşaatı biten binanın ilk işleri (otlağın ilk sürüsü). */
-function onComplete(state: GameState, b: Building): void {
-  if (b.herd && b.herd.count <= 0) b.herd.count = ANIMALS[b.herd.kind].initial;
-}
-
 /**
  * Şantiyeleri ilerletir. `effort`: şantiye kimliği → dün orada çalışan köylülerin emeği
  * (M9 aşama 3: emek, şantiyede bulunmaktan gelir; agents.ts yazar, simulation.ts çevirir).
@@ -144,7 +138,6 @@ export function dailyConstruction(state: GameState, effort: Map<number, number>)
       delete b.delivered;
       state.layoutVersion += 1;
       b.buildProgress = def.buildWork;
-      onComplete(state, b);
       addLog(state, 'log.constructionDone', 'good', { building: def.nameKey });
     }
   }

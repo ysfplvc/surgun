@@ -36,6 +36,8 @@ export const WILDLIFE_BREED_MONTHS: readonly number[] = [0, 1, 2, 3, 4, 5, 6];
 export const HERD_MOVE_CHANCE = 0.35;
 /** Göç uzaklığı (karo). */
 export const HERD_MOVE_RANGE = 10;
+/** Sürü binalara bu kadar karodan fazla yaklaşmaz; yakınına bina kurulursa uzaklaşır. */
+export const HERD_SHY = 2;
 /** Bu sayının altına inen sürü dağılır. */
 export const HERD_MIN = 1;
 /** Sürü sayısı hedefin altındaysa her ay bu olasılıkla ormanın uzak bir yerine yeni sürü gelir. */

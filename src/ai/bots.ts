@@ -19,6 +19,7 @@ import {
   upgradeProblem,
 } from '../sim/commands';
 import { ANIMALS, type AnimalId } from '../data/livestock';
+import { herdSize, noMale } from '../sim/systems/livestock';
 import type { TechId } from '../data/tech';
 import { buildingLock, techProblem } from '../sim/progress';
 import type { LordRequest } from '../sim/state';
@@ -34,7 +35,7 @@ import { canWork, commuteOf } from '../sim/systems/workforce';
 import { HAULER } from '../data/agents';
 import { forecast } from '../sim/forecast';
 import { centerDistance, inServiceRange } from '../sim/systems/services';
-import { buyValue, sellValue, type Bundle } from '../sim/trade';
+import { animalBundleValue, buyValue, sellValue, type AnimalBundle, type Bundle } from '../sim/trade';
 import { isFood, RESOURCE_IDS, type ResourceId } from '../data/resources';
 import { TRADE_VALUE } from '../data/trade';
 
@@ -482,7 +483,7 @@ function progress(state: GameState, budget: number): number {
   }
   let herders = 0;
   pastures.forEach((b) => {
-    if (b.complete && b.herd && b.herd.count > 0) herders += Math.ceil(b.herd.count / ANIMALS[b.herd.kind].perHerder);
+    if (b.complete && b.herd && herdSize(b) > 0) herders += Math.ceil(herdSize(b) / ANIMALS[b.herd.kind].perHerder);
   });
   assign('pasture', herders);
   if (r.wool >= 1) ensure(state, 'weaver');
@@ -558,7 +559,16 @@ function trade(state: GameState, workforce: number): void {
     const amount = Math.floor(Math.min(n, m.stock[res] ?? 0));
     if (amount > 0) take[res] = amount;
   }
-  if (Object.keys(take).length === 0) return;
+  // Otlakların ilk sürüsü tüccardan (2026-12-11): her otlağa türünün ilk sürüsü kadar.
+  const animals: AnimalBundle = {};
+  for (const b of state.buildings) {
+    if (!b.complete || !b.herd) continue;
+    const k = b.herd.kind;
+    // Erişkin erkeği kalmayan otlağa bir erkek (yer yoksa ay başı kesimi yer açar).
+    const need = Math.max(ANIMALS[k].initial - herdSize(b), noMale(state, b) && herdSize(b) < ANIMALS[k].capacity ? 1 : 0);
+    if (need > 0) animals[k] = Math.min((animals[k] ?? 0) + need, m.animals?.[k] ?? 0);
+  }
+  if (Object.keys(take).length === 0 && !Object.values(animals).some((n) => n > 0)) return;
   const keep = (res: ResourceId): number => {
     switch (res) {
       case 'logs': return LOG_TARGET * 1.5 + lordNeed(state, 'logs');
@@ -578,6 +588,7 @@ function trade(state: GameState, workforce: number): void {
     .sort((a, b) => (a[0] === 'stone' ? -1 : b[0] === 'stone' ? 1 : TRADE_VALUE[b[0]] - TRADE_VALUE[a[0]] || a[0].localeCompare(b[0])));
   let cost = 0;
   for (const [res, n] of Object.entries(take) as [ResourceId, number][]) cost += buyValue(res, n, state);
+  cost += animalBundleValue(animals, state);
   const give: Bundle = {};
   let value = 0;
   for (const [res, n] of surplus) {
@@ -592,8 +603,9 @@ function trade(state: GameState, workforce: number): void {
     // Yetmiyorsa alınacak miktarı orantılı küçült.
     const ratio = value / cost;
     for (const k of Object.keys(take) as ResourceId[]) take[k] = Math.floor((take[k] ?? 0) * ratio);
+    for (const k of Object.keys(animals) as AnimalId[]) animals[k] = Math.floor((animals[k] ?? 0) * ratio);
   }
-  tradeWithMerchant(state, give, take);
+  tradeWithMerchant(state, give, take, animals);
 }
 
 /** Depo yetmiyorsa yenisini kurar: gıda için ambar, mal için depo, ikisi için stok alanı. */

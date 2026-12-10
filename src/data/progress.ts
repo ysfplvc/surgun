@@ -47,14 +47,16 @@ export const KNOWLEDGE_PER_DAY: Partial<Record<BuildingType, number>> = {
 // ---------- Eğitim (GDD 6) ----------
 /** Okula giden yaş aralığı: 5'ten gençlik yaşına (AGE_WORK) kadar. */
 export const SCHOOL_MIN_AGE = 5;
-/**
- * Okul takvimi (M11): mevsime göre okulda geçen gün oranı. Yazın okul yok, ilkbahar ve
- * sonbaharda yarım dönem, kışın tam dönem. Yılda ~180 okul günü.
- */
-export const SCHOOL_SESSION: Record<'spring' | 'summer' | 'autumn' | 'winter', number> = { spring: 0.5, summer: 0, autumn: 0.5, winter: 1 };
 /** Bir öğretmenin okutabildiği çocuk. */
 export const PUPILS_PER_TEACHER = 15;
-/** Mezuniyet için gereken okul günü (yeni takvimle ~4 yıl; 5–9 yaşa sığar). */
+/**
+ * Okul dönemi (kullanıcı kararı, 2026-12-11): 1 Kasım – 30 Nisan arası her gün okul, Mayıs–Ekim
+ * tatil. Ay sırası takvimdeki gibi (0 = Mart): Kasım 8 … Nisan 1. Yılda ~180 okul günü.
+ */
+export const SCHOOL_TERM_MONTHS: readonly number[] = [8, 9, 10, 11, 0, 1];
+/** Okulun açıldığı ay (tatilde kartta gösterilir). */
+export const SCHOOL_TERM_START = 8;
+/** Mezuniyet için gereken okul günü (~4 yıl; 5–9 yaşa sığar). */
 export const SCHOOL_DAYS_TO_GRADUATE = 720;
 /** Eğitimli yetişkinin verim çarpanı (GDD 6: okul mezunu daha verimli). */
 export const EDUCATED_EFFICIENCY = 1.2;

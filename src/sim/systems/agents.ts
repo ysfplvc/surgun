@@ -39,6 +39,7 @@ import { TICKS_PER_DAY } from '../../data/calendar';
 import { JOBS } from '../../data/jobs';
 import { CROPS, HARVEST_WORK_PER_TILE } from '../../data/crops';
 import { ANIMALS } from '../../data/livestock';
+import { herdSize } from './livestock';
 import { TERRAIN } from '../../data/map';
 import { BUILDER_EFFICIENCY } from '../../data/progress';
 import { FOOD_GROUPS, FOOD_IDS, FOODS, isFood, MATERIAL_IDS, type FoodGroup, type FoodId, type ResourceId } from '../../data/resources';
@@ -683,7 +684,10 @@ function workChain(state: GameState, c: Citizen, a: Agent, job: Building): Agent
       const herds = huntableHerdsNear(state, door.x, door.y).slice(0, 3);
       const herd = herds.length ? herds[Math.floor(pick * herds.length)]! : null;
       const to: AgentPoint = herd ? { x: herd.x, y: herd.y, b: null } : forestSpot(state, job, door, pick) ?? near(state, door, 6, pick);
-      return produce(leg('hunt', to, stay(state, c, a, STAY.hunt, 13), { place }), 'sack');
+      const legs = produce(leg('hunt', to, stay(state, c, a, STAY.hunt, 13), { place, act: 'gather' }), 'sack');
+      // Avladıysa et ve post çuvalla kulübeye döner (yığına yazılan av gözle görülür).
+      if (herd) legs.splice(legs.findIndex((l) => l.kind === 'hunt') + 1, 0, leg('work', door, STAY.drop.base, { place, carry: 'sack' }));
+      return legs;
     }
     case 'fishing_dock':
       return produce(leg('work', door, stay(state, c, a, STAY.fish, 14), { act: 'fish', place }), 'basket');
@@ -730,7 +734,7 @@ function workChain(state: GameState, c: Citizen, a: Agent, job: Building): Agent
  */
 export function producesGoods(job: Building): boolean {
   if (job.field) return job.field.stage === 'ripe' || hasPile(job);
-  if (job.type === 'pasture') return (job.herd?.count ?? 0) > 0 || hasPile(job);
+  if (job.type === 'pasture') return herdSize(job) > 0 || hasPile(job);
   const id = BUILDINGS[job.type].job;
   if (!id || id === 'farmer' || id === 'forester') return false;
   return Object.keys(JOBS[id].output).length > 0;
@@ -751,7 +755,7 @@ function shiftOutput(state: GameState, job: Building): { res: ResourceId; perShi
   if (job.herd) {
     const first = (Object.entries(ANIMALS[job.herd.kind].produce) as [ResourceId, number][])[0];
     if (!first) return null;
-    return { res: first[0], perShift: (job.herd.count * first[1] * shiftDays) / Math.max(1, job.desiredWorkers) };
+    return { res: first[0], perShift: (herdSize(job) * first[1] * shiftDays) / Math.max(1, job.desiredWorkers) };
   }
   const id = BUILDINGS[job.type].job;
   if (!id) return null;
@@ -881,9 +885,16 @@ export function haulerArea(state: GameState, cx: number, cy: number): Building[]
     const def = BUILDINGS[b.type];
     if (!def.job || def.storage || def.housing) continue;
     const r = buildingRect(b);
-    if (Math.abs(r.x + r.w / 2 - cx) + Math.abs(r.y + r.h / 2 - cy) <= HAULER.radius) out.push(b);
+    if (Math.hypot(r.x + r.w / 2 - cx, r.y + r.h / 2 - cy) <= HAULER.radius) out.push(b);
   }
   return out;
+}
+
+/** Bina deponun hizmet dairesinde mi? (merkezler arası kuş uçuşu) */
+export function inHaulReach(depot: Building, b: Building): boolean {
+  const p = buildingRect(depot);
+  const q = buildingRect(b);
+  return Math.hypot(p.x + p.w / 2 - (q.x + q.w / 2), p.y + p.h / 2 - (q.y + q.h / 2)) <= HAULER.radius;
 }
 
 /**
@@ -896,7 +907,7 @@ export function isCovered(state: GameState, b: Building): boolean {
   const map = (ctx.covered ??= new Map());
   let v = map.get(b.id);
   if (v === undefined) {
-    v = haulStores(state).some((s) => buildingDistance(s, b) <= HAULER.radius);
+    v = haulStores(state).some((s) => inHaulReach(s, b));
     map.set(b.id, v);
   }
   return v;
@@ -951,7 +962,7 @@ function haulerChain(state: GameState, c: Citizen, a: Agent, depot: Building, do
   const inbound = inboundInputs(state);
   let best: { b: Building; res: ResourceId; days: number } | null = null;
   for (const b of ctx.byId.values()) {
-    if (!b.complete || b.desiredWorkers <= 0 || isSite(b) || buildingDistance(depot, b) > HAULER.radius) continue;
+    if (!b.complete || b.desiredWorkers <= 0 || isSite(b) || !inHaulReach(depot, b)) continue;
     const id = BUILDINGS[b.type].job;
     const def = id ? JOBS[id] : undefined;
     if (!def?.input) continue;
@@ -980,7 +991,7 @@ function haulerChain(state: GameState, c: Citizen, a: Agent, depot: Building, do
   // 2) Ürün: yarıçapındaki en dolu yığınlardan biri (alınmak üzere olanlar düşülür).
   const piles: { b: Building; res: ResourceId; fill: number }[] = [];
   for (const b of ctx.byId.values()) {
-    if (!b.pile || !b.complete || buildingDistance(depot, b) > HAULER.radius) continue;
+    if (!b.pile || !b.complete || !inHaulReach(depot, b)) continue;
     const p = topPile(b);
     if (!p) continue;
     const left = p.n - pendingCollect(state, b, a) * loadOf(p.res) * WHEELBARROW.load;

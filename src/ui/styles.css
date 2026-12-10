@@ -1991,3 +1991,109 @@ body.in-menu .tutorial-card {
 .guide-link:hover { background: rgba(120, 90, 50, 0.24); }
 .guide-link-name { font-weight: 700; }
 .guide-link-text { font-size: 12px; color: var(--ink-2); }
+
+/* ---------- Telefonda bina kartı: alt çekmece (kontrol listesi 44) ---------- */
+.sheet-handle {
+  display: none;
+}
+
+@media (max-width: 899px) and (orientation: portrait) {
+  .building-card {
+    max-height: 40vh;
+    padding-top: 0;
+    transition: transform 0.15s ease;
+    /* Düz zemin: üstte sabit kalan başlıkla aynı renk. */
+    background: var(--parchment-from);
+  }
+
+  /* Başlık kaydırırken üstte kalır; tutup aşağı çekilir. */
+  .sheet-top {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin: 0 -12px;
+    padding: 0 12px;
+    background: var(--parchment-from);
+    touch-action: none;
+  }
+
+  .sheet-top .panel-head {
+    margin-bottom: 0;
+  }
+
+  .sheet-handle {
+    display: block;
+    height: 20px;
+    cursor: grab;
+  }
+
+  .sheet-handle::after {
+    content: '';
+    display: block;
+    width: 44px;
+    height: 5px;
+    margin: 7px auto 0;
+    border-radius: 99px;
+    background: rgba(90, 60, 30, 0.4);
+    pointer-events: none;
+  }
+
+  .building-card.collapsed > :not(.sheet-top):not(.card-status) {
+    display: none !important;
+  }
+}
+
+/* ---------- Üst çubuk çakışması: hız düğmeleri sabit genişlikte (telefon) ---------- */
+@media (orientation: landscape) and (max-height: 500px) {
+  .speed-group .btn {
+    width: 40px;
+    min-width: 40px;
+    padding: 0;
+  }
+
+  /* 5 düğme = 226 px: çipler onun solunda biter. */
+  .resource-bar {
+    right: calc(240px + var(--safe-right));
+  }
+}
+
+/* Kısa yatay telefon: çipler dar kalacağından ikinci satıra iner. */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 759px) {
+  .resource-bar {
+    top: calc(58px + var(--safe-top));
+    left: calc(6px + var(--safe-left));
+    right: calc(56px + var(--safe-right));
+  }
+
+  .follow-pill {
+    top: calc(env(safe-area-inset-top, 0px) + 108px);
+  }
+}
+
+/* Dar dikey telefon: tarih ile beş hız düğmesi yan yana sığsın. */
+@media (orientation: portrait) and (max-width: 420px) {
+  .date-pill {
+    gap: 6px;
+    padding: 5px 8px;
+  }
+
+  .progress {
+    width: 84px;
+  }
+
+  .speed-group {
+    gap: 3px;
+    padding: 3px;
+  }
+
+  .speed-group .btn {
+    min-width: 36px;
+    padding: 0;
+  }
+}
+
+@media (orientation: portrait) and (max-width: 374px) {
+  .date-pill .icon {
+    display: none;
+  }
+}

@@ -44,7 +44,9 @@ import { ageOf, storedFood } from '../queries';
 import { chance, nextFloat, nextInt, pick } from '../rng';
 import type { Citizen, Decision, GameState, MigrantFamily, MigrantPerson } from '../state';
 import { returnLoad, store } from '../storage';
-import { bundleBuyValue, bundleSellValue, reputation, tradeProblem, type Bundle } from '../trade';
+import { animalBundleValue, bundleBuyValue, bundleSellValue, reputation, tradeProblem, type AnimalBundle, type Bundle } from '../trade';
+import { addAnimals } from './livestock';
+import { ANIMAL_IDS, ANIMALS } from '../../data/livestock';
 import { infect } from './disease';
 import { averageHappiness } from './happiness';
 import { acceptLordRequest } from './progress';
@@ -229,15 +231,18 @@ export function merchantArrives(state: GameState): void {
   // Kasabada tüccar mal karşılığı gümüş de öder (GDD 15).
   if (state.progress.tier >= 2) stock.silver = nextInt(state.rng, MERCHANT_SILVER[0], MERCHANT_SILVER[1]);
   const plague = chance(state.rng, MERCHANT_PLAGUE_CHANCE);
-  state.merchant = { kind, leavesTick: state.tick + MERCHANT_STAY_DAYS * DAY, stock, plague };
+  // Her tüccar birkaç hayvan da getirir (ilk sürüler tüccardan alınır, 2026-12-11).
+  const animals: AnimalBundle = {};
+  for (const k of ANIMAL_IDS) animals[k] = nextInt(state.rng, ANIMALS[k].merchant[0], ANIMALS[k].merchant[1]);
+  state.merchant = { kind, leavesTick: state.tick + MERCHANT_STAY_DAYS * DAY, stock, plague, animals };
   addLog(state, plague ? 'log.merchant.arrivedSick' : 'log.merchant.arrived', plague ? 'warn' : 'good', {
     kind: `merchant.${kind}`,
   });
 }
 
 /** Takası uygular (komutlar.ts doğrular). */
-export function applyTrade(state: GameState, give: Bundle, take: Bundle): ReturnType<typeof tradeProblem> {
-  const problem = tradeProblem(state, give, take);
+export function applyTrade(state: GameState, give: Bundle, take: Bundle, animals: AnimalBundle = {}): ReturnType<typeof tradeProblem> {
+  const problem = tradeProblem(state, give, take, animals);
   if (problem) return problem;
   const m = state.merchant!;
   const value = bundleSellValue(state, give);
@@ -254,8 +259,15 @@ export function applyTrade(state: GameState, give: Bundle, take: Bundle): Return
     m.stock[r] = (m.stock[r] ?? 0) - amount;
     if (r !== 'silver') tr.imported[r] = (tr.imported[r] ?? 0) + amount;
   }
+  for (const k of ANIMAL_IDS) {
+    const n = animals[k] ?? 0;
+    if (n <= 0) continue;
+    addAnimals(state, k, n);
+    m.animals![k] = (m.animals![k] ?? 0) - n;
+    addLog(state, 'log.herd.bought', 'good', { animal: ANIMALS[k].nameKey, count: n });
+  }
   // Ticaret itibarı (M11 aşama 4): alışverişin değeri kadar artar.
-  const traded = value + bundleBuyValue(take, state);
+  const traded = value + bundleBuyValue(take, state) + animalBundleValue(animals, state);
   tr.volume += traded;
   tr.rep = Math.min(REPUTATION.tradeMax, tr.rep + traded * REPUTATION.perValue);
   state.stats.trades++;

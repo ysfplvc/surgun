@@ -351,8 +351,15 @@ export interface Building {
 
 export interface Herd {
   kind: AnimalId;
-  /** Hayvan sayısı (kesirli: büyüme ve kayıp aylık birikir). */
-  count: number;
+  /** Otlaktaki hayvanlar tek tek (2026-12-11). */
+  animals: FarmAnimal[];
+}
+
+export interface FarmAnimal {
+  id: number;
+  /** Doğduğu tick (tüccardan alınan erişkin için geriye tarihli). */
+  born: number;
+  female: boolean;
 }
 
 export type FieldStage = 'fallow' | 'growing' | 'ripe';
@@ -474,6 +481,8 @@ export interface Merchant {
   kind: MerchantKind;
   leavesTick: number;
   stock: Partial<Record<ResourceId, number>>;
+  /** Getirdiği hayvanlar (2026-12-11; eski kayıtta yok). */
+  animals?: Partial<Record<AnimalId, number>>;
   /** Salgın taşıyor mu? (Varışta duyurulur; takas yapılırsa bulaşabilir.) */
   plague: boolean;
 }

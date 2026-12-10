@@ -137,11 +137,13 @@ export function broadleafModels(): TreeModel[] {
   return [oak, birch, linden];
 }
 
-/** Vadiyi çevreleyen tepelerdeki uzak orman: iki katlı piramit, tam 16 üçgen (binlercesi çizilir). */
+/** Vadiyi çevreleyen tepelerdeki uzak orman: üç katlı basık piramit, 24 üçgen (binlercesi çizilir). */
 export function hillConiferGeometry(): THREE.BufferGeometry {
   return coloredMerge([
-    { geo: GEO.pyramid, color: 0xb8b8b8, s: [1.05, 1.05, 1.05], p: [0, 0.4, 0] },
-    { geo: GEO.pyramid, color: 0xffffff, s: [0.76, 1.05, 0.76], p: [0, 1.05, 0], rotY: Math.PI / 4 },
+    // Vadi içindeki iğne yapraklılarla aynı parlaklıkta; basık katlar kışın kar tutar.
+    { geo: GEO.pyramid, color: 0xc8c8c8, s: [1.15, 0.75, 1.15], p: [0, 0.35, 0] },
+    { geo: GEO.pyramid, color: 0xe6e6e6, s: [0.92, 0.72, 0.92], p: [0, 0.8, 0], rotY: Math.PI / 4 },
+    { geo: GEO.pyramid, color: 0xffffff, s: [0.66, 0.75, 0.66], p: [0, 1.25, 0] },
   ]);
 }
 

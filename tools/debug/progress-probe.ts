@@ -12,7 +12,7 @@ for (let y = 0; y < years; y++) {
   }
   if ((y + 1) % 5 === 0) {
     const p = s.progress;
-    const animals = s.buildings.filter((b) => b.herd).map((b) => `${b.herd!.kind}:${b.herd!.count.toFixed(1)}`).join(',');
+    const animals = s.buildings.filter((b) => b.herd).map((b) => `${b.herd!.kind}:${b.herd!.animals.length}`).join(',');
     console.log(
       `yıl ${y + 1} nüfus ${s.citizens.length} kademe ${p.tier} bilgi ${p.knowledge.toFixed(0)}/${p.knowledgeTotal.toFixed(0)} tek ${p.techs.length} iyilik ${p.favor} lord ${p.requestsDone}/${p.requestsFailed} hak ${p.townRights} eğitimli ${s.citizens.filter((c) => c.educated).length} taşev ${s.buildings.filter((b) => b.type === 'stone_house').length} ${animals} süt ${s.resources.milk.toFixed(0)} gümüş ${s.resources.silver.toFixed(0)} başarım ${Object.keys(p.achievements).length}`,
     );

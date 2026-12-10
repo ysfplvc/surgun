@@ -190,7 +190,7 @@ describe('toprak (GDD 8)', () => {
     const site = findSite(s, 'field', { size: { w: 12, h: 12 } })!;
     expect(site).not.toBeNull();
     expect(costOf('field', site).logs).toBe(9);
-    expect(placementProblem(s, 'field', { ...site, w: 3, h: 12 })).toBe('place.fieldSize');
+    expect(placementProblem(s, 'field', { ...site, w: 1, h: 12 })).toBe('place.fieldSize');
     expect(placementProblem(s, 'field', { ...site, w: 13, h: 4 })).toBe('place.fieldSize');
     s.resources.logs = 100;
     const r = placeBuilding(s, 'field', site);

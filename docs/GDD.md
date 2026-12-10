@@ -124,7 +124,7 @@ Her köylü ayrı bir varlık olarak simüle edilir. Mobil hedef 500 köylü, ma
 | Yetişkin | 15–54 | 1,0 | Tam verim; evlenebilir |
 | Yaşlı | 55+ | 0,8 | Verim yıl başına %3 düşer. İsterse emekli olur ve aile içinde çocuk bakımına katkı sağlar. |
 
-✅ **M11 (kullanıcı kararı, 2026-12-08):** okul yazın kapalı, ilkbahar ve sonbaharda yarım dönem (çocuk günlerin yarısında okulda), kışın tam dönem; yılda ~180 okul günü, mezuniyet 720 gün (~4 yıl). Evlilik yaşı 18 → 15. Doğum için alt yaş 18'de kaldı. Okuldaki çocuk okul binasına yürür.
+✅ **M11 (kullanıcı kararı, 2026-12-08):** okul yazın kapalı, ilkbahar ve sonbaharda yarım dönem (çocuk günlerin yarısında okulda), kışın tam dönem; yılda ~180 okul günü, mezuniyet 720 gün (~4 yıl). **Değişti (2026-12-11, kullanıcı kararı):** okul dönemi 1 Kasım – 30 Nisan, her gün; Mayıs–Ekim tatil; mezuniyet 720 ders günü (~4 yıl). Evlilik yaşı 18 → 15. Doğum için alt yaş 18'de kaldı. Okuldaki çocuk okul binasına yürür.
 
 ### 5.3 Evlilik
 - 💡 **Koşullar:**
@@ -393,6 +393,7 @@ Her aşamanın sonunda denge koşusu yapılır ve bu bölüm güncellenir.
   - **Keten:** Gıda değil; kumaşa dönüşür.
 - ✅ **M6:** Süt/yumurta grubu eklendi (süt, yumurta, peynir). 4 grubun hepsini yiyen hanenin sağlık kazancı 1,5 kat, mutluluk +10. Arpa köy kademesinde açılır (karo başına 15).
 - ✅ **Hayvancılık (M6):** Otlak (6×6, 2 çoban) koyun, inek ya da tavuk besler. Sürü otlakta tutulur: kapasite koyun 12 / inek 6 / tavuk 30; Mart–Ağustos arası ürer (aylık %6 / %4 / %10), kapasiteyi aşan hayvan kesilir (koyun 12 et + 1 post, inek 30 et + 2 post, tavuk 2 et). Günlük ürün: koyun 0,025 yün, inek 0,3 süt, tavuk 0,05 yumurta; çoban başına bakılan hayvan 8 / 4 / 20 (az çobanda verim düşer). Kışın hayvan başına aylık yem (önce arpa, sonra buğday): 0,08 / 0,25 / 0,015; yem yetmezse aç kalan payın %20'si ölür. Kurtlar ayda %3 olasılıkla sürünün %30'unu alır.
+  - **Değişti (2026-12-11): yaşayan hayvanlar.** Hayvanlar tek tek tutulur (doğum tarihi, cinsiyet). Otlak boş kurulur; ilk hayvanlar tüccardan alınır (her tüccar birkaç hayvan getirir; değer koyun 25, inek 60, tavuk 3, domuz 20). Erişkin bir erkek varsa erişkin dişiler Mart–Ağustos doğurur (yavru: koyun 1–2, inek 1, tavuk 2–4, domuz 2–6); erişkinlik koyun 12, inek 24, tavuk 6, domuz 10 ay; ömür 10 / 15 / 5 / 10 yıl. Kış açlığında önce yavru ve yaşlılar, kurtta rastgele hayvanlar ölür. Otlak dolunca önce genç erkekler kesilir. Tür yalnızca boş otlakta değişir. Ekranda her hayvan ayrı çizilir, yavrular küçüktür.
 
 ---
 
@@ -756,14 +757,14 @@ Mobilde ekonomiyi okumayı kolaylaştırmak için (✅ Ekonomi → Tahminler, M4
 - Ardından iş–dinlenme düzeni kademeli değişir: önce dinlenme ~%15, ölçülür; sonra 12/6/6 hedefi (%50 iş = iş başı + işe yürüme + taşıma; %25 ev işleri ve serbest zaman; %25 dinlenme). Emek ölçüsü köylü başına yıllık üretimi koruyacak biçimde ayarlanır; işine yakın oturan tam verimle, uzakta oturan daha düşük verimle çalışır.
 
 **Aşama 3 — Yerleşim**
-- Modüler tarla: karo karo istenen biçimde boyanır, yan yana tarlalar birleşir, sonradan karo eklenip çıkarılır.
+- Modüler tarla: iki köşeye dokunularak dikdörtgen çizilir, yan yana tarlalar birleşir, sonradan alan eklenip çıkarılır (tarla hep dikdörtgen kalır).
 - Taş ocağı ve maden haritadaki kaya ve maden damarlarının üstüne kurulur; kaynağı o yataktan alır, yatak tükendikçe görüntüde küçülür. Maden damarları tepe eteklerinde.
 - İş yeri kartında ev–iş yolu düğmesi (çalışanların evlerine yolu çizer) ve her işçinin evine uzaklığı.
 - Mesafeye göre atama: işçi atanırken binaya en yakın oturan uygun köylü seçilir.
 - Depo kapsama alanı: depo yerleştirirken hizmet edeceği binalar görünür.
 - Bot yerleşimi: evleri, depoları ve atölyeleri iş kümelerinin yanına kurar.
 - ✅ **Kodlandı (2026-12-08):**
-  - Modüler tarla: `Building.mask` (boyanan karolar), `sim/fields.ts` (boyama planı), `paintField` komutu; yeni tarla en az 16, tarla en çok 144 karo; ekleme kütük ister (16 karoya 1), silme bedava; aynı ürün ve evredeki komşu tarlalar birleşir. Silinen karoyla ekili pay orantılı azalır.
+  - Modüler tarla: `sim/fields.ts` (çizim planı), `paintField` komutu; yeni tarla en az 2×2, tarla en çok 144 karo; ekleme kütük ister (16 karoya 1), silme bedava; aynı ürün ve evredeki komşu tarlalar, birleşim dikdörtgense birleşir. Silinen karoyla ekili pay orantılı azalır. (`Building.mask` yalnızca eski kayıtlardaki serbest biçimli tarlalar için.)
   - Taş ocağı ve maden yatağın üstüne kurulur (`onStone`/`onOre`; en az 3 kaya / 2 damar karosu, bir kenarı yürünebilir). Yatak: binanın altı ve 2 karo çevresi; kaya karosu 300 taş, damar karosu 200 cevher (`DEPOSIT`). Çıkarılan miktar `GameState.deposits`. Kaya görüntüsü kazıldıkça küçülür. Bot tükenen ocağı yıkıp yenisini kurar. (Maden damarlarını tepe eteklerine taşımak yapılmadı: oynanan arazi düz, tepeler yalnızca görsel.)
   - Mesafeye göre atama: boş işçilerden binaya en yakın oturan seçilir (verim payı: tam verimden her %10 eksik 4 karo sayılır); ay başında iki işçi işlerini değiştirince toplam yol en az 4 karo kısalıyorsa değişir; aile, yolu en az 10 karo kısaltan küçük olmayan boş eve taşınır; yeni ve büyüyen aileler işe yakın evi seçer (`COMMUTE`).
   - İş yeri kartında işçi uzaklıkları ve "Ev yolları" (harita katmanı `render/overlay-view.ts`); depo yerleştirirken ve seçiliyken hizmet alanı.
@@ -832,7 +833,7 @@ Her aşamadan sonra test, tip kontrolü ve denge koşusu çalıştırılır. Var
 - Orman: ağaçlı karo 30 kütük verir; oduncu 10 karo yarıçapta en yakın ağaçları keser. Kesilen orman kendiliğinden 30 yılda, ormancının diktiği fidan 5 yılda olgunlaşır. Ormancı günde 0,25 karo diker, önce kesilmiş karoları doldurur (Bölüm 4).
 - Yabani yiyecek: toplayıcının verimi 10 karo içindeki ağaç sayısına bağlı (60 ağaçlı karoda tam). Av ve balık her binada kendi stoğuyla tutulur (kapasite çevredeki orman/suya bağlı, aylık lojistik toparlanma); stok yarının altına inince av zorlaşır.
 - Toprak: tarla verimi = haritadaki ortalama verim / 60 (0,6–1,4 arası) × toprak yorgunluğu. Aynı ürün art arda ekilirse yorgunluk −0,1, ürün değişirse +0,05, nadasta +0,15 (en az 0,5).
-- Tarla alanını oyuncu iki dokunuşla çizer: kenarlar 4–12 karo; her 16 karo için 1 çiftçi ve 1 kütük.
+- Tarla alanını oyuncu iki dokunuşla çizer: kenarlar 2–12 karo (2026-12-10; önce 4–12 idi); her 16 karo için 1 çiftçi ve 1 kütük.
 - Yürüme verimi, yollar ve köprüler (Bölüm 13). Köprü sayesinde nehrin öte yakası kullanılabilir.
 - Haritada demir yatakları: başlangıç yakasında 20–32 karo uzakta bir yatak garanti. Maden yatağa en fazla 2 karo olmalı.
 - Botlar kaynak binalarını ulaşılabilir orman kenarına kurar, depo doldukça stok alanı/ambar/depo yapar, ormancı çalıştırır, zincirleri ihtiyaç kadar işletir ve tarlalarda ürün nöbeti uygular.
@@ -922,6 +923,19 @@ Her aşamadan sonra test, tip kontrolü ve denge koşusu çalıştırılır. Var
 - Aşama 4 uygulamasında: ihracat yatırımı taş (ormanı tüketmez, yatak tükenince ocak taşınır). Tüccar türlerine kumaşçı eklendi (giysi ithalatı için).
 - Aşama 5 uygulamasında: çocuk babanın soyadını alır; aile grubu haneyi esas alır (aynı soyadlı ayrı haneler ayrı satırdır), akrabalar ayrıca gösterilir.
 - Aşama 6 uygulamasında: oyuncunun elle seçtiği işçi kalıcıdır (otomatik takas yok). Rehber ayrı bir paneldir; alt çubukta yer olmadığı için oyun menüsünden ve ekonomi panelinden açılır. Üretim ağacı tablolardan türetilir, ayrıca bakım istemez. Ev kartına oturanlar listesi eklendi (kullanıcı isteği).
+**2026-12-10 (deneme sonrası):**
+- Tarla yalnızca dikdörtgendir, en az 2×2 karo; L ve serbest biçim yok. İlk dokunuş tek karoyu, ikinci dokunuş dikdörtgeni gösterir. Yan tarlaya ekleme ve silme, tarlayı dikdörtgen bırakmıyorsa yapılmaz (ekleme ayrı tarla olur).
+- Telefonda (dikey) bina kartı alt çekmecedir: küçültülebilir, aşağı çekilerek kapatılır.
+- Takas paneline tüccar yokken de Ekonomi panelinden ve ticaret karakolu kartından ulaşılır.
+- Okul kartında öğrenci listesi vardır.
+- Harita dışındaki nehir ve kenar kuşağı vadi içiyle aynı görünümdedir (kıyı, yatak, su, ağaç ve ot modelleri); yalnızca görseldir.
+- Yakınlaştırma sınırı artırıldı (en yakın görünüm ekranda ~4 karo yükseklik). Serbest kipte iki parmakla dönüşte sahne parmaklarla aynı yönde döner.
+
+- **2026-12-10 · Okul:** Okul çağı boyunca okula devam edilir. **2026-12-11:** dönem 1 Kasım – 30 Nisan (her gün), Mayıs–Ekim tatil, mezuniyet 720 ders günü (kullanıcı kararı). Yeni okul bir öğretmenle açılır. Yer önce mezun olmayanlara verilir. Okul kartı gitmeyen çocuğun nedenini yazar (evi uzak, öğretmen bekliyor).
+- **2026-12-10 · Depocu alanı:** Daire, yarıçap 19 karo (kullanıcı kararı; eski eşkenar dörtgenle yaklaşık aynı alan).
+- **2026-12-10 · Yaban hayvanları:** Sürü binalara 2 karodan fazla yaklaşmaz, yanına bina kurulursa köyün dışına çekilir; ekranda binaya, yola ve suya girmez, avcı dışındaki köylüden kaçar. Avcı av sonrası et ve postu kulübeye çuvalla taşır.
+- **2026-12-11 · Yürüyüş (ekranda):** Köylü ağaç ve çalıların etrafından dolaşır; üstünden yürünebilen binaların (tarla, mera, mezarlık, stok alanı, pazar, meydan) içinden yalnızca oraya gidiyorsa geçer. Yol bulunana kadar köylü yerinde bekler (düz çizgiyle binaların içinden geçmez). Yalnızca görüntü; yürüme süreleri değişmedi.
+- **2026-12-11 · Yaşayan hayvanlar:** Bölüm 8'deki hayvancılık notuna bakınız (ilk hayvanlar tüccardan, tek tek yaşayan hayvanlar).
 
 ## 24. Açık sorular
 

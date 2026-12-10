@@ -1,4 +1,4 @@
-import { FIELD_MAX_SIZE, FIELD_MAX_TILES, FIELD_MIN_TILES, FIELD_TILES_PER_LOG } from '../data/economy';
+import { FIELD_MAX_SIZE, FIELD_MAX_TILES, FIELD_MIN_SIZE, FIELD_TILES_PER_LOG } from '../data/economy';
 import { TERRAIN } from '../data/map';
 import { getMap, inBounds, mapSize, tileIndex } from './map';
 import { buildingTiles, layoutGrids } from './placement';
@@ -6,9 +6,9 @@ import { findBuilding } from './queries';
 import type { Building, GameState } from './state';
 
 /**
- * Modüler tarla (M11 aşama 3, GDD 22.1): oyuncu bir dikdörtgen boyar. Boyanan karolar
- * bitişikteki (tamamlanmış) tarlaya katılır; aynı ürün ve evredeki komşu tarlalar birleşir.
- * Komşu yoksa yeni tarla kurulur. Silme kipi tarlalardan karo çıkarır. Durumu DEĞİŞTİRMEZ;
+ * Tarla çizimi (M11, GDD 22.1): oyuncu bir dikdörtgen boyar. Bitişikteki (tamamlanmış) tarlayla
+ * birleşimi yine dikdörtgense ona katılır; aynı ürün ve evredeki komşu tarlalar da birleşir.
+ * Yoksa yeni tarla kurulur. Silme kipi de tarlayı dikdörtgen bırakmalıdır. Durumu DEĞİŞTİRMEZ;
  * uygulaması commands.ts'teki paintField.
  */
 
@@ -37,7 +37,29 @@ export function paintRect(a: Tile, b: Tile): { x: number; y: number; w: number; 
   return { x: Math.min(a.x, bx), y: Math.min(a.y, by), w: Math.abs(bx - a.x) + 1, h: Math.abs(by - a.y) + 1 };
 }
 
-const isField = (b: Building | undefined): b is Building => b?.type === 'field';
+/** Karoları çevreleyen dikdörtgen. */
+function boundsOf(tiles: readonly number[]): { x: number; y: number; w: number; h: number } {
+  const s = mapSize();
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const i of tiles) {
+    const x = i % s;
+    const y = Math.floor(i / s);
+    x0 = Math.min(x0, x);
+    y0 = Math.min(y0, y);
+    x1 = Math.max(x1, x);
+    y1 = Math.max(y1, y);
+  }
+  return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+
+/** Karolar (yinelenmeden) bir dikdörtgeni tam dolduruyor mu? */
+function isRectangle(tiles: readonly number[]): boolean {
+  if (tiles.length === 0) return false;
+  const r = boundsOf(tiles);
+  return new Set(tiles).size === r.w * r.h;
+}
+
+const isField =(b: Building | undefined): b is Building => b?.type === 'field';
 
 export function fieldPaintPlan(state: GameState, a: Tile, b: Tile, remove: boolean): FieldPlan {
   const map = getMap(state);
@@ -61,6 +83,16 @@ export function fieldPaintPlan(state: GameState, a: Tile, b: Tile, remove: boole
       }
     }
     if (plan.tiles.length === 0) plan.problem = 'place.noFieldTiles';
+    else {
+      // Silinince geriye dikdörtgen (ya da hiçbir şey) kalmalı.
+      const gone = new Set(plan.tiles);
+      for (const id of new Set(plan.tiles.map((i) => grids.occupancy[i]!))) {
+        const left = buildingTiles(findBuilding(state, id)!).filter((i) => !gone.has(i));
+        const before = buildingTiles(findBuilding(state, id)!);
+        // Eski kayıttaki dikdörtgen olmayan tarlada silme serbest.
+        if (left.length > 0 && isRectangle(before) && !isRectangle(left)) plan.problem = 'place.fieldEraseShape';
+      }
+    }
     return plan;
   }
 
@@ -84,21 +116,29 @@ export function fieldPaintPlan(state: GameState, a: Tile, b: Tile, remove: boole
       }
     }
   }
+  // Komşu tarlalar yalnızca birleşim yine dikdörtgen oluyorsa katılır (L biçimi yok).
   const fields = [...neighbours].map((id) => findBuilding(state, id)!).sort((p, q) => buildingTiles(q).length - buildingTiles(p).length || p.id - q.id);
-  const target = fields[0];
-  let total = plan.tiles.length;
-  if (target) {
-    plan.target = target.id;
-    total += buildingTiles(target).length;
-    for (const f of fields.slice(1)) {
-      if (f.field?.crop !== target.field?.crop || f.field?.stage !== target.field?.stage) continue;
-      plan.merge.push(f.id);
-      total += buildingTiles(f).length;
+  const joined = [...plan.tiles];
+  let target: Building | undefined;
+  for (const f of fields) {
+    if (target && (f.field?.crop !== target.field?.crop || f.field?.stage !== target.field?.stage)) continue;
+    const union = [...joined, ...buildingTiles(f)];
+    if (!isRectangle(union)) continue;
+    joined.push(...buildingTiles(f));
+    if (target) plan.merge.push(f.id);
+    else {
+      target = f;
+      plan.target = f.id;
     }
   }
   if (plan.tiles.length === 0 && plan.merge.length === 0) plan.problem = 'place.fieldNothing';
-  else if (total > FIELD_MAX_TILES) plan.problem = 'place.fieldTooBig';
-  else if (!target && plan.tiles.length < FIELD_MIN_TILES) plan.problem = 'place.fieldTooSmall';
+  else if (joined.length > FIELD_MAX_TILES) plan.problem = 'place.fieldTooBig';
+  else if (!target) {
+    // Yeni tarla: boş karolar tek başına en az 2×2 bir dikdörtgen olmalı.
+    const size = boundsOf(plan.tiles);
+    if (!isRectangle(plan.tiles)) plan.problem = 'place.fieldShape';
+    else if (size.w < FIELD_MIN_SIZE || size.h < FIELD_MIN_SIZE) plan.problem = 'place.fieldTooSmall';
+  }
   plan.logs = plan.tiles.length === 0 ? 0 : Math.max(target ? 0 : 1, Math.round(plan.tiles.length / FIELD_TILES_PER_LOG));
   if (!plan.problem && state.resources.logs < plan.logs) plan.problem = 'cmd.notEnoughMaterials';
   return plan;

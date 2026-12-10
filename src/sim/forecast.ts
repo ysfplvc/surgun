@@ -138,10 +138,10 @@ function workplaceAlerts(state: GameState, alerts: Alert[], idle: number): void 
     if (have === 0) continue;
     const def = JOBS[id];
     if (def.input) {
-      const inputs = [...Object.keys(def.input), ...Object.keys(def.altInput ?? {})] as ResourceId[];
-      const main = Object.keys(def.input) as ResourceId[];
-      const empty = main.every((r) => (b.input?.[r] ?? 0) < (def.input![r] ?? 0) * 0.5);
-      if (empty && inputs.every((r) => state.resources[r] < 1 && (b.input?.[r] ?? 0) < 1)) starved.push(b);
+      // Tarifin her girdisi ya iş yerinde ya depoda olmalı; yedek tarif (altInput) de sayılır.
+      const available = (recipe: Partial<Record<ResourceId, number>>) =>
+        (Object.entries(recipe) as [ResourceId, number][]).every(([r, need]) => (b.input?.[r] ?? 0) >= need * 0.5 || state.resources[r] >= 1);
+      if (!available(def.input) && !(def.altInput && available(def.altInput))) starved.push(b);
     }
     if (b.pile) {
       for (const k in b.pile) {

@@ -25,7 +25,7 @@ import {
 } from './nature-models';
 import { buildHills } from './hills-view';
 import { BRIDGE_MATERIAL, bridgeModels, bridgePieces, type BridgePieceId } from './bridge-models';
-import { buildGroundGeometry, buildWaterMesh, depth01, groundMaterial, ShoreDecor, ShoreSurface, waterField, waterMaterial, type WaterField } from './water-view';
+import { BED_Y, buildGroundGeometry, buildWaterMesh, depth01, groundMaterial, ShoreDecor, ShoreSurface, waterField, waterMaterial, WATER_Y, type WaterField } from './water-view';
 import { WildView } from './wild-view';
 
 /**
@@ -62,8 +62,6 @@ const RIVERBED_SHALLOW = new THREE.Color(0x6f7a5a);
 const RIVERBED = new THREE.Color(0x2f4c46);
 const ROAD = new THREE.Color(0xa08058);
 const SAPLING_TICKS = yearsToTicks(SAPLING_YEARS);
-const WATER_Y = -0.14;
-const BED_Y = -0.55;
 const SUMMER_GRASS = new THREE.Color(PALETTES.summer.grass);
 const clampTint = (v: number) => Math.min(1.35, Math.max(0.65, v));
 /** Geniş yapraklıların tek tek renk çarpanı: aynı mevsimde sarıya ve kızıla çalanlar olur. */
@@ -101,6 +99,8 @@ export class TerrainView {
   private paintedSnow = -1;
   /** Süsler (ot, çiçek) gösterilsin mi (kalite ayarı). */
   private decorations = true;
+  /** Harita dışı kenar kuşağının ot ve çalıları. */
+  private outerDecor: THREE.Group | null = null;
   readonly sky = new THREE.Color();
 
   constructor(private readonly map: WorldMap) {
@@ -119,9 +119,11 @@ export class TerrainView {
     ground.name = 'ground';
     this.group.add(ground);
 
-    this.group.add(buildHills(map, this.hillsMat, this.waterMat));
-    this.group.add(buildWaterMesh(surface, this.waterMat, WATER_Y));
     this.shore = new ShoreDecor(map, this.water, WATER_Y);
+    const hills = buildHills(map, this.hillsMat, this.waterMat, this.shore.reedMat, (px, py) => surface.waterAttrs(px, py));
+    this.outerDecor = hills.userData.decor as THREE.Group;
+    this.group.add(hills);
+    this.group.add(buildWaterMesh(surface, this.waterMat, WATER_Y));
     this.group.add(this.shore.group);
     this.group.add(this.buildRocks());
 
@@ -172,6 +174,7 @@ export class TerrainView {
     this.decorations = on;
     this.tufts.visible = this.flowers.visible = on;
     for (const b of this.bushes) b.visible = on;
+    if (this.outerDecor) this.outerDecor.visible = on;
     this.shore.setVisible(on);
   }
 
@@ -436,7 +439,7 @@ export class TerrainView {
     this.texture.needsUpdate = true;
   }
 
-  private readonly hillsMat = lambert(0xffffff, { snow: true, vertexColors: true });
+  private readonly hillsMat = lambert(0xffffff, { snow: true, groundSnow: true, vertexColors: true });
 
   /** Kaya örnekleri: ağ, karo dizinleri ve tam boy matrisler (kazıldıkça küçülür; M11 aşama 3). */
   private readonly rockSets: { mesh: THREE.InstancedMesh; tiles: number[]; base: THREE.Matrix4[] }[] = [];

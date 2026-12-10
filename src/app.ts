@@ -93,7 +93,7 @@ type Tile = { x: number; y: number };
  */
 type Placing =
   | { kind: 'building'; type: BuildingType; site: Site }
-  | { kind: 'field'; a: Tile; b: Tile; taps: number; remove: boolean }
+  | { kind: 'field'; a: Tile | null; b: Tile | null; remove: boolean }
   | { kind: 'road'; remove: boolean; a: Tile | null; b: Tile | null }
   | { kind: 'order'; remove: boolean; a: Tile | null; b: Tile | null };
 
@@ -201,6 +201,7 @@ export class App {
           this.openPanel('guide');
           this.guidePanel.showResource('bread');
         },
+        openTrade: () => this.openPanel('trade'),
       }),
       alerts: this.alertsPanel,
       progress: new ProgressPanel(uiRoot, {
@@ -222,8 +223,8 @@ export class App {
         close,
       }),
       trade: new TradePanel(uiRoot, {
-        trade: (give, take) => {
-          const r = tradeWithMerchant(this.state, give, take);
+        trade: (give, take, animals) => {
+          const r = tradeWithMerchant(this.state, give, take, animals);
           toast(t(r.ok ? 'trade.done' : r.reason), r.ok ? 'info' : 'error');
           return r.ok;
         },
@@ -238,7 +239,8 @@ export class App {
       toggleErase: () => {
         if (this.placing?.kind !== 'field') return;
         this.placing.remove = !this.placing.remove;
-        this.placing.taps = 0;
+        this.placing.a = null;
+        this.placing.b = null;
       },
       rotate: () => this.rotatePlacement(),
       confirm: () => this.confirmPlacement(),
@@ -651,13 +653,7 @@ export class App {
     const p = this.placing;
     if (p) {
       if (p.kind === 'building') p.site = centeredSite(p.type, tile, p.site.rot);
-      else if (p.kind === 'field') {
-        if (p.taps % 2 === 0) {
-          p.a = tile;
-          p.b = { x: tile.x + 7, y: tile.y + 7 };
-        } else p.b = tile;
-        p.taps++;
-      } else if (p.a === null || p.b !== null) {
+      else if (p.a === null || p.b !== null) {
         // Yeni çizgi başlar.
         p.a = tile;
         p.b = null;
@@ -755,10 +751,7 @@ export class App {
     this.openPanel(null);
     this.selectBuilding(null);
     if (type === 'field') {
-      const c = this.renderer.centerTile();
-      const { w, h } = BUILDINGS.field.size;
-      const a = { x: c.x - Math.floor(w / 2), y: c.y - Math.floor(h / 2) };
-      this.placing = { kind: 'field', a, b: { x: a.x + w - 1, y: a.y + h - 1 }, taps: 0, remove: false };
+      this.placing = { kind: 'field', a: null, b: null, remove: false };
       return;
     }
     this.placing = { kind: 'building', type, site: centeredSite(type, this.renderer.centerTile(), 0) };
@@ -813,7 +806,18 @@ export class App {
       }
       return;
     }
-    const r = p.kind === 'field' ? paintField(this.state, p.a, p.b, p.remove) : placeBuilding(this.state, p.type, p.site);
+    if (p.kind === 'field') {
+      if (!p.a || !p.b) return;
+      const painted = paintField(this.state, p.a, p.b, p.remove);
+      if (!painted.ok) toast(t(painted.reason), 'error');
+      else {
+        this.audio.ui('place');
+        p.a = null;
+        p.b = null;
+      }
+      return;
+    }
+    const r = placeBuilding(this.state, p.type, p.site);
     if (!r.ok) toast(t(r.reason), 'error');
     else this.audio.ui('place');
   }
@@ -866,7 +870,15 @@ export class App {
       return;
     }
     if (p.kind === 'field') {
-      // Modüler tarla (M11 aşama 3): boyanacak ya da silinecek karolar.
+      // Tarla çizimi (M11): ilk dokunuşta tek karo, ikincide dikdörtgen.
+      const title = p.remove ? `🚫 ${t('ui.fieldErase')}` : `${BUILDING_ICONS.field} ${t(BUILDINGS.field.nameKey)}`;
+      if (!p.a || !p.b) {
+        if (p.a) this.renderer.showTileGhost([p.a], true);
+        else this.renderer.hideGhost();
+        this.placementBar.show({ title, info: t(p.a ? 'ui.fieldSecondCorner' : 'ui.fieldHint'), problem: null, canRotate: false, erasing: p.remove });
+        this.placementBar.disableConfirm();
+        return;
+      }
       const plan = fieldPaintPlan(this.state, p.a, p.b, p.remove);
       const s = mapSize();
       const tiles = plan.tiles.map((i) => ({ x: i % s, y: Math.floor(i / s) }));
@@ -878,8 +890,8 @@ export class App {
           ? t('ui.fieldExtendInfo', { tiles: plan.tiles.length })
           : t('ui.fieldNewInfo', { tiles: plan.tiles.length, workers: Math.max(1, Math.ceil(plan.tiles.length / FIELD_TILES_PER_WORKER)) });
       this.placementBar.show({
-        title: p.remove ? `🚫 ${t('ui.fieldErase')}` : `${BUILDING_ICONS.field} ${t(BUILDINGS.field.nameKey)}  ${plan.logs > 0 ? materialsText({ logs: plan.logs }) : ''}`,
-        info: `${info} · ${t('ui.fieldHint')}`,
+        title: !p.remove && plan.logs > 0 ? `${title}  ${materialsText({ logs: plan.logs })}` : title,
+        info,
         problem: plan.problem,
         canRotate: false,
         erasing: p.remove,

@@ -1,8 +1,12 @@
 import * as THREE from 'three';
 import { FISH_SCHOOL, type WildAnimal } from '../data/wildlife';
-import { buildingRect } from '../sim/placement';
+import { TERRAIN } from '../data/map';
+import { TICKS_PER_MONTH } from '../data/calendar';
+import { ANIMALS } from '../data/livestock';
+import { getMap } from '../sim/map';
+import { buildingRect, layoutGrids } from '../sim/placement';
 import type { GameState } from '../sim/state';
-import { tileToWorldX, tileToWorldZ } from './coords';
+import { halfMap, tileToWorldX, tileToWorldZ } from './coords';
 import { shared } from './kit';
 import { animalModels, ANIMAL_KINDS, type AnimalKind, type AnimalModel } from './animal-models';
 
@@ -202,7 +206,8 @@ export function stridePhase(kind: AnimalKind, md: AnimalModel, distance: number)
   return (distance * Math.PI) / stepLen;
 }
 
-const MAX_PER_PASTURE = 10;
+/** Otlakta en çok kaç hayvan çizilir (tavuk otlağı 30 alır). */
+const MAX_PER_PASTURE = 16;
 const CAP = 600;
 
 /** Ekranda bir yabani sürüden en çok kaç hayvan görünür ve kaç hayvana bir tane çizilir. */
@@ -211,6 +216,11 @@ const WILD_SHOWN: Record<WildAnimal, { max: number; per: number; speed: number }
   rabbit: { max: 6, per: 12, speed: 1.0 },
   boar: { max: 5, per: 3, speed: 0.42 },
 };
+
+/** Yabani hayvan avcı olmayan birini bu kadar karodan yakında görünce kaçar. */
+const FEAR_RADIUS = 4;
+/** Kaçarken hız çarpanı. */
+const FLEE_SPEED = 2.5;
 
 /** Sıçrayan balık: konum, yön, yaş (sn). */
 interface Jump {
@@ -224,6 +234,10 @@ const WATER_Y = -0.14;
 const JUMP_TIME = 0.9;
 
 interface Animal {
+  /** Otlak hayvanının simülasyondaki kimliği. */
+  sid?: number;
+  /** Boy (yavru küçük). */
+  scale?: number;
   x: number;
   z: number;
   heading: number;
@@ -239,6 +253,8 @@ interface Flock {
   kind: AnimalKind;
   animals: Animal[];
   rect: { x0: number; z0: number; x1: number; z1: number };
+  /** Yabani sürü: binalardan uzak durur, insandan kaçar. */
+  wild?: boolean;
 }
 
 /** Bu kar örtüsünün üstünde su buzlu sayılır (balık sıçramaz). */
@@ -281,14 +297,25 @@ export class AnimalsView {
     }
   }
 
-  update(state: GameState, dt: number, speed: number): void {
+  /** `people`: yabani hayvanları ürküten köylülerin dünya konumları (avcılar hariç). */
+  update(state: GameState, dt: number, speed: number, people: readonly { x: number; z: number }[] = []): void {
+    const grids = layoutGrids(state);
+    const map = getMap(state);
+    const half = halfMap();
+    // Hayvanın basabileceği yer: harita içi, bina, yol, su ve kaya olmayan karo.
+    const open = (x: number, z: number) => {
+      const tx = Math.floor(x + half);
+      const ty = Math.floor(z + half);
+      if (tx < 0 || ty < 0 || tx >= map.size || ty >= map.size) return false;
+      const i = ty * map.size + tx;
+      return grids.occupancy[i] === 0 && grids.road[i] === 0 && map.terrain[i] !== TERRAIN.water && map.terrain[i] !== TERRAIN.rock;
+    };
     const seen = new Set<string>();
     for (const b of state.buildings) {
       if (b.type !== 'pasture' || !b.complete || !b.herd || b.burning > 0) continue;
       const key = `p${b.id}`;
       seen.add(key);
       const r = buildingRect(b);
-      const shown = Math.min(MAX_PER_PASTURE, Math.ceil(b.herd.count / (b.herd.kind === 'chicken' ? 3 : 1)));
       let flock = this.flocks.get(key);
       const rect = { x0: tileToWorldX(r.x) + 0.5, z0: tileToWorldZ(r.y) + 0.5, x1: tileToWorldX(r.x + r.w) - 0.5, z1: tileToWorldZ(r.y + r.h) - 0.5 };
       if (!flock || flock.kind !== b.herd.kind) {
@@ -296,24 +323,28 @@ export class AnimalsView {
         this.flocks.set(key, flock);
       }
       flock.rect = rect;
-      while (flock.animals.length < shown) {
-        const x = rect.x0 + Math.random() * (rect.x1 - rect.x0);
-        const z = rect.z0 + Math.random() * (rect.z1 - rect.z0);
-        flock.animals.push({
-          x,
-          z,
-          heading: Math.random() * 6.28,
-          tx: x,
-          tz: z,
-          wait: randomWait(b.herd.kind),
-          speed: LIVESTOCK_SPEED[b.herd.kind],
-          phase: Math.random() * 14,
-          moving: false,
-        });
+      // Simülasyondaki her hayvan bir tane: doğan yavru belirir, ölen ya da kesilen kaybolur.
+      const live = (b.herd.animals ?? []).slice(0, MAX_PER_PASTURE);
+      const ids = new Set(live.map((a) => a.id));
+      flock.animals = flock.animals.filter((a) => a.sid !== undefined && ids.has(a.sid));
+      const have = new Map(flock.animals.map((a) => [a.sid!, a]));
+      const def = ANIMALS[b.herd.kind];
+      for (const s of live) {
+        let a = have.get(s.id);
+        if (!a) {
+          // Yeni doğan yavru annesinin (rastgele bir erişkinin) yanında belirir; ötekiler otlağa dağılır.
+          const newborn = state.tick - s.born < TICKS_PER_MONTH;
+          const near = newborn ? flock.animals[Math.floor(Math.random() * flock.animals.length)] : undefined;
+          const x = near ? THREE.MathUtils.clamp(near.x + (Math.random() - 0.5) * 0.6, rect.x0, rect.x1) : rect.x0 + Math.random() * (rect.x1 - rect.x0);
+          const z = near ? THREE.MathUtils.clamp(near.z + (Math.random() - 0.5) * 0.6, rect.z0, rect.z1) : rect.z0 + Math.random() * (rect.z1 - rect.z0);
+          a = { sid: s.id, x, z, heading: Math.random() * 6.28, tx: x, tz: z, wait: randomWait(b.herd.kind), speed: LIVESTOCK_SPEED[b.herd.kind], phase: Math.random() * 14, moving: false };
+          flock.animals.push(a);
+        }
+        const grown = Math.min(1, (state.tick - s.born) / TICKS_PER_MONTH / def.adultMonths);
+        a.scale = 0.5 + 0.5 * grown;
       }
-      flock.animals.length = shown;
     }
-    // Yabani sürüler: sürünün karosu çevresinde (göçünce yeni yere yürürler).
+    // Yabani sürüler    // Yabani sürüler: sürünün karosu çevresinde (göçünce yeni yere yürürler).
     for (const h of state.wildlife?.herds ?? []) {
       const key = `w${h.id}`;
       seen.add(key);
@@ -324,7 +355,7 @@ export class AnimalsView {
       const rect = { x0: cx - 2.5, z0: cz - 2.5, x1: cx + 2.5, z1: cz + 2.5 };
       let flock = this.flocks.get(key);
       if (!flock) {
-        flock = { kind: h.kind, animals: [], rect };
+        flock = { kind: h.kind, animals: [], rect, wild: true };
         this.flocks.set(key, flock);
       }
       if (flock.rect.x0 !== rect.x0 || flock.rect.z0 !== rect.z0) {
@@ -365,6 +396,31 @@ export class AnimalsView {
       const legs = this.legs[kind];
       const { x0, z0, x1, z1 } = flock.rect;
       for (const a of flock.animals) {
+        let hurry = 1;
+        if (step > 0 && flock.wild) {
+          let near: { x: number; z: number } | null = null;
+          let best = FEAR_RADIUS * FEAR_RADIUS;
+          for (const p of people) {
+            const d = (p.x - a.x) ** 2 + (p.z - a.z) ** 2;
+            if (d < best) {
+              best = d;
+              near = p;
+            }
+          }
+          if (near) {
+            const away = Math.atan2(a.z - near.z, a.x - near.x);
+            for (const off of [0, 0.8, -0.8, 1.6, -1.6]) {
+              const nx = a.x + Math.cos(away + off) * 1.5;
+              const nz = a.z + Math.sin(away + off) * 1.5;
+              if (!open(nx, nz) || !open((a.x + nx) / 2, (a.z + nz) / 2)) continue;
+              a.tx = nx;
+              a.tz = nz;
+              a.wait = 0;
+              hurry = FLEE_SPEED;
+              break;
+            }
+          }
+        }
         if (step > 0) {
           a.moving = false;
           if (a.wait > 0) {
@@ -380,8 +436,20 @@ export class AnimalsView {
               a.wait = randomWait(kind);
               a.tx = THREE.MathUtils.clamp(a.x + (Math.random() - 0.5) * 3, x0, x1);
               a.tz = THREE.MathUtils.clamp(a.z + (Math.random() - 0.5) * 3, z0, z1);
+              if (flock.wild && !open(a.tx, a.tz)) {
+                a.tx = x0 + Math.random() * (x1 - x0);
+                a.tz = z0 + Math.random() * (z1 - z0);
+                if (!open(a.tx, a.tz)) {
+                  a.tx = a.x;
+                  a.tz = a.z;
+                }
+              }
+            } else if (flock.wild && open(a.x, a.z) && !open(a.x + (dx / dist) * 0.3, a.z + (dz / dist) * 0.3)) {
+              // Önünde bina, yol ya da su var: durur, sonra başka yön seçer.
+              a.tx = a.x;
+              a.tz = a.z;
             } else {
-              const mv = Math.min(dist, a.speed * step);
+              const mv = Math.min(dist, a.speed * hurry * step);
               a.x += (dx / dist) * mv;
               a.z += (dz / dist) * mv;
               a.phase += stridePhase(kind, md, mv);
@@ -394,13 +462,17 @@ export class AnimalsView {
           }
         }
         if (counts[kind] >= bodies.instanceMatrix.count) continue;
+        // Üstüne bina kurulan hayvan çizilmez (sürü ay başında uzaklaşır).
+        if (flock.wild && !open(a.x, a.z)) continue;
         this.p.set(a.x, 0.02, a.z);
         this.q.setFromAxisAngle(this.up, a.heading);
+        this.s.setScalar(a.scale ?? 1);
         poseAnimal(kind, md, this.m.compose(this.p, this.q, this.s), a.phase, a.moving, this.body, this.legMats);
         bodies.setMatrixAt(counts[kind]++, this.body);
         for (let i = 0; i < md.hips.length; i++) legs.setMatrixAt(legCounts[kind]++, this.legMats[i]!);
       }
     }
+    this.s.setScalar(1);
     this.updateFish(state, step);
     for (const kind of ANIMAL_KINDS) {
       this.bodies[kind].count = counts[kind];

@@ -3,6 +3,7 @@ import type { ResourceId } from '../data/resources';
 import {
   FISH_BREED_MONTHS,
   FISH_SCHOOL,
+  HERD_SHY,
   HERD_ARRIVAL_CHANCE,
   HERD_ARRIVAL_SIZE,
   HERD_MIN,
@@ -16,7 +17,7 @@ import {
   type WildAnimal,
 } from '../data/wildlife';
 import { getMap, inBounds, mapSize, type WorldMap } from './map';
-import { layoutGrids } from './placement';
+import { buildingRect, layoutGrids } from './placement';
 import { hashFloat } from './rng';
 import type { FishSchool, GameState, WildHerd, WildlifeState } from './state';
 import { hasTree } from './trees';
@@ -49,6 +50,17 @@ function habitatOf(map: WorldMap): Habitat {
 
 const areaScale = (map: WorldMap) => (map.size * map.size) / (MAP_SIZES.normal * MAP_SIZES.normal);
 
+/** Karo her binadan `HERD_SHY` karodan uzak mı? Yabani sürüler köye sokulmaz. */
+function awayFromVillage(state: GameState, x: number, y: number): boolean {
+  for (const b of state.buildings) {
+    const r = buildingRect(b);
+    const dx = Math.max(r.x - x, 0, x - (r.x + r.w - 1));
+    const dy = Math.max(r.y - y, 0, y - (r.y + r.h - 1));
+    if (dx * dx + dy * dy < HERD_SHY * HERD_SHY) return false;
+  }
+  return true;
+}
+
 /** Sürüleri ilk kez kurar (yeni oyun ya da eski kayıt). */
 export function ensureWildlife(state: GameState): WildlifeState {
   if (state.wildlife) return state.wildlife;
@@ -56,13 +68,15 @@ export function ensureWildlife(state: GameState): WildlifeState {
   const h = habitatOf(map);
   const w: WildlifeState = { herds: [], fish: [], nextId: 1 };
   const r = (k: number, salt: number) => hashFloat(state.seed, 9001 + salt, k);
+  const wild = h.forest.filter((i) => awayFromVillage(state, i % map.size, Math.floor(i / map.size)));
+  const home = wild.length > 0 ? wild : h.forest;
   let k = 0;
   if (h.forest.length > 0) {
     for (const kind of WILD_ANIMALS) {
       const def = WILDLIFE[kind];
       const count = Math.round(def.herds * areaScale(map));
       for (let j = 0; j < count; j++, k++) {
-        const i = h.forest[Math.floor(r(k, 1) * h.forest.length)]!;
+        const i = home[Math.floor(r(k, 1) * home.length)]!;
         const n = def.capacity * (def.initial[0] + (def.initial[1] - def.initial[0]) * r(k, 2));
         w.herds.push({ id: w.nextId++, kind, x: i % map.size, y: Math.floor(i / map.size), n });
       }
@@ -96,13 +110,18 @@ export function monthlyWildlife(state: GameState, month: number): void {
   const grids = layoutGrids(state);
   const h = habitatOf(map);
   const forestOk = (i: number) => hasTree(state, map, grids, i);
+  const calmOk = (i: number) => forestOk(i) && awayFromVillage(state, i % map.size, Math.floor(i / map.size));
   for (const herd of w.herds) {
     const def = WILDLIFE[herd.kind];
     if (WILDLIFE_BREED_MONTHS.includes(month)) herd.n = Math.min(def.capacity, herd.n + def.growth * herd.n * (1 - herd.n / def.capacity));
-    // Ormanı kesilen sürü mutlaka göçer; öteki ara sıra.
+    // Ormanı kesilen ya da yanına bina kurulan sürü mutlaka göçer; öteki ara sıra.
     const here = herd.y * mapSize() + herd.x;
-    if (!forestOk(here) || hashFloat(state.seed, herd.id, state.tick, 1) < HERD_MOVE_CHANCE) {
-      const to = nearTile(state, herd.x, herd.y, HERD_MOVE_RANGE, forestOk, herd.id * 7 + 3);
+    const disturbed = !calmOk(here);
+    if (disturbed || hashFloat(state.seed, herd.id, state.tick, 1) < HERD_MOVE_CHANCE) {
+      // Rahatsız sürü köyün hemen dışına çekilir (en yakın sakin yer), uzağa kaçıp avcısız kalmaz.
+      let to: { x: number; y: number } | null = null;
+      const ranges = disturbed ? [HERD_SHY + 2, HERD_MOVE_RANGE, HERD_MOVE_RANGE * 2] : [HERD_MOVE_RANGE];
+      for (let k = 0; k < ranges.length && !to; k++) to = nearTile(state, herd.x, herd.y, ranges[k]!, calmOk, herd.id * 7 + 3 + k * 13);
       if (to) {
         herd.x = to.x;
         herd.y = to.y;
@@ -118,7 +137,7 @@ export function monthlyWildlife(state: GameState, month: number): void {
     if (have >= target || h.forest.length === 0) continue;
     if (hashFloat(state.seed, 7300 + WILD_ANIMALS.indexOf(kind), state.tick) >= HERD_ARRIVAL_CHANCE) continue;
     const i = h.forest[Math.floor(hashFloat(state.seed, 7400 + WILD_ANIMALS.indexOf(kind), state.tick) * h.forest.length)]!;
-    if (!forestOk(i)) continue;
+    if (!calmOk(i)) continue;
     w.herds.push({ id: w.nextId++, kind, x: i % map.size, y: Math.floor(i / map.size), n: def.capacity * HERD_ARRIVAL_SIZE });
   }
   const waterOk = (i: number) => map.terrain[i] === TERRAIN.water;

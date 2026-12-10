@@ -62,8 +62,7 @@ export class OverlayView {
   }
 
   /**
-   * Hizmet alanı: merkezden Manhattan yarıçapı (eşkenar dörtgen) ve alandaki binaların
-   * üstünde yarı saydam işaret.
+   * Hizmet alanı: merkezden yarıçaplı daire ve alandaki binaların üstünde yarı saydam işaret.
    */
   setArea(key: string, area: { cx: number; cy: number; radius: number; marks: readonly { x: number; y: number; w: number; h: number }[] } | null): void {
     if (key === this.areaKey) return;
@@ -73,9 +72,10 @@ export class OverlayView {
     const g = new THREE.Group();
     const { cx, cy, radius: r } = area;
     const y = 0.3;
-    const pts = [
-      [cx, cy - r], [cx + r, cy], [cx, cy + r], [cx - r, cy], [cx, cy - r],
-    ].map(([x, z]) => new THREE.Vector3(tileToWorldX(x!), y, tileToWorldZ(z!)));
+    const pts = Array.from({ length: 65 }, (_, i) => {
+      const a = (i / 64) * Math.PI * 2;
+      return new THREE.Vector3(tileToWorldX(cx + Math.cos(a) * r), y, tileToWorldZ(cy + Math.sin(a) * r));
+    });
     const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), this.areaMat);
     line.renderOrder = 20;
     line.frustumCulled = false;

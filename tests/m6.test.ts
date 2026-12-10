@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TICKS_PER_DAY, TICKS_PER_MONTH } from '../src/data/calendar';
+import { TICKS_PER_DAY, TICKS_PER_MONTH, TICKS_PER_YEAR } from '../src/data/calendar';
 import { ANIMALS } from '../src/data/livestock';
 import { SCHOOL_DAYS_TO_GRADUATE, TIER_REQUIREMENTS } from '../src/data/progress';
 import { TECHS } from '../src/data/tech';
@@ -11,6 +11,8 @@ import {
   setFieldCrop,
   spendFavor,
   unlockTech,
+  setPastureAnimal,
+  tradeWithMerchant,
   upgradeBuilding,
 } from '../src/sim/commands';
 import { createBuilding, createCitizen } from '../src/sim/entities';
@@ -20,7 +22,7 @@ import { createInitialState, runTicks } from '../src/sim/simulation';
 import type { GameState } from '../src/sim/state';
 import { roomFor } from '../src/sim/storage';
 import { dailyConstruction } from '../src/sim/systems/construction';
-import { dailyLivestock, monthlyLivestock } from '../src/sim/systems/livestock';
+import { addAnimals, dailyLivestock, herdSize, monthlyLivestock } from '../src/sim/systems/livestock';
 import { runProduction, type WorkDay } from '../src/sim/systems/production';
 import { dailyKnowledge, dailySchool, monthlyProgress } from '../src/sim/systems/progress';
 import { dailyServices } from '../src/sim/systems/services';
@@ -98,21 +100,16 @@ describe('M6: bilgi ve teknoloji', () => {
     staffed.jobBuildingId = school.id;
     const services = dailyServices(s, null);
     expect(services.school.has(home.id)).toBe(true);
-    // Yazın okul yok (M11 okul takvimi).
-    for (let i = 0; i < 30; i++) dailySchool(s, day([[school.id, 1]], 3), services);
-    expect(kid.schooling).toBe(0);
-    expect(kid.inSchool).toBeUndefined();
-    // İlkbaharda yarım dönem: günlerin yaklaşık yarısında okulda.
-    for (let i = 0; i < 90; i++) {
-      s.tick += TICKS_PER_DAY;
-      dailySchool(s, day([[school.id, 1]], 0), services);
+    // Okul dönemi 1 Kasım – 30 Nisan: Kasım ve Mart'ta okulda, Haziran ve Eylül'de tatil.
+    for (const [month, open] of [[8, true], [0, true], [3, false], [6, false]] as const) {
+      dailySchool(s, day([[school.id, 1]], month), services);
+      expect(!!kid.inSchool).toBe(open);
     }
-    expect(kid.schooling).toBeGreaterThan(25);
-    expect(kid.schooling).toBeLessThan(65);
-    // Kışın her gün okulda; yeterince okuyunca mezun olur.
+    expect(kid.schooling).toBe(2);
+    // Yeterince okuyunca mezun olur; yer varsa okul çağı bitene kadar devam eder.
     for (let i = 0; i < SCHOOL_DAYS_TO_GRADUATE; i++) dailySchool(s, day([[school.id, 1]], 9), services);
-    expect(kid.inSchool).toBeUndefined(); // mezun okula gitmez
     expect(kid.educated).toBe(true);
+    expect(kid.inSchool).toBe(true);
   });
 });
 
@@ -121,23 +118,61 @@ describe('M6: hayvancılık ve yeni zincirler', () => {
     const s = createInitialState(8, 'easy');
     empty(s);
     const pasture = createBuilding(s, 'pasture', true, findSite(s, 'pasture')!);
-    pasture.herd = { kind: 'cow', count: 4 };
+    s.tick = TICKS_PER_YEAR * 3;
+    expect(addAnimals(s, 'cow', 4)).toBe(4);
+    expect(pasture.herd!.kind).toBe('cow');
     dailyLivestock(s, day([[pasture.id, 1]]));
     // M9 aşama 5: ürün meradaki yığına gider, çoban depoya taşır.
     expect(pasture.pile?.milk ?? 0).toBeCloseTo(4 * ANIMALS.cow.produce.milk!);
-    monthlyLivestock(s, 10); // Ocak, yem yok
-    expect(pasture.herd.count).toBeLessThan(4);
+    for (let i = 0; i < 6; i++) monthlyLivestock(s, 10); // Ocak, yem yok
+    expect(herdSize(pasture)).toBeLessThan(4);
   });
 
   it('otlak dolunca fazlası kesilir (et ve post)', () => {
     const s = createInitialState(9, 'easy');
     empty(s);
     const pasture = createBuilding(s, 'pasture', true, findSite(s, 'pasture')!);
-    pasture.herd = { kind: 'sheep', count: ANIMALS.sheep.capacity + 0.5 };
-    monthlyLivestock(s, 2); // Mayıs: doğum ayı
-    // Bütün hayvanlar kesilir; kesirli büyüme bir sonraki aya kalır.
-    expect(pasture.herd.count).toBeLessThan(ANIMALS.sheep.capacity + 1);
+    s.tick = TICKS_PER_YEAR * 3;
+    addAnimals(s, 'sheep', ANIMALS.sheep.capacity);
+    // Fazladan iki genç erkek (tüccardan değil, doğmuş gibi).
+    pasture.herd!.animals.push({ id: 9001, born: s.tick, female: false }, { id: 9002, born: s.tick, female: false });
+    monthlyLivestock(s, 6); // Eylül: doğum yok
+    expect(herdSize(pasture)).toBe(ANIMALS.sheep.capacity);
+    // Genç erkeklerden biri yaşlı erkeğin yerini almak için kalır, diğeri kesilir.
+    expect(pasture.herd!.animals.some((a) => a.id === 9001)).toBe(true);
+    expect(pasture.herd!.animals.some((a) => a.id === 9002)).toBe(false);
     expect(pasture.pile?.meat ?? 0).toBeGreaterThan(0);
+  });
+
+  it('otlak boş kurulur; tüccardan hayvan alınır, yavrular doğar, yaşlılar ölür', () => {
+    const s = createInitialState(12, 'easy');
+    empty(s);
+    s.tick = TICKS_PER_YEAR * 3;
+    const pasture = createBuilding(s, 'pasture', true, findSite(s, 'pasture')!);
+    expect(herdSize(pasture)).toBe(0);
+    // Tüccardan iki koyun: biri erkek, biri dişi.
+    s.merchant = { kind: 'grocer', leavesTick: s.tick + 1000, stock: {}, plague: false, animals: { sheep: 3 } };
+    s.resources.logs = 500;
+    expect(tradeWithMerchant(s, { logs: 200 }, {}, { sheep: 2 }).ok).toBe(true);
+    expect(herdSize(pasture)).toBe(2);
+    expect(pasture.herd!.animals.filter((a) => a.female)).toHaveLength(1);
+    expect(s.merchant.animals!.sheep).toBe(1);
+    // Otlakta yer yoksa alınamaz; tür yalnızca boş otlakta değişir.
+    expect(tradeWithMerchant(s, { logs: 200 }, {}, { cow: 1 }).ok).toBe(false);
+    expect(setPastureAnimal(s, pasture.id, 'cow').ok).toBe(false);
+    // İlkbahar-yazda yavru doğar.
+    for (let y = 0; y < 3; y++) for (let m = 0; m < 12; m++) {
+      s.tick += TICKS_PER_YEAR / 12;
+      s.resources.barley = 1000;
+      monthlyLivestock(s, m);
+    }
+    expect(herdSize(pasture)).toBeGreaterThan(2);
+    expect(pasture.herd!.animals.some((a) => a.born > TICKS_PER_YEAR * 3)).toBe(true);
+    // Ömrünü dolduran ölür.
+    const first = pasture.herd!.animals[0]!;
+    first.born = s.tick - ANIMALS.sheep.lifespanYears * TICKS_PER_YEAR - 1;
+    monthlyLivestock(s, 6);
+    expect(pasture.herd!.animals.some((a) => a.id === first.id)).toBe(false);
   });
 
   it('terzi deri yoksa kumaştan giysi diker; tütsücü ortak yakacağı fazla harcamaz', () => {
