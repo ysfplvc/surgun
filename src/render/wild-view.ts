@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import { WILD } from '../data/wild';
+import { WILD, WILD_RETURN_YEARS } from '../data/wild';
+import { yearsToTicks } from '../sim/calendar';
 import { TICKS_PER_MONTH } from '../data/calendar';
 import { dateFromTick } from '../sim/calendar';
 import { layoutGrids } from '../sim/placement';
 import type { GameState } from '../sim/state';
-import { isRipe, wildLeft, wildSpots } from '../sim/wild';
+import { isRipe, liveWildSpots, wildLeft } from '../sim/wild';
 import { tileHash, tileToWorldX, tileToWorldZ } from './coords';
 import { wildModels } from './animal-models';
 import { lambert } from './kit';
@@ -18,6 +19,7 @@ import { broadleafModels, bushModels, NATURE, rockModels } from './nature-models
 
 const FRUIT = lambert(0xffffff, { vertexColors: true });
 const ORDER_LINE = new THREE.LineBasicMaterial({ color: 0xf5c542, transparent: true, opacity: 0.9, depthTest: false });
+const CLEAR_LINE = new THREE.LineBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.95, depthTest: false });
 
 export class WildView {
   readonly group = new THREE.Group();
@@ -63,11 +65,14 @@ export class WildView {
   /** Ucuz anahtarla yalnızca toplama, ay ya da yerleşim değişince yeniden kurulur. */
   sync(state: GameState): void {
     this.syncOrders(state);
-    const key = `${state.wild?.rev ?? 0}|${Math.floor(state.tick / TICKS_PER_MONTH)}|${state.layoutVersion}|${Object.keys(state.trees.felled).length}`;
+    const key = `${state.wild?.rev ?? 0}|${Math.floor(state.tick / TICKS_PER_MONTH)}|${state.layoutVersion}|${Object.keys(state.trees.felled).length}|${Object.keys(state.trees.planted).length}|${Object.keys(state.trees.cleared ?? {}).length}`;
     if (key === this.key) return;
     this.key = key;
     const month = dateFromTick(state.tick).month;
     const grids = layoutGrids(state);
+    // Yıkılan binanın yerinde çalı ve meyve ağacı birkaç yıl sonra çıkar.
+    const back = state.tick - yearsToTicks(WILD_RETURN_YEARS);
+    const gone = (i: number) => (state.wild?.gone?.[i] ?? -Infinity) > back;
     const all = [this.bushes, this.berries, this.appleTrunks, this.appleCrowns, this.apples, this.mushrooms, this.herbs, ...this.stones];
     for (const m of all) m.count = 0;
     const mat = new THREE.Matrix4();
@@ -82,23 +87,26 @@ export class WildView {
       sc.setScalar(s);
       mesh.setMatrixAt(mesh.count++, mat.compose(pos, q, sc));
     };
-    for (const sp of wildSpots(state)) {
+    for (const sp of liveWildSpots(state)) {
       if (grids.occupancy[sp.i] !== 0 || grids.road[sp.i]) continue;
       const left = wildLeft(state, sp.i, month);
       const ripe = isRipe(sp.kind, month) && left > 0;
       const size = 0.85 + tileHash(sp.x, sp.y, 74) * 0.35;
       switch (sp.kind) {
         case 'berry':
+          if (state.trees.cleared?.[sp.i] !== undefined || left <= 0 && !isRipe(sp.kind, month) && gone(sp.i)) break;
           put(this.bushes, sp.x, sp.y, size);
           if (ripe) put(this.berries, sp.x, sp.y, size);
           break;
         case 'apple':
+          if (state.trees.cleared?.[sp.i] !== undefined || left <= 0 && !isRipe(sp.kind, month) && gone(sp.i)) break;
           put(this.appleTrunks, sp.x, sp.y, size * 0.75);
           put(this.appleCrowns, sp.x, sp.y, size * 0.75);
           if (ripe) put(this.apples, sp.x, sp.y, size * 0.75);
           break;
         case 'mushroom':
-          if (ripe) put(this.mushrooms, sp.x, sp.y, size);
+          // Ağaç altında görünsün diye iri.
+          if (ripe) put(this.mushrooms, sp.x, sp.y, size * 1.8);
           break;
         case 'herb':
           if (ripe) put(this.herbs, sp.x, sp.y, size);
@@ -141,7 +149,7 @@ export class WildView {
         new THREE.Vector3(x1, y, z1), new THREE.Vector3(x0, y, z1),
         new THREE.Vector3(x0, y, z1), new THREE.Vector3(x0, y, z0),
       ]);
-      const line = new THREE.LineSegments(g, ORDER_LINE);
+      const line = new THREE.LineSegments(g, o.clear ? CLEAR_LINE : ORDER_LINE);
       line.renderOrder = 5;
       this.orders.add(line);
     }

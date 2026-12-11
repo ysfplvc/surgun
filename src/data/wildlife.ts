@@ -36,6 +36,11 @@ export const WILDLIFE_BREED_MONTHS: readonly number[] = [0, 1, 2, 3, 4, 5, 6];
 export const HERD_MOVE_CHANCE = 0.35;
 /** Göç uzaklığı (karo). */
 export const HERD_MOVE_RANGE = 10;
+/**
+ * Göçen sürünün ormandan çıkıp açık çayıra (ormana en çok 6 karo) inme olasılığı. Çayırdaki
+ * sürü ertesi ay ormana döner: yabani hayvan nadiren de olsa açıkta görünür (2026-12-11).
+ */
+export const HERD_MEADOW = { chance: 0.15, maxForestDist: 6 } as const;
 /** Sürü binalara bu kadar karodan fazla yaklaşmaz; yakınına bina kurulursa uzaklaşır. */
 export const HERD_SHY = 2;
 /** Bu sayının altına inen sürü dağılır. */

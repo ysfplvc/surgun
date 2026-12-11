@@ -1,7 +1,7 @@
 import { runBot } from './ai/bots';
 import { BUILDINGS, type BuildingType } from './data/buildings';
 import { ORDER_MAX_SIDE } from './data/wild';
-import { FIELD_TILES_PER_WORKER } from './data/economy';
+import { FIELD_TILES_PER_WORKER, FORESTER_RADIUS, WOODCUTTER_RADIUS } from './data/economy';
 import { fieldPaintPlan } from './sim/fields';
 import { mapSize } from './sim/map';
 import type { MaterialId } from './data/resources';
@@ -68,7 +68,7 @@ import { TradePanel } from './ui/trade-panel';
 import { ProgressPanel } from './ui/progress-panel';
 import { DecisionDialog } from './ui/decision-dialog';
 import { BuildingCard } from './ui/building-card';
-import { BUILDING_ICONS, BuildMenu, costText, materialsText, PlacementBar } from './ui/build-menu';
+import { BUILDING_ICONS, BuildMenu, ORDER_ICONS, costText, materialsText, PlacementBar } from './ui/build-menu';
 import { toast } from './ui/dom';
 import { Hud } from './ui/hud';
 import { FollowPill } from './ui/follow-pill';
@@ -95,12 +95,21 @@ type Placing =
   | { kind: 'building'; type: BuildingType; site: Site }
   | { kind: 'field'; a: Tile | null; b: Tile | null; remove: boolean }
   | { kind: 'road'; remove: boolean; a: Tile | null; b: Tile | null }
-  | { kind: 'order'; remove: boolean; a: Tile | null; b: Tile | null };
+  | { kind: 'order'; mode: 'gather' | 'clear' | 'remove'; a: Tile | null; b: Tile | null };
 
 /**
  * Oyun oturumu: simülasyon, görselleştirme, arayüz ve kayıt katmanlarını bir araya getirir.
  * Durumu yalnızca komutlarla (sim/commands) değiştirir.
  */
+/** Haritada çalışma dairesi gösterilen binalar: depolar (depocu), oduncu ve ormancı. */
+function areaRadius(type: BuildingType): number {
+  const job = BUILDINGS[type].job;
+  if (job === 'hauler') return HAULER.radius;
+  if (type === 'forester_lodge') return FORESTER_RADIUS;
+  if (type === 'woodcutter_camp') return WOODCUTTER_RADIUS;
+  return 0;
+}
+
 export class App {
   private state: GameState;
   /** Ana menü açıkken arkada görünen, oynanmayan köy. */
@@ -160,7 +169,7 @@ export class App {
     this.buildMenu = new BuildMenu(uiRoot, {
       startPlacing: (type) => this.startPlacing(type),
       startRoad: (remove) => this.startRoad(remove),
-      startOrder: (remove) => this.startOrder(remove),
+      startOrder: (mode) => this.startOrder(mode),
       close: () => this.openPanel(null),
     });
     const close = () => this.openPanel(null);
@@ -374,6 +383,8 @@ export class App {
   /** Menüler açıkken oyun durur. */
   private get effectiveSpeed(): Speed {
     if (!this.playing || this.gameMenu.isOpen || this.savePanel.isOpen || this.settingsPanel.isOpen || this.decisionDialog.isOpen) return 0;
+    // Takas ekranı açıkken oyun durur (tüccar takas sırasında gitmesin).
+    if (this.openPanelId === 'trade' && this.state.merchant) return 0;
     return this.speed;
   }
 
@@ -718,14 +729,17 @@ export class App {
     }
     let rect: Rect | null = null;
     let areaKey = '';
+    let radius = 0;
     const p = this.placing;
-    if (p?.kind === 'building' && BUILDINGS[p.type].job === 'hauler') {
+    if (p?.kind === 'building' && areaRadius(p.type)) {
       rect = footprintOf(p.type, p.site);
-      areaKey = `p:${rect.x}:${rect.y}:${rect.w}:${s.layoutVersion}`;
+      radius = areaRadius(p.type);
+      areaKey = `p:${p.type}:${rect.x}:${rect.y}:${rect.w}:${s.layoutVersion}`;
     } else if (!p && sel !== null) {
       const b = findBuilding(s, sel);
-      if (b && BUILDINGS[b.type].job === 'hauler') {
+      if (b && areaRadius(b.type)) {
         rect = buildingRect(b);
+        radius = areaRadius(b.type);
         areaKey = `b:${b.id}:${s.layoutVersion}`;
       }
     }
@@ -737,8 +751,9 @@ export class App {
     }
     const cx = rect.x + rect.w / 2;
     const cy = rect.y + rect.h / 2;
-    const marks = haulerArea(s, cx, cy).map(buildingRect);
-    this.renderer.showArea(areaKey, { cx, cy, radius: HAULER.radius, marks });
+    // Depoda hizmet alanındaki iş yerleri işaretlenir; oduncu ve ormancıda yalnızca daire.
+    const marks = radius === HAULER.radius ? haulerArea(s, cx, cy).map(buildingRect) : [];
+    this.renderer.showArea(areaKey, { cx, cy, radius, marks });
   }
 
   private selectBuilding(id: number | null): void {
@@ -763,10 +778,10 @@ export class App {
     this.placing = { kind: 'road', remove, a: null, b: null };
   }
 
-  private startOrder(remove: boolean): void {
+  private startOrder(mode: 'gather' | 'clear' | 'remove'): void {
     this.openPanel(null);
     this.selectBuilding(null);
-    this.placing = { kind: 'order', remove, a: null, b: null };
+    this.placing = { kind: 'order', mode, a: null, b: null };
   }
 
   private stopPlacing(): void {
@@ -788,7 +803,7 @@ export class App {
     if (!p) return;
     if (p.kind === 'order') {
       if (!p.a || !p.b) return;
-      const r = p.remove ? cancelGatherOrders(this.state, p.a, p.b) : addGatherOrder(this.state, p.a, p.b);
+      const r = p.mode === 'remove' ? cancelGatherOrders(this.state, p.a, p.b) : addGatherOrder(this.state, p.a, p.b, p.mode === 'clear');
       if (!r.ok) toast(t(r.reason), 'error');
       else this.audio.ui('place');
       p.a = null;
@@ -838,8 +853,8 @@ export class App {
       if (tiles.length) this.renderer.showTileGhost(tiles, !big);
       else this.renderer.hideGhost();
       this.placementBar.show({
-        title: `${p.remove ? '✖️' : '🪓'} ${t(p.remove ? 'ui.orderRemove' : 'ui.order')}`,
-        info: t(!p.b ? 'ui.orderHint' : p.remove ? 'ui.orderRemoveInfo' : 'ui.orderInfo'),
+        title: `${ORDER_ICONS[p.mode]} ${t(p.mode === 'remove' ? 'ui.orderRemove' : p.mode === 'clear' ? 'ui.clear' : 'ui.order')}`,
+        info: t(!p.b ? 'ui.orderHint' : p.mode === 'remove' ? 'ui.orderRemoveInfo' : p.mode === 'clear' ? 'ui.clearInfo' : 'ui.orderInfo'),
         problem: big ? 'cmd.orderTooBig' : null,
         canRotate: false,
       });

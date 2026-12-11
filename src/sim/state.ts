@@ -85,6 +85,8 @@ export interface GameState {
 export interface TreeState {
   felled: Record<number, number>;
   planted: Record<number, number>;
+  /** Temizlenen karolar (2026-12-11): ağaç ve bitki bir daha çıkmaz. Eski kayıtta yok. */
+  cleared?: Record<number, number>;
 }
 
 /**
@@ -98,6 +100,8 @@ export interface WildState {
   stones: Record<number, number>;
   /** Emirle kesilmekte olan ağaçlardan alınan kütük. */
   cut: Record<number, number>;
+  /** Üstündeki bina yıkılan karolar (yıkıldığı adım): bitki WILD_RETURN_YEARS sonra gelir. */
+  gone?: Record<number, number>;
   /** Her değişiklikte artar (görüntü yenilensin diye). */
   rev: number;
 }
@@ -145,6 +149,8 @@ export interface GatherOrder {
   y: number;
   w: number;
   h: number;
+  /** Temizleme emri: kesilen ağaç ve toplanan bitki bir daha çıkmaz (2026-12-11). */
+  clear?: boolean;
 }
 
 export type Gender = 'M' | 'F';

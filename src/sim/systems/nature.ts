@@ -24,7 +24,7 @@ import { getMap, inBounds } from '../map';
 import { hashFloat } from '../rng';
 import { buildingRect, layoutGrids } from '../placement';
 import type { Building, GameState } from '../state';
-import { canPlant, countTrees, countWater, hasTree, tilesByDistance } from '../trees';
+import { canPlant, countTrees, countWater, hasTree, nearBuilding, tilesByDistance } from '../trees';
 
 /**
  * Doğal kaynaklar (GDD 4): orman kesilir ve ormancı diker; av ve balık
@@ -155,11 +155,13 @@ export function monthlyNature(state: GameState, month = -1): void {
     b.stock = Math.min(1, b.stock + r * b.stock * (1 - b.stock));
   }
   const [minYears, maxYears] = NATURAL_REGROWTH_YEARS;
+  const grids = layoutGrids(state);
   for (const key of Object.keys(state.trees.felled)) {
     const i = Number(key);
     const felled = state.trees.felled[i]!;
     const years = minYears + (maxYears - minYears) * hashFloat(state.seed, 8100, i, felled);
-    if (state.tick - felled >= yearsToTicks(years)) delete state.trees.felled[i];
+    // Köyün içinde (binaya yakın) kesilen orman geri gelmez.
+    if (state.tick - felled >= yearsToTicks(years) && !nearBuilding(state, grids, i)) delete state.trees.felled[i];
   }
   if (month === 0) spreadForest(state);
 }

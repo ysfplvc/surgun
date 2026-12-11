@@ -199,8 +199,17 @@ export const MARKET_STALL = { foodPerGroup: 14, firewood: 18, clothes: 5, tools:
 export const MARKET_TRIPS = 2;
 /** Eşya alışverişinde bir seferde alınan en çok parça (hanenin eksiği kadar). */
 export const SHOP_MAX_ITEMS = 6;
-/** Eşyası bu kadar günden az kalan köylü de alışverişe sayılır (tam bitmeden yenilenir). */
-export const SHOP_SOON_DAYS = 2;
+/**
+ * İhtiyaçlar sıfırı beklemez (kullanıcı kararı, 2026-12-11): giysi ya da aletin ömrünün bu
+ * kadarı kalınca yenilenir; önce evdeki yedekten, yoksa pazardan ya da depodan.
+ */
+export const SHOP_RENEW_FRACTION = 0.05;
+/**
+ * Ev yedeği: hane evinde kişi başına bir giysi, çalışan başına bir alet tutar (evde eskimez).
+ * Eksik en az bu kadar parça olunca (ya da hedef daha küçükse hepsi) eve getirilir; bu sefer
+ * dinlenmeye giderken ya da boşta yapılır.
+ */
+export const HOME_ITEM_TRIP_MIN = 2;
 
 // ---------- M10 aşama 4: patikalar, engeller, el arabası ----------
 
@@ -228,8 +237,9 @@ export const PATH_MIN_TRIP = 3;
 export const OBSTACLE_COST = {
   // Ekranda köylü ağaç ve çalının arasından değil etrafından dolaşır; üstünden yürünebilen
   // binaların (tarla, mera, mezarlık, stok alanı, pazar…) içinden yalnızca oraya gidiyorsa geçer.
-  view: { tree: 6, bush: 4, building: 25 },
-  sim: { tree: 1.15, bush: 1.1, building: 1 },
+  // cluster: ormanın içinde ağaç maliyeti komşu ağaç sayısıyla artar (8 komşuda × (1 + cluster)).
+  view: { tree: 6, bush: 4, building: 25, cluster: 2.5 },
+  sim: { tree: 1.15, bush: 1.1, building: 1, cluster: 0 },
 } as const;
 
 /**

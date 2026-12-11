@@ -30,7 +30,7 @@ import { cutWood, deplete, monthlyNature, naturalFactor, plantTrees } from '../s
 import { runProduction } from '../src/sim/systems/production';
 import { equipCitizens, wearOut } from '../src/sim/systems/wear';
 import { efficiency } from '../src/sim/systems/workforce';
-import { hasSapling, hasTree } from '../src/sim/trees';
+import { hasSapling, hasTree, nearBuilding } from '../src/sim/trees';
 
 function emptyResources(state: GameState): void {
   for (const k of Object.keys(state.resources) as (keyof GameState['resources'])[]) state.resources[k] = 0;
@@ -145,8 +145,10 @@ describe('orman (GDD 4)', () => {
     for (let i = 0; i < 20; i++) plantTrees(s, lodge, 1);
     const planted = Object.keys(s.trees.planted).map(Number);
     expect(planted.length).toBeGreaterThanOrEqual(3);
-    // Önce kesilmiş karolar dikilir.
-    expect(Object.keys(s.trees.felled).length).toBe(0);
+    // Önce kesilmiş karolar dikilir; köyün içinde (binaya 2 karodan yakın) dikilmez.
+    const grids = layoutGrids(s);
+    expect(Object.keys(s.trees.felled).map(Number).every((i) => nearBuilding(s, grids, i))).toBe(true);
+    expect(planted.some((i) => nearBuilding(s, grids, i))).toBe(false);
     const tile = planted[0]!;
     expect(hasSapling(s, tile)).toBe(true);
     expect(hasTree(s, getMap(s), layoutGrids(s), tile)).toBe(false);

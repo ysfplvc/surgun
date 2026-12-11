@@ -187,7 +187,8 @@ export class TerrainView {
     this.syncRocks(state);
     const felled = Object.keys(state.trees.felled);
     const planted = Object.keys(state.trees.planted);
-    const key = `${state.layoutVersion}|${felled.length}|${planted.length}|${Math.floor(state.tick / TICKS_PER_MONTH)}|${state.paths?.rev ?? 0}`;
+    const cleared = Object.keys(state.trees.cleared ?? {});
+    const key = `${state.layoutVersion}|${felled.length}|${planted.length}|${cleared.length}|${Math.floor(state.tick / TICKS_PER_MONTH)}|${state.paths?.rev ?? 0}`;
     if (key === this.syncKey) return;
     this.syncKey = key;
     const map = this.map;
@@ -235,6 +236,8 @@ export class TerrainView {
     // Zemin: yollar ve kesilmiş orman.
     this.ground.fill(0);
     for (const k of felled) this.ground[Number(k)] = 2;
+    // Temizlenen yer orman zemini değil, açık çimen görünür.
+    for (const k of cleared) this.ground[Number(k)] = 2;
     // Patikalar (M10): sık yürünen çimen toprağa döner.
     if (state.paths) for (const i of state.paths.on) if (i < this.ground.length) this.ground[i] = 3;
     const roadSet = new Set(state.roads);
@@ -271,7 +274,7 @@ export class TerrainView {
     }
     this.paintGround();
 
-    const decoKey = `${state.layoutVersion}|${felled.length}|${state.paths?.rev ?? 0}`;
+    const decoKey = `${state.layoutVersion}|${felled.length}|${cleared.length}|${state.paths?.rev ?? 0}`;
     if (decoKey !== this.decoKey) {
       this.decoKey = decoKey;
       this.placeDecorations(grids.occupancy, grids.road);

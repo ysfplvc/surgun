@@ -1,11 +1,12 @@
 import { TERRAIN } from '../data/map';
-import { WILD, WILD_KINDS, type WildKind } from '../data/wild';
-import { dateFromTick } from './calendar';
+import { SAPLING_YEARS } from '../data/economy';
+import { WILD, WILD_KINDS, WILD_RETURN_YEARS, type WildKind } from '../data/wild';
+import { dateFromTick, yearsToTicks } from './calendar';
 import { getMap, mapSize, type WorldMap } from './map';
 import { layoutGrids } from './placement';
 import { hashFloat } from './rng';
 import type { GameState, WildState } from './state';
-import { tilesByDistance } from './trees';
+import { hasTree, tilesByDistance } from './trees';
 
 /**
  * Toplanabilir harita nesneleri (M10 aşama 2, GDD 7.8): böğürtlen, yabani elma, mantar,
@@ -71,10 +72,48 @@ export function wildSpots(state: GameState): readonly WildSpot[] {
   return layoutOf(state).spots;
 }
 
-/** Bu karodaki nesnenin türü (yoksa null). */
+const MATURE = yearsToTicks(SAPLING_YEARS);
+
+/** Yeni büyüyen (dikilmiş, olgunlaşmış) ormanda mantar çıkar mı? Tohumdan. */
+function newForestMushroom(state: GameState, i: number): boolean {
+  const p = state.trees.planted[i];
+  return p !== undefined && state.tick - p >= MATURE && hashFloat(state.seed, i, 7152) < WILD.mushroom.density;
+}
+
+/** Haritanın bitkileri + yeni ormandaki mantarlar (görüntü için). */
+export function liveWildSpots(state: GameState): WildSpot[] {
+  const size = mapSize();
+  const out = [...layoutOf(state).spots];
+  for (const k of Object.keys(state.trees.planted)) {
+    const i = Number(k);
+    if (layoutOf(state).kindAt[i]! < 0 && newForestMushroom(state, i)) out.push({ i, x: i % size, y: Math.floor(i / size), kind: 'mushroom' });
+  }
+  return out;
+}
+
+/** Bu karodaki nesnenin türü (yoksa null). Orman büyüdükçe yeni yerlerde mantar çıkar. */
 export function wildKindAt(state: GameState, i: number): WildKind | null {
   const k = layoutOf(state).kindAt[i] ?? -1;
-  return k < 0 ? null : WILD_KINDS[k]!;
+  if (k >= 0) return WILD_KINDS[k]!;
+  return newForestMushroom(state, i) ? 'mushroom' : null;
+}
+
+/**
+ * Üstündeki bina kalkan karolar: ağaç ve bitki bir anda ortaya çıkmaz, zamanla yenilenir
+ * (orman NATURAL_REGROWTH_YEARS, bitki WILD_RETURN_YEARS).
+ */
+export function afterRemoval(state: GameState, tiles: readonly number[]): void {
+  const map = getMap(state);
+  const w = wildState(state);
+  const gone = (w.gone ??= {});
+  for (const i of tiles) {
+    if (map.forest[i] === 1 || state.trees.planted[i] !== undefined) {
+      delete state.trees.planted[i];
+      state.trees.felled[i] = state.tick;
+    }
+    if (layoutOf(state).kindAt[i]! >= 0) gone[i] = state.tick;
+  }
+  w.rev++;
 }
 
 export function wildState(state: GameState): WildState {
@@ -93,8 +132,14 @@ export function wildLeft(state: GameState, i: number, month = dateFromTick(state
   if (!kind) return 0;
   const grids = layoutGrids(state);
   if (grids.occupancy[i] !== 0 || grids.road[i]) return 0;
-  const def = WILD[kind];
+  // Temizlenen yerde hiç, yıkılan binanın yerinde birkaç yıl çıkmaz.
+  if (state.trees.cleared?.[i] !== undefined) return 0;
   const w = state.wild;
+  const gone = w?.gone?.[i];
+  if (gone !== undefined && state.tick - gone < yearsToTicks(WILD_RETURN_YEARS)) return 0;
+  const def = WILD[kind];
+  // Mantar ağaç altında yetişir: ağacı kesilince biter.
+  if (kind === 'mushroom' && !hasTree(state, getMap(state), grids, i)) return 0;
   if (kind === 'stones') return Math.max(0, def.amount - (w?.stones[i] ?? 0));
   if (!isRipe(kind, month)) return 0;
   return Math.max(0, def.amount - (w?.picked[i] ?? 0));
@@ -122,8 +167,8 @@ export function gatherAround(state: GameState, cx: number, cy: number, radius: n
   const month = dateFromTick(state.tick).month;
   let got = 0;
   for (const i of tilesByDistance(cx, cy, radius)) {
-    const k = L.kindAt[i]!;
-    if (k < 0 || !kinds.includes(WILD_KINDS[k]!)) continue;
+    const k = wildKindAt(state, i);
+    if (!k || !kinds.includes(k)) continue;
     if (wildLeft(state, i, month) <= 0) continue;
     got += takeWild(state, i, amount - got);
     if (got >= amount - 1e-9) break;
@@ -137,8 +182,8 @@ export function wildAround(state: GameState, cx: number, cy: number, radius: num
   const month = dateFromTick(state.tick).month;
   let n = 0;
   for (const i of tilesByDistance(cx, cy, radius)) {
-    const k = L.kindAt[i]!;
-    if (k >= 0 && kinds.includes(WILD_KINDS[k]!)) n += wildLeft(state, i, month);
+    const k = wildKindAt(state, i);
+    if (k && kinds.includes(k)) n += wildLeft(state, i, month);
   }
   return n;
 }
@@ -149,8 +194,8 @@ export function ripeSpotNear(state: GameState, cx: number, cy: number, radius: n
   const month = dateFromTick(state.tick).month;
   const found: number[] = [];
   for (const i of tilesByDistance(cx, cy, radius)) {
-    const k = L.kindAt[i]!;
-    if (k < 0 || !kinds.includes(WILD_KINDS[k]!) || wildLeft(state, i, month) <= 0) continue;
+    const k = wildKindAt(state, i);
+    if (!k || !kinds.includes(k) || wildLeft(state, i, month) <= 0) continue;
     found.push(i);
     if (found.length >= 6) break;
   }

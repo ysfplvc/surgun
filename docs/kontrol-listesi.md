@@ -6,6 +6,8 @@ Yayındaki oyunu (https://ysfplvc.github.io/surgun/) denerken bakılacaklar. Kut
 
 - [x] **1.** **Kare hızı:** Köy büyüdükçe akıcı kalıyor mu? M9'dan beri köylüler simülasyonda sürekli yürüyor, telefonun yükü arttı. FPS göstergesi ayarlarda açılabiliyor.
   - Not (2026-12-10): 154 nüfusta 47. yılda anlık 49 FPS; genelde 58-60.
+  - Not (2026-12-11): Telefonda yüksek kalitede, 243 nüfus: 2x ~55 (50–60), 4x 50–55 (ara sıra 45), 8x ~45 (40–45), 16x 30–40 (25 de görüldü).
+  - Not (2026-12-11): Kare hızı kullanıcıya göre iyi.
 - [x] **2.** **Hasat:** Eylül–Ekim'de tarla kenarında ürün yığılıyor ve ambara taşınıyor mu? Hasat süreleri gözüne nasıl geliyor?
   - Not (2026-12-10): Hasat normal, yetişiyor.
 - [x] **3.** **Kilerler:** Ev kartında her ailenin kileri görünüyor. Köylüler sık sık depoya gidip geliyor mu?
@@ -37,26 +39,35 @@ Yayındaki oyunu (https://ysfplvc.github.io/surgun/) denerken bakılacaklar. Kut
 - [x] **17.** **Enerji:** Köylü kartında enerji görünüyor; yorulan köylü eve dinlenmeye gidiyor, dolunca işe dönüyor.
 - [x] **18.** **Pazar:** Pazar kartında tezgâh stoğu var; pazarcı depodan getiriyor, aileler pazardan alıyor. Pazar yokken kiler depodan dolmaya devam ediyor.
 - [x] **19.** **Giysi ve alet:** Eskiyince köylü pazara ya da depoya kendisi gidip alıyor.
-- [ ] **20.** **Domuz:** Merada dördüncü hayvan olarak seçilebiliyor.
+- [x] **20.** **Domuz:** Merada dördüncü hayvan olarak seçilebiliyor.
   - Sorun (2026-12-10): Hayvanlar yalnızca görüntü: yaşamıyor, üremiyor, ölmüyor. İlk hayvanlar tüccardan alınmalı (güncelleme isteği).
   - Düzeltme (2026-12-11): Hayvanlar tek tek yaşıyor: yaş, dişi/erkek; ilkbahar-yazda yavru doğuyor (küçük çiziliyor), yaşlanıp ölüyor; doğum, ölüm ve alım günlükte yazıyor. Otlak boş kuruluyor; tüccar gelince Takas panelinde "Hayvanlar" bölümünden alınıyor (otlak kartında da Takas düğmesi çıkıyor). Tür yalnızca boş otlakta değişiyor. Denemeni bekliyor.
+  - Not (2026-12-11): Otlaklar çalışıyor.
 - [x] **21.** **Harita nesneleri:** Orman kenarında böğürtlen çalıları ve yabani elma ağaçları, ormanda mantar, çayırda şifalı ot öbekleri ve taş yığınları görünüyor. Toplanan bitki o mevsim boş kalıyor; biten taş yığını kayboluyor.
 - [ ] **22.** **Toplayıcı ve şifacı:** Toplayıcı tek tek bitkilere, şifacı ot öbeklerine yürüyor. Toplayıcı kartında çevredeki yabani yiyecek yazıyor.
   - Sorun (2026-12-10): İzleyemedim, göremedim.
+  - Sorun (2026-12-11): Şifacı ot öbeğine gidiyor. Toplayıcılar çam ağaçlarına da gidiyor; meyve ağaçlarına, böğürtlen çalılarına ve mantarlara yönelmiyor.
+  - İstenen (2026-12-11): Meyve ağaçları ilkbahar, yaz, sonbahar; mantar yaz ve sonbahar; böğürtlen yalnızca yaz. Toplayıcı buna göre hareket eder. Mantarlar ağaç altında da görünür olmalı.
+  - Düzeltme (2026-12-11): Toplayıcı yalnızca olgun meyve ağacına, böğürtlene ve mantara gidiyor; olgun bir şey yoksa (kış) kulübesinde bekliyor. Mantarlar daha iri, ağaç altında seçilebiliyor. Denemeni bekliyor.
 - [x] **23.** **Topla / kes emri:** İnşa menüsünde "Emirler" → 🪓 ile alan çiz: boştaki işçiler alandaki ağaçları kesiyor, taşı ve bitkileri topluyor. ✖️ ile emir kalkıyor.
-- [ ] **24.** **Yabani hayvanlar:** Ormanda geyik, tavşan ve yaban domuzu sürüleri dolaşıyor, arada yer değiştiriyor. Avcı kartında yakındaki sürüler yazıyor.
+- [x] **24.** **Yabani hayvanlar:** Ormanda geyik, tavşan ve yaban domuzu sürüleri dolaşıyor, arada yer değiştiriyor. Avcı kartında yakındaki sürüler yazıyor.
   - Sorun (2026-12-10): Yabani hayvanlar binalara ve köye giriyor, insanlardan kaçmıyor; yalnızca avcı yaklaşabilmeli.
   - Düzeltme (2026-12-10): Hayvanlar binalara, yollara ve suya girmiyor; avcı dışındaki köylüler yaklaşınca kaçıyor. Sürüler köyün dışında duruyor. Denemeni bekliyor.
-- [ ] **25.** **Balık:** Nehirde balıklar sıçrıyor; balıkçı kartında yakın sürü yazıyor.
+  - Not (2026-12-11): Hayvanlar kaçıyor. İstek 94. maddede.
+- [x] **25.** **Balık:** Nehirde balıklar sıçrıyor; balıkçı kartında yakın sürü yazıyor.
   - Sorun (2026-12-10): Nehir donmuşken de balık sıçrıyor.
   - Düzeltme (2026-12-10): Kar örtüsü belirginken balık sıçramıyor. Denemeni bekliyor.
-- [ ] **26.** **Patikalar:** Birkaç ay sonra evlerle iş yerleri arasında çimen toprak patikaya dönüyor; kullanılmayan patika birkaç ayda kayboluyor.
+  - Not (2026-12-11): Nehir donunca balıklar duruyor.
+- [x] **26.** **Patikalar:** Birkaç ay sonra evlerle iş yerleri arasında çimen toprak patikaya dönüyor; kullanılmayan patika birkaç ayda kayboluyor.
   - Sorun (2026-12-10): İnsanlar mezarlık, depo, tarla gibi birçok binanın içinden geçiyor.
   - Düzeltme (2026-12-11): Köylüler tarla, mera, mezarlık, stok alanı ve pazarın içinden yalnızca oraya gidiyorlarsa geçiyor; yolu hesaplanana kadar binaların içinden düz yürümek yerine kısa bir an bekliyor. Denemeni bekliyor.
+  - Not (2026-12-11): Yürüyüş düzeldi.
 - [x] **27.** **El arabası:** Boştaki işçiler yığın taşırken ve inşaata malzeme götürürken el arabası itiyor.
 - [ ] **28.** **Engeller ve çarpışma:** Köylüler ağaç ve çalıların arasından değil etrafından dolaşıyor; karşılaşınca yana kayıyor.
   - Sorun (2026-12-10): Ağaçların içinden geçiyor, kaçınmıyor.
   - Düzeltme (2026-12-11): Ağaç ve çalının etrafından dolaşma çok daha güçlü; ormanda çalışanlar yine ağaçların arasına girer. Denemeni bekliyor.
+  - Sorun (2026-12-11): Birkaç ağacın arasından geçmek tamam ama büyük ağaç kümesinin içinden yürümek güzel görünmüyor.
+  - Düzeltme (2026-12-11): Ormanın içi kenarından daha "pahalı": köylü birkaç ağacın arasından geçiyor ama büyük ağaç kümesinin etrafından dolaşıyor. Denemeni bekliyor.
 - [x] **29.** **İş takibi:** Köy paneli → "İş takibi": üstte çalışan / yolda / dinlenen / boşta yüzdesi, her yetişkinin şu anki ve sıradaki işi, enerji çubuğu. Meslek süzgeci çalışıyor; satıra dokununca kamera o köylüyü takip ediyor.
 
 ## M11 aşama 1 — Hız, doğa, yaş evreleri (aralık 2026)
@@ -71,6 +82,8 @@ Yayındaki oyunu (https://ysfplvc.github.io/surgun/) denerken bakılacaklar. Kut
   - Düzeltme (2026-12-10): Okul kartına "Öğrenciler" listesi eklendi (ad, yaş, ders günü, "bugün okulda"). Çocukların okula gitmeme sorunu henüz çözülmedi. Denemeni bekliyor.
   - Düzeltme 2 (2026-12-10): Okul çağındaki çocuklar artık her mevsim, her gün okula gidiyor; yeni okul bir öğretmenle açılıyor. Eski okulunda öğretmen 0 ise kartından + ile ekle. Listede gitmeyen çocuğun nedeni yazıyor. Denemeni bekliyor.
   - Düzeltme 3 (2026-12-11): Okul dönemi 1 Kasım – 30 Nisan, her gün; Mayıs–Ekim tatil (öğrenci listesinde "okul tatilde" yazar). Denemeni bekliyor.
+  - Sorun (2026-12-11): "Okul tatilde" doğru; ama öğrenciler "okula uzak" diye gitmiyor. Uzaklık sınırı olmasın: bir köyde bir okul, bütün çocuklar oraya gider.
+  - Düzeltme (2026-12-11): Okulda uzaklık ve sayı sınırı kalktı: öğretmeni olan okul köyün bütün okul çağı çocuklarını alıyor. Denemeni bekliyor.
 - [ ] **34.** **Çocuk yardımı:** Okulda olmayan 5–9 yaş çocuklar inşaata ve taşımaya yardım ediyor (el arabasız, küçük yükle). 10–14 yaş "Genç" olarak mesleğe atanabiliyor; 15 yaşında evlenebiliyor.
   - Not (2026-12-10): Hiçbir çocukta "okula gidiyor" eylemi yok.
   - Düzeltme (2026-12-10): 33. maddedeki okul düzeltmesiyle birlikte. Evi okula uzak olan ya da yer bulamayan çocuk yine işe yardım eder. Denemeni bekliyor.
@@ -128,8 +141,9 @@ Deneme köyü: Ana menü → "Dosyadan kayıt yükle" → `reports/deneme-koyu-1
 - [x] **53.** **Deneme köyünde mesafe:** Deneme köyünde birkaç iş yeri kartında "Ev–iş yolu ortalama" değerine bak; 20 karonun üstündeyse söyle.
   - Not (2026-12-10): Balıkçılarınki yüksek.
 - [x] **54.** **Depocusuz depo:** Deneme köyünde depocu yok; bir depoya depocu verince atölyelerdeki yığınların azaldığını görüyor musun?
-- [ ] **55.** **Seçim çerçevesi:** L biçimli tarlayı seçince çerçeve dikdörtgen çiziliyor (bilinen küçük kusur).
+- [x] **55.** **Seçim çerçevesi:** L biçimli tarlayı seçince çerçeve dikdörtgen çiziliyor (bilinen küçük kusur).
   - Sorun (2026-12-10): L biçimli tarla yapılamadı; olmasın da.
+  - Not (2026-12-11): L biçimli tarla zaten kaldırıldı (39. madde); bu madde geçersiz.
 
 ## M11 aşama 5 — Köylüler ve aileler (aralık 2026)
 - [ ] **56.** **Türkçe isimler:** Yeni oyunda (ya da yeniden üretilen deneme köyünde) köylülerin adları ve soyadları Türkçe mi (Demirci, Çoban, Kara…)?
@@ -179,8 +193,37 @@ Deneme köyü: Ana menü → "Dosyadan kayıt yükle" → `reports/deneme-koyu-1
 
 ## Görünüm ve telefon düzeltmeleri (2026-12-10)
 
-- [ ] **82.** **Harita dışı:** Haritanın kenarından bakınca dışarıdaki nehir içerideki gibi kıvrımlı, kumlu kıyılı akıyor; çevresinde aynı ağaç, ot ve çalılar var; kenar yazın ve kışın göze batmıyor.
+- [x] **82.** **Harita dışı:** Haritanın kenarından bakınca dışarıdaki nehir içerideki gibi kıvrımlı, kumlu kıyılı akıyor; çevresinde aynı ağaç, ot ve çalılar var; kenar yazın ve kışın göze batmıyor.
   - Düzeltme (2026-12-10): Dış nehir kıyısındaki testere dişi görünüm giderildi (yumuşak kum şeridi, kamış, çakıl; kenarda su rengi atlamıyor). Denemeni bekliyor.
+  - Not (2026-12-11): Tamam.
 - [ ] **83.** **Üst çubuk:** Telefonu yan ve dik tutunca kaynak kutuları hız düğmelerinin üstüne binmiyor, bütün hız düğmeleri görünüyor.
-- [ ] **84.** **Yakınlaştırma:** Köye eskisinden çok daha yakından bakılabiliyor.
-- [ ] **85.** **İki parmakla döndürme:** Serbest kipte görüntü parmaklarını çevirdiğin yöne dönüyor.
+  - Not (2026-12-11): Üst çubuk ve menü düğmeleri baştan tasarlanacak; çizimi kullanıcı verecek (ileriki güncelleme).
+- [x] **84.** **Yakınlaştırma:** Köye eskisinden çok daha yakından bakılabiliyor.
+  - Not (2026-12-11): Tamam.
+- [x] **85.** **İki parmakla döndürme:** Serbest kipte görüntü parmaklarını çevirdiğin yöne dönüyor.
+  - Not (2026-12-11): Tamam.
+
+## Deneme sonrası istekler (2026-12-11) — henüz kodlanmadı
+
+- [ ] **86.** **İhtiyaçlar:** Giysi ve alet ev stoğunda da durur (evde yaşayan kişi kadar, evdeyken eskimez). Eşya ya da tokluk %5'in altına inince, sıfır beklenmeden yenilenir (evden, yoksa depo ya da pazardan). Boş vakitte ve eve gidince ihtiyaçlar öncelik sırasıyla karşılanır.
+  - Sorun (2026-12-11): Depoda ve pazarda 206 giysi varken (239 nüfus) 6 köylü "giysisi yok" diye bildiriliyor.
+  - Düzeltme (2026-12-11): Evler kişi başına bir giysi, çalışan başına bir alet yedek tutuyor (ev kartında kilerde görünür; evde eskimez). Ömrünün %5'i kalınca köylü evdeki yedeği giyiyor; yedek yoksa pazara ya da depoya gidiyor. Yedek dinlenmeye giderken ya da boşta tamamlanıyor. Yiyecekte kiler zaten 4 günün altında acil doldurulur. Denemeni bekliyor.
+- [ ] **87.** **Okul uzaklığı:** Okulun uzaklık sınırı yok; bütün okul çağı çocukları gider.
+  - Düzeltme (2026-12-11): 33. maddeyle birlikte yapıldı. Denemeni bekliyor.
+- [ ] **88.** **Takas ekranı:** Panel açıkken oyun durur; + / − basınca liste yukarı kaymaz.
+  - Düzeltme (2026-12-11): Tüccar köydeyken takas ekranı açıkken oyun duruyor; + / − basınca liste yerinde kalıyor (bütün panellerde kaydırma korunuyor). Denemeni bekliyor.
+- [ ] **89.** **Ormancı yarıçapı:** Ormancı, depocu gibi belirli bir daire içinde çalışır.
+  - Düzeltme (2026-12-11): Ormancı yalnızca kulübesinin 10 karoluk dairesinde (oduncu ile aynı) çalışıyor; ormancı ya da oduncu kulübesini seçince ya da kurarken daire haritada görünüyor. Denemeni bekliyor.
+- [ ] **90.** **Ağaç temizleme:** Seçilen alandaki ağaçlar kesilip toplanır ve orada bir daha büyümez (yerleşim yeri açmak için).
+  - Düzeltme (2026-12-11): İnşa → Emirler → 🧹 Temizle: turuncu çerçeveli alanda boştaki işçiler ağaçları kesip kütükleriyle söküyor, bitkileri topluyor; kütük ve ürün depoya gidiyor, yer açık çimen kalıyor ve orada bir daha ağaç ya da bitki çıkmıyor. Denemeni bekliyor.
+- [ ] **91.** **Şehir içi ağaçlanma:** Orman binaların dibine ve köyün içine kendiliğinden yayılmaz.
+  - Düzeltme (2026-12-11): Ev, atölye, depo ve hizmet binalarına 2 karodan yakın yerde orman kendiliğinden yayılmıyor, kesilen ağaç geri gelmiyor, ormancı dikmiyor (oduncu, ormancı, avcı ve toplayıcı kulübeleri ile tarla, mera, bahçe hariç: yoksa odun bitiyordu). Önceden orada olan ağaçlar duruyor (Temizle ile kaldırılabilir). Denemeni bekliyor.
+- [ ] **92.** **Yıkılan bina yeri:** Yer ormanlar gibi zamanla yenilenir; böğürtlen çalısı bir anda ortaya çıkmaz.
+  - İstenen (2026-12-11): Bina olan yerde bitki çıkmaz; temizlenen yerde bir daha hiç çıkmaz.
+  - Düzeltme (2026-12-11): Bina yıkılınca (ya da yanınca) yerinde orman 10–15 yılda, çalı ve bitkiler 3 yılda geri geliyor; bir anda ortaya çıkmıyor. Denemeni bekliyor.
+- [ ] **93.** **Yabani bitkiler:** Orman büyürken toplanacak bitkiler (böğürtlen, mantar…) de yeni yerlerde büyür.
+  - İstenen (2026-12-11): Toplanan bitki biter, 1 yıl sonra aynı bölgede yeniden oluşur (bina kurulmadıysa ve temizlenmediyse).
+  - Düzeltme (2026-12-11): Toplanan bitki ertesi yıl mevsiminde yeniden veriyor. Yeni büyüyen (ormancının diktiği ya da yayılan) ormanda zamanla mantar çıkıyor. Böğürtlen ve meyve ağacı yalnızca haritanın ilk yerlerinde. Denemeni bekliyor.
+- [ ] **94.** **Açık alanda hayvan:** Yabani sürüler çoğunlukla ormanda; nadir de olsa açık alanda da görünür.
+  - Düzeltme (2026-12-11): Göçen sürü ara sıra (yaklaşık 7 göçte bir) ormanın yakınındaki açık çayıra iniyor, ertesi ay ormana dönüyor. Denemeni bekliyor.
+- [ ] **95.** **Hız düğmeleri (nihai sürüm):** 8x ve 16x yalnızca deneme için; nihai oyunda 1x, 2x, 4x kalacak. Şimdilik duruyor.

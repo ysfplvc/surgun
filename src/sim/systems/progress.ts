@@ -23,7 +23,6 @@ import {
   LORD_NEGLECT_STEP,
   LORD_REQUEST_MONTH,
   LORD_REWARDS,
-  PUPILS_PER_TEACHER,
   SCHOOL_DAYS_TO_GRADUATE,
   SCHOOL_MIN_AGE,
   SCHOOL_TERM_MONTHS,
@@ -78,26 +77,18 @@ export function dailyKnowledge(state: GameState, day: WorkDay): void {
  */
 export function dailySchool(state: GameState, day: WorkDay, coverage: ServiceCoverage): void {
   for (const c of state.citizens) if (c.inSchool) delete c.inSchool;
-  if (coverage.school.size === 0 || !SCHOOL_TERM_MONTHS.includes(day.month)) return;
-  let seats = 0;
-  for (const b of state.buildings) if (b.type === 'school' && b.complete) seats += (day.effort.get(b.id) ?? 0) * PUPILS_PER_TEACHER;
-  seats = Math.ceil(seats);
-  if (seats <= 0) return;
-  const homeOf = new Map(state.households.map((h) => [h.id, h.homeId]));
-  // Okul çağı boyunca devam: önce mezun olmamışlar, yer kalırsa mezunlar.
-  for (const graduates of [false, true]) {
-    for (const c of state.citizens) {
-      if (seats <= 0) break;
-      if (!!c.educated !== graduates || c.householdId === null) continue;
-      const age = ageOf(state, c);
-      if (age < SCHOOL_MIN_AGE || age >= AGE_WORK) continue;
-      const home = homeOf.get(c.householdId) ?? null;
-      if (home === null || !coverage.school.has(home)) continue;
-      seats--;
-      c.inSchool = true;
-      c.schooling += 1;
-      if (c.schooling >= SCHOOL_DAYS_TO_GRADUATE) c.educated = true;
-    }
+  if (!SCHOOL_TERM_MONTHS.includes(day.month)) return;
+  // Bir köyde bir okul yeter: öğretmeni olan okul uzaklığa ve sayıya bakmadan bütün okul
+  // çağı çocuklarını alır (kullanıcı kararı, 2026-12-11).
+  const open = state.buildings.some((b) => b.type === 'school' && b.complete && (day.effort.get(b.id) ?? 0) > 0);
+  if (!open) return;
+  for (const c of state.citizens) {
+    if (c.householdId === null) continue;
+    const age = ageOf(state, c);
+    if (age < SCHOOL_MIN_AGE || age >= AGE_WORK) continue;
+    c.inSchool = true;
+    c.schooling += 1;
+    if (c.schooling >= SCHOOL_DAYS_TO_GRADUATE) c.educated = true;
   }
 }
 

@@ -47,8 +47,6 @@ export const KNOWLEDGE_PER_DAY: Partial<Record<BuildingType, number>> = {
 // ---------- Eğitim (GDD 6) ----------
 /** Okula giden yaş aralığı: 5'ten gençlik yaşına (AGE_WORK) kadar. */
 export const SCHOOL_MIN_AGE = 5;
-/** Bir öğretmenin okutabildiği çocuk. */
-export const PUPILS_PER_TEACHER = 15;
 /**
  * Okul dönemi (kullanıcı kararı, 2026-12-11): 1 Kasım – 30 Nisan arası her gün okul, Mayıs–Ekim
  * tatil. Ay sırası takvimdeki gibi (0 = Mart): Kasım 8 … Nisan 1. Yılda ~180 okul günü.

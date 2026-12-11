@@ -58,6 +58,11 @@ export const NATURAL_REGROWTH_YEARS: readonly [number, number] = [10, 15];
  * karoları ortalama ~13 yılda ağaçlanır. Komşu şartı açık çayırların ormana dönmesini engeller.
  */
 export const FOREST_SPREAD = { neighbors: 3, chance: 0.12 } as const;
+/**
+ * Binaya bu kadar karo yakın yerde ağaç kendiliğinden çıkmaz, geri gelmez ve ormancı
+ * dikmez: orman köyün içine yayılmaz (2026-12-11).
+ */
+export const TREE_FREE_RADIUS = 2;
 
 // ---------- Yabani yiyecek, av, balık ----------
 /** Toplayıcının çalıştığı yarıçap ve tam verim için gereken ağaçlı karo. */

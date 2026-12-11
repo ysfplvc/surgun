@@ -1,9 +1,10 @@
-import { SAPLING_YEARS } from '../data/economy';
+import { SAPLING_YEARS, TREE_FREE_RADIUS } from '../data/economy';
 import { TERRAIN } from '../data/map';
 import { mapSize } from './map';
 import { yearsToTicks } from './calendar';
 import { inBounds, tileIndex, type WorldMap } from './map';
-import type { Grids } from './placement';
+import { buildingRect, type Grids } from './placement';
+import { BUILDINGS, type BuildingType } from '../data/buildings';
 import type { GameState } from './state';
 
 /**
@@ -16,6 +17,7 @@ const SAPLING_TICKS = yearsToTicks(SAPLING_YEARS);
 
 export function hasTree(state: GameState, map: WorldMap, grids: Grids, i: number): boolean {
   if (grids.occupancy[i] !== 0 || grids.road[i]) return false;
+  if (state.trees.cleared?.[i] !== undefined) return false;
   const planted = state.trees.planted[i];
   if (planted !== undefined) return state.tick - planted >= SAPLING_TICKS;
   if (state.trees.felled[i] !== undefined) return false;
@@ -31,8 +33,52 @@ export function hasSapling(state: GameState, i: number): boolean {
 /** Fidan dikilebilir mi? Boş çimen karo: ağaç, fidan, bina, yol yok. */
 export function canPlant(state: GameState, map: WorldMap, grids: Grids, i: number): boolean {
   if (map.terrain[i] !== TERRAIN.grass || grids.occupancy[i] !== 0 || grids.road[i]) return false;
-  if (state.trees.planted[i] !== undefined) return false;
+  if (state.trees.planted[i] !== undefined || state.trees.cleared?.[i] !== undefined) return false;
+  if (nearBuilding(state, grids, i)) return false;
   return map.forest[i] === 0 || state.trees.felled[i] !== undefined;
+}
+
+/**
+ * Köyün asıl binaları: ev, atölye, depo, hizmet. Orman kulübeleri (oduncu, ormancı, avcı,
+ * toplayıcı: ormanın kenarına kurulur) ile tarla, mera ve bahçe sayılmaz; yoksa oduncunun
+ * çevresindeki orman hiç geri gelmez ve odun biter (denge koşusu, 2026-12-11).
+ */
+function isVillageBuilding(type: BuildingType): boolean {
+  const def = BUILDINGS[type];
+  if (def.placement?.kind === 'nearForest') return false;
+  return type !== 'field' && type !== 'pasture' && type !== 'orchard';
+}
+
+/** Yerleşim ızgarası başına önbellek: köy binalarına TREE_FREE_RADIUS karodan yakın karolar. */
+const villageCache = new WeakMap<Grids, Uint8Array>();
+
+function villageMask(state: GameState, grids: Grids): Uint8Array {
+  const hit = villageCache.get(grids);
+  if (hit) return hit;
+  const size = mapSize();
+  const mask = new Uint8Array(size * size);
+  const r = TREE_FREE_RADIUS;
+  for (const b of state.buildings) {
+    if (!isVillageBuilding(b.type)) continue;
+    const rect = buildingRect(b);
+    for (let y = rect.y - r; y < rect.y + rect.h + r; y++) {
+      for (let x = rect.x - r; x < rect.x + rect.w + r; x++) if (inBounds(x, y)) mask[y * size + x] = 1;
+    }
+  }
+  villageCache.set(grids, mask);
+  return mask;
+}
+
+/** Karo köyün içinde mi (bir köy binasına TREE_FREE_RADIUS karodan yakın)? Orada ağaç kendiliğinden çıkmaz. */
+export function nearBuilding(state: GameState, grids: Grids, i: number): boolean {
+  return villageMask(state, grids)[i] === 1;
+}
+
+/** Karoyu temizler: ağaç, fidan ve kütük kalkar; orada bir daha ağaç ve bitki çıkmaz. */
+export function clearTile(state: GameState, i: number): void {
+  delete state.trees.planted[i];
+  delete state.trees.felled[i];
+  (state.trees.cleared ??= {})[i] = state.tick;
 }
 
 /** Bir merkezin yarıçapı içindeki karoları uzaklık sırasıyla (deterministik) gezer. */

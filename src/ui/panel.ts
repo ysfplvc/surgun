@@ -43,7 +43,12 @@ export abstract class Panel {
     const key = this.key(state);
     if (key === this.lastKey) return;
     this.lastKey = key;
+    // Yeniden çizim kaydırmayı başa almasın (ör. takas listesinde + / −).
+    const top = this.body.scrollTop;
+    const boxTop = this.box.scrollTop;
     this.render(state);
+    this.body.scrollTop = top;
+    this.box.scrollTop = boxTop;
   }
 
   /** Değişince yeniden çizim tetiklenen anahtar. */

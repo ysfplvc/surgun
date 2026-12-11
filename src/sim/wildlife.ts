@@ -3,6 +3,7 @@ import type { ResourceId } from '../data/resources';
 import {
   FISH_BREED_MONTHS,
   FISH_SCHOOL,
+  HERD_MEADOW,
   HERD_SHY,
   HERD_ARRIVAL_CHANCE,
   HERD_ARRIVAL_SIZE,
@@ -111,6 +112,9 @@ export function monthlyWildlife(state: GameState, month: number): void {
   const h = habitatOf(map);
   const forestOk = (i: number) => hasTree(state, map, grids, i);
   const calmOk = (i: number) => forestOk(i) && awayFromVillage(state, i % map.size, Math.floor(i / map.size));
+  const meadowOk = (i: number) =>
+    map.terrain[i] === TERRAIN.grass && !forestOk(i) && grids.occupancy[i] === 0 && !grids.road[i] &&
+    map.distForest[i]! <= HERD_MEADOW.maxForestDist && map.distWater[i]! >= 2 && awayFromVillage(state, i % map.size, Math.floor(i / map.size));
   for (const herd of w.herds) {
     const def = WILDLIFE[herd.kind];
     if (WILDLIFE_BREED_MONTHS.includes(month)) herd.n = Math.min(def.capacity, herd.n + def.growth * herd.n * (1 - herd.n / def.capacity));
@@ -121,6 +125,9 @@ export function monthlyWildlife(state: GameState, month: number): void {
       // Rahatsız sürü köyün hemen dışına çekilir (en yakın sakin yer), uzağa kaçıp avcısız kalmaz.
       let to: { x: number; y: number } | null = null;
       const ranges = disturbed ? [HERD_SHY + 2, HERD_MOVE_RANGE, HERD_MOVE_RANGE * 2] : [HERD_MOVE_RANGE];
+      // Ormandaki sürü ara sıra açık çayıra iner (ertesi ay ormana döner).
+      const inForest = forestOk(here);
+      if (inForest && hashFloat(state.seed, herd.id, state.tick, 2) < HERD_MEADOW.chance) to = nearTile(state, herd.x, herd.y, HERD_MOVE_RANGE, meadowOk, herd.id * 7 + 5);
       for (let k = 0; k < ranges.length && !to; k++) to = nearTile(state, herd.x, herd.y, ranges[k]!, calmOk, herd.id * 7 + 3 + k * 13);
       if (to) {
         herd.x = to.x;

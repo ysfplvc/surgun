@@ -63,10 +63,26 @@ export function walkGrid(state: GameState, use: WalkUse = 'sim'): WalkGrid {
       const f = felled[i];
       tree = map.forest[i] === 1 && (f === undefined || f >= monthStart);
     }
-    if (tree) enter[i] = cost.tree;
+    if (tree && state.trees.cleared?.[i] === undefined) enter[i] = cost.tree;
+  }
+  // Ormanın içi kenarından pahalı (yalnızca görüntü): köylü birkaç ağacın arasından geçer
+  // ama büyük ağaç kümesinin içinden değil, etrafından dolaşır (2026-12-11).
+  if (cost.cluster > 0) {
+    const size = mapSize();
+    const base = enter.slice();
+    for (let i = 0; i < n; i++) {
+      if (base[i] !== cost.tree) continue;
+      const x = i % size;
+      const y = (i - x) / size;
+      let k = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if ((dx || dy) && x + dx >= 0 && y + dy >= 0 && x + dx < size && y + dy < size && base[i + dy * size + dx] === cost.tree) k++;
+      }
+      enter[i] = cost.tree * (1 + (cost.cluster * k) / 8);
+    }
   }
   for (const s of wildSpots(state)) {
-    if (grids.occupancy[s.i] !== 0 || grids.road[s.i]) continue;
+    if (grids.occupancy[s.i] !== 0 || grids.road[s.i] || state.trees.cleared?.[s.i] !== undefined) continue;
     if (s.kind === 'berry') enter[s.i] = Math.max(enter[s.i]!, cost.bush);
     else if (s.kind === 'apple') enter[s.i] = Math.max(enter[s.i]!, cost.tree);
   }

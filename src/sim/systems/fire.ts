@@ -10,6 +10,8 @@ import {
   FIRE_SPREAD_CHANCE,
   FIRE_WINTER_FACTOR,
 } from '../../data/society';
+import { afterRemoval } from '../wild';
+import { buildingTiles } from '../placement';
 import { addLog } from '../log';
 import { chance } from '../rng';
 import type { Building, GameState } from '../state';
@@ -67,6 +69,7 @@ function burnDown(state: GameState, b: Building): void {
   }
   for (const h of state.households) if (h.homeId === b.id) h.homeId = null;
   for (const c of state.citizens) if (c.jobBuildingId === b.id) c.jobBuildingId = null;
+  afterRemoval(state, buildingTiles(b));
   state.buildings = state.buildings.filter((x) => x.id !== b.id);
   state.layoutVersion += 1;
   state.stats.buildingsBurned++;

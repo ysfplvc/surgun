@@ -1,9 +1,10 @@
 // Deneme köyü: makul bot ~100 nüfusa kadar oynar, sonra depolar gıda ve malzemeyle doldurulur.
-// Kullanım: npx tsx tools/debug/make-test-village.ts [tohum] [nüfus]
-// Çıktı: reports/deneme-koyu-<nüfus>.surgun (oyunda "Dosyadan kayıt yükle").
+// Kullanım: npx tsx tools/debug/make-test-village.ts [tohum] [nüfus] [harita: normal|large]
+// Çıktı: reports/deneme-koyu-<nüfus>[-buyuk].surgun (oyunda "Dosyadan kayıt yükle").
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { createInitialState, runTicks } from '../../src/sim/simulation';
-import { runBot } from '../../src/ai/bots';
+import { runBot, setBotPopulationTarget } from '../../src/ai/bots';
+import { MAP_SIZES, type MapSizeId } from '../../src/data/map';
 import { TICKS_PER_MONTH } from '../../src/data/calendar';
 import { createBuilding } from '../../src/sim/entities';
 import { findSite } from '../../src/sim/placement';
@@ -14,9 +15,12 @@ import { foodMonthsLeft } from '../../src/sim/queries';
 
 const seed = Number(process.argv[2] ?? 4242);
 const target = Number(process.argv[3] ?? 100);
-const s = createInitialState(seed, 'normal');
+const size = (process.argv[4] ?? 'normal') as MapSizeId;
+const s = createInitialState(seed, 'normal', MAP_SIZES[size]);
+// Bot 150'de büyümeyi bırakır; daha büyük köy istenirse hedefi yükselt.
+if (target > 140) setBotPopulationTarget(Math.round(target * 1.1));
 let m = 0;
-while (s.citizens.length < target && m < 12 * 80) {
+while (s.citizens.length < target && m < 12 * 100) {
   runBot(s, 'reasonable');
   runTicks(s, TICKS_PER_MONTH);
   m++;
@@ -46,7 +50,7 @@ for (const c of s.citizens) {
 syncStores(s);
 s.decisions = [];
 mkdirSync('reports', { recursive: true });
-const file = `reports/deneme-koyu-${target}.surgun`;
+const file = `reports/deneme-koyu-${target}${size === 'large' ? '-buyuk' : ''}.surgun`;
 writeFileSync(file, serialize(s));
 const d = dateFromTick(s.tick);
 const use = storageUse(s);

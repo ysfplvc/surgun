@@ -83,7 +83,11 @@ const BOT_TRADE_FOOD_MONTHS = 6;
 /** Bot bunları hiç satmaz (köyün ihtiyacı). */
 const NEVER_SELL: readonly ResourceId[] = ['tools', 'clothes', 'herbs', 'iron', 'iron_ore', 'coal', 'wool', 'cloth', 'hide', 'leather'];
 /** Bot bu nüfusa ulaşınca yeni ev kurmayı bırakır (yalnızca evsiz kalırsa kurar). */
-const POPULATION_TARGET = 150;
+let POPULATION_TARGET = 150;
+/** Yalnızca araçlar için (deneme köyü üreticisi): botun büyümeyi bıraktığı nüfus. */
+export function setBotPopulationTarget(n: number): void {
+  POPULATION_TARGET = n;
+}
 /** Bot bu nüfusun üstünde göçmen kabul etmez. */
 const MIGRANT_POPULATION_LIMIT = 120;
 

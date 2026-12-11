@@ -1,4 +1,6 @@
 import { CHILD_CLOTHES_WEAR, CLOTHES_LIFE_DAYS, TOOL_LIFE_DAYS } from '../../data/economy';
+import { SHOP_RENEW_FRACTION } from '../../data/agents';
+import { canWork } from './workforce';
 import { AGE_ADULT } from '../../data/population';
 import { ageOf } from '../queries';
 import { IRONWORKING_TOOL_LIFE_FACTOR } from '../../data/tech';
@@ -16,6 +18,30 @@ import type { Citizen, GameState } from '../state';
 /** Yeni bir aletin ömrü (gün). */
 export function toolLife(state: GameState): number {
   return TOOL_LIFE_DAYS * (hasTech(state, 'ironworking') ? IRONWORKING_TOOL_LIFE_FACTOR : 1);
+}
+
+/** Eşya yenilenmeli mi? Ömrünün %5'i kalınca (alet yalnızca çalışabilenlerde); sıfır beklenmez. */
+export function needsItem(state: GameState, c: Citizen, item: 'tools' | 'clothes'): boolean {
+  if (item === 'tools') return c.tool <= toolLife(state) * SHOP_RENEW_FRACTION && canWork(state, c);
+  return c.clothes <= CLOTHES_LIFE_DAYS * SHOP_RENEW_FRACTION;
+}
+
+/**
+ * Gün başı: eşyası yenilenecek köylü evdeki yedeği alır (eve uğradığında değiştirir; yedek
+ * evde eskimez). Yedek yoksa alışverişe gider (agents.ts `shopTrip`).
+ */
+export function equipFromHome(state: GameState): void {
+  const homes = new Map(state.households.map((h) => [h.id, h]));
+  for (const c of state.citizens) {
+    if (c.householdId === null) continue;
+    const h = homes.get(c.householdId);
+    if (!h?.pantry || h.homeId === null) continue;
+    for (const item of ['clothes', 'tools'] as const) {
+      if ((h.pantry[item] ?? 0) < 1 || !needsItem(state, c, item)) continue;
+      h.pantry[item]! -= 1;
+      equip(state, c, item);
+    }
+  }
 }
 
 /** Köylüye yeni bir alet ya da giysi verir (malı çağıran düşmüştür). */

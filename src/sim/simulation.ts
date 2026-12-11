@@ -30,7 +30,7 @@ import { homeOf, travelFactor } from './systems/logistics';
 import { recordHistory } from './systems/history';
 import { monthlyNature } from './systems/nature';
 import { monthlySpoilage } from './systems/spoilage';
-import { equipCitizens, wearOut } from './systems/wear';
+import { equipCitizens, equipFromHome, wearOut } from './systems/wear';
 import { monthlyWeather } from './systems/weather';
 import { monthlyOrders, producesGoods, stepAgents } from './systems/agents';
 import { assignWorkers, canHelp, efficiency, laborers, monthlyCommute } from './systems/workforce';
@@ -91,6 +91,7 @@ function runDay(state: GameState, month: number): void {
   const idle = laborers(state);
   const working = [...workers, ...idle].sort((a, b) => a.id - b.id);
   equipCitizens(state, working);
+  equipFromHome(state);
 
   const byId = new Map(state.buildings.map((b) => [b.id, b]));
   const day: WorkDay = { month, effort: new Map(), laborEffort: 0 };

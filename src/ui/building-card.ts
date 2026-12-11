@@ -1,7 +1,7 @@
 import { BUILDINGS } from '../data/buildings';
 import { CROP_IDS, CROPS, type CropId } from '../data/crops';
 import { ANIMAL_IDS, ANIMALS, type AnimalId } from '../data/livestock';
-import { KNOWLEDGE_PER_DAY, PUPILS_PER_TEACHER, SCHOOL_DAYS_TO_GRADUATE, SCHOOL_MIN_AGE, SCHOOL_TERM_MONTHS, SCHOOL_TERM_START } from '../data/progress';
+import { KNOWLEDGE_PER_DAY, SCHOOL_DAYS_TO_GRADUATE, SCHOOL_MIN_AGE, SCHOOL_TERM_MONTHS, SCHOOL_TERM_START } from '../data/progress';
 import { AGE_WORK } from '../data/population';
 import { upgradeProblem, upgradeTarget } from '../sim/commands';
 import { isFood, type MaterialId, type ResourceId } from '../data/resources';
@@ -301,13 +301,12 @@ export class BuildingCard {
     const candidates = hasJob && this.chooserOpen ? workerCandidates(state, b).slice(0, CHOOSER_ROWS) : [];
     const pupils = b.type === 'school' && b.complete ? this.pupilsOf(state, b) : null;
     // Evi hiçbir okulun yarıçapında olmayan çocuk okula gidemez; listede nedeni yazar.
-    const covered = pupils ? dailyServices(state, null).school : null;
     const log = b.madeLog ?? [];
     const eff = assigned.length ? assigned.reduce((s, c) => s + efficiency(state, c), 0) / assigned.length : null;
     const key = JSON.stringify([
       b.id,
       residents.map((c) => [c.id, c.jobBuildingId, Math.floor(ageOf(state, c))]),
-      pupils?.map((c) => [c.id, Math.floor(ageOf(state, c)), c.schooling, !!c.inSchool, covered!.has(homeOf(state, c)?.id ?? -1)]),
+      pupils?.map((c) => [c.id, Math.floor(ageOf(state, c)), c.schooling, !!c.inSchool]),
       hasJob && assigned.map((c) => [c.id, c.pinned, commuteOf(state, c)]),
       this.chooserOpen,
       candidates.map((x) => [x.citizen.id, x.citizen.jobBuildingId, x.distance]),
@@ -336,7 +335,7 @@ export class BuildingCard {
       const holiday = !SCHOOL_TERM_MONTHS.includes(dateFromTick(state.tick).month);
       for (const c of pupils) {
         const meta = t('card.pupil', { age: Math.floor(ageOf(state, c)), days: c.schooling, total: SCHOOL_DAYS_TO_GRADUATE });
-        const status = c.inSchool ? t('card.pupilToday') : holiday ? t('card.pupilHoliday', { month: t(MONTHS[SCHOOL_TERM_START]!.nameKey) }) : !covered!.has(homeOf(state, c)?.id ?? -1) ? t('card.pupilFar') : t('card.pupilNoSeat');
+        const status = c.inSchool ? t('card.pupilToday') : holiday ? t('card.pupilHoliday', { month: t(MONTHS[SCHOOL_TERM_START]!.nameKey) }) : t('card.pupilNoSeat');
         parts.push(person(c, `${meta} · ${status}`, () => this.actions.showCitizen(c.id)));
       }
     }
@@ -604,7 +603,7 @@ export class BuildingCard {
         const educated = state.citizens.filter((c) => c.educated).length;
         return {
           status: job,
-          detail: [who, t('card.school', { homes, seats: workers * PUPILS_PER_TEACHER, pupils, educated }), t('card.knowledge', { rate: ((KNOWLEDGE_PER_DAY.school ?? 0) * 360).toFixed(0) })].join('\n'),
+          detail: [who, t('card.school', { pupils, educated }), t('card.knowledge', { rate: ((KNOWLEDGE_PER_DAY.school ?? 0) * 360).toFixed(0) })].join('\n'),
         };
       }
       case 'market':

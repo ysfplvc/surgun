@@ -96,11 +96,14 @@ export function costText(type: BuildingType, site?: Pick<Site, 'w' | 'h'>): stri
 export interface BuildMenuActions {
   startPlacing(type: BuildingType): void;
   startRoad(remove: boolean): void;
-  startOrder(remove: boolean): void;
+  startOrder(mode: 'gather' | 'clear' | 'remove'): void;
   close(): void;
 }
 
 /** İnşa paneli (GDD 18): kategorilere ayrılmış binalar ve yollar. */
+export const ORDER_ICONS = { gather: '🪓', clear: '🧹', remove: '✖️' } as const;
+const ORDER_NAMES = { gather: 'ui.order', clear: 'ui.clear', remove: 'ui.orderRemove' } as const;
+
 export class BuildMenu extends Panel {
   private readonly cards = new Map<BuildingType, HTMLButtonElement>();
   private readonly locks = new Map<BuildingType, HTMLElement>();
@@ -144,11 +147,11 @@ export class BuildMenu extends Panel {
     // Topla / kes emirleri (M10 aşama 2): alandaki ağaç, taş ve bitkileri boştaki işçiler toplar.
     this.body.append(section(t('buildcat.orders')));
     const orders = el('div', 'build-grid');
-    for (const remove of [false, true]) {
-      const card = button('', () => actions.startOrder(remove), 'build-card');
+    for (const mode of ['gather', 'clear', 'remove'] as const) {
+      const card = button('', () => actions.startOrder(mode), 'build-card');
       card.append(
-        el('span', 'build-icon', remove ? '✖️' : '🪓'),
-        el('span', 'build-name', t(remove ? 'ui.orderRemove' : 'ui.order')),
+        el('span', 'build-icon', ORDER_ICONS[mode]),
+        el('span', 'build-name', t(ORDER_NAMES[mode])),
         el('span', 'build-cost', '—'),
       );
       orders.append(card);
