@@ -235,3 +235,33 @@ export function invUnits(inv: Inv | undefined): number {
   if (inv) for (const k in inv) n += inv[k as ResourceId] ?? 0;
   return n;
 }
+
+export interface StorageBreakdown {
+  /** Ambar: storage.kind === 'food' (küçük tahıl ambarı dahil). */
+  granaryUsed: number;
+  granaryCap: number;
+  /** Depo: storage.kind === 'general' | 'goods'. */
+  warehouseUsed: number;
+  warehouseCap: number;
+}
+
+/** Depo (general + goods) ve Ambar (food) doluluk/kapasite dökümü (bina inv içeriğinden). */
+export function storageBreakdown(state: GameState): StorageBreakdown {
+  let granaryUsed = 0;
+  let granaryCap = 0;
+  let warehouseUsed = 0;
+  let warehouseCap = 0;
+  for (const b of state.buildings) {
+    const s = BUILDINGS[b.type].storage;
+    if (!b.complete || !s) continue;
+    const u = invUnits(b.inv);
+    if (s.kind === 'food') {
+      granaryUsed += u;
+      granaryCap += s.capacity;
+    } else {
+      warehouseUsed += u;
+      warehouseCap += s.capacity;
+    }
+  }
+  return { granaryUsed, granaryCap, warehouseUsed, warehouseCap };
+}

@@ -474,16 +474,19 @@ function maskedField(b: B, w: number, d: number, bd: Building): void {
   }
 }
 
-/** Binanın suya değen kenarının yönü (iskele için). */
+/** Binanın suya değen kenarının yönü (iskele için); dikdörtgende yalnızca uzun kenarlar. */
 function waterSide(map: WorldMap, r: Rect): { x: number; z: number } {
   const water = (x: number, y: number) => inBounds(x, y) && map.terrain[tileIndex(x, y)] === TERRAIN.water;
   const count = (xs: number[], ys: number[]) => xs.reduce((n, x, i) => n + (water(x, ys[i]!) ? 1 : 0), 0);
-  const sides = [
+  const horiz = [
     { x: 0, z: -1, n: count([...Array(r.w)].map((_, i) => r.x + i), Array(r.w).fill(r.y - 1)) },
     { x: 0, z: 1, n: count([...Array(r.w)].map((_, i) => r.x + i), Array(r.w).fill(r.y + r.h)) },
+  ];
+  const vert = [
     { x: -1, z: 0, n: count(Array(r.h).fill(r.x - 1), [...Array(r.h)].map((_, i) => r.y + i)) },
     { x: 1, z: 0, n: count(Array(r.h).fill(r.x + r.w), [...Array(r.h)].map((_, i) => r.y + i)) },
   ];
+  const sides = r.w > r.h ? horiz : r.h > r.w ? vert : [...horiz, ...vert];
   sides.sort((a, b) => b.n - a.n);
   return sides[0]!;
 }

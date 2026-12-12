@@ -115,22 +115,25 @@ export class BuildMenu extends Panel {
     }
 
     const roadsPage = el('div', 'build-page');
-    roadsPage.append(section(t('buildcat.roads')));
+    const split = el('div', 'roads-split');
+
+    const roadsCol = el('div', 'roads-col');
+    roadsCol.append(section(t('buildcat.roads')));
     const roads = el('div', 'build-grid');
     for (const remove of [false, true]) {
       const card = button('', () => actions.startRoad(remove), 'build-card');
       const preview = el('span', 'build-preview');
       preview.append(svgIcon(remove ? 'road_remove' : 'road_tile', 'ui-svg build-action-svg'));
       const costWrap = el('span', 'build-cost');
-      // Gösterilen maliyet köprünün karo başına maliyetidir.
       if (remove) costWrap.textContent = '—';
       else costWrap.append(materialsEl(BRIDGE_COST));
       card.append(preview, el('span', 'build-name', t(remove ? 'ui.roadRemove' : 'ui.road')), costWrap);
       roads.append(card);
     }
-    roadsPage.append(roads);
+    roadsCol.append(roads);
 
-    roadsPage.append(section(t('buildcat.orders')));
+    const ordersCol = el('div', 'roads-col');
+    ordersCol.append(section(t('buildcat.orders')));
     const orders = el('div', 'build-grid');
     for (const mode of ['gather', 'clear', 'remove'] as const) {
       const card = button('', () => actions.startOrder(mode), 'build-card');
@@ -139,7 +142,10 @@ export class BuildMenu extends Panel {
       card.append(preview, el('span', 'build-name', t(ORDER_NAMES[mode])), el('span', 'build-cost', '—'));
       orders.append(card);
     }
-    roadsPage.append(orders);
+    ordersCol.append(orders);
+
+    split.append(roadsCol, ordersCol);
+    roadsPage.append(split);
     this.addTab(tabs, content, 'roads', t('buildcat.roads'), roadsPage);
 
     this.body.append(tabs, content);

@@ -4,7 +4,9 @@ import type { Alert } from '../sim/forecast';
 import type { GameState, LogEntry } from '../sim/state';
 import { button, el } from './dom';
 import { svgIcon } from './icons';
-import { Panel, section, segmented } from './panel';
+import { Panel, segmented } from './panel';
+
+export type AlertsTab = 'active' | 'log';
 
 export interface AlertsPanelActions {
   toggleAutoPause(): void;
@@ -28,9 +30,11 @@ export function logDate(tick: number): string {
 }
 
 export class AlertsPanel extends Panel {
+  private tab: AlertsTab = 'active';
   private filter: Filter = 'all';
   private alerts: readonly Alert[] = [];
   private readonly autoPauseBtn: HTMLButtonElement;
+  private readonly tabs = el('div');
   private readonly content = el('div');
 
   constructor(root: HTMLElement, private readonly actions: AlertsPanelActions) {
@@ -39,7 +43,13 @@ export class AlertsPanel extends Panel {
       actions.toggleAutoPause();
       this.invalidate();
     }, 'btn btn-lg btn-wide');
-    this.body.append(this.content, this.autoPauseBtn);
+    this.body.append(this.tabs, this.content);
+  }
+
+  showTab(tab: AlertsTab): void {
+    this.tab = tab;
+    this.invalidate();
+    this.body.scrollTop = 0;
   }
 
   setAlerts(alerts: readonly Alert[]): void {
@@ -49,21 +59,43 @@ export class AlertsPanel extends Panel {
   protected override key(state: GameState): string {
     const last = state.log[state.log.length - 1];
     const alerts = this.alerts.map((a) => `${a.key}${JSON.stringify(a.params ?? {})}`).join(';');
-    return `${this.filter}|${last?.tick}|${state.log.length}|${alerts}|${this.actions.autoPause()}`;
+    return `${this.tab}|${this.filter}|${last?.tick}|${state.log.length}|${alerts}|${this.actions.autoPause()}`;
   }
 
   protected render(state: GameState): void {
-    const active = el('div', 'alert-list');
-    if (this.alerts.length === 0) {
-      const ok = el('div', 'alert-row ok icon-row');
-      ok.append(svgIcon('check', 'ui-svg inline-svg'), el('span', '', t('alerts.none')));
-      active.append(ok);
-    }
-    for (const a of this.alerts) {
-      const row = el('div', `alert-row ${a.level} icon-row`);
-      const text = t(a.key, a.params?.place ? { ...a.params, place: t(String(a.params.place)) } : a.params);
-      row.append(svgIcon(a.level === 'critical' ? 'danger' : 'warn', 'ui-svg inline-svg'), el('span', '', text));
-      active.append(row);
+    const seg = segmented<AlertsTab>(
+      [
+        { id: 'active', label: t('alerts.tab.active') },
+        { id: 'log', label: t('alerts.tab.log') },
+      ],
+      this.tab,
+      (tab) => {
+        this.tab = tab;
+        this.invalidate();
+        this.body.scrollTop = 0;
+      },
+    );
+    seg.classList.add('tabs-nowrap');
+    this.tabs.replaceChildren(seg);
+
+    if (this.tab === 'active') {
+      const active = el('div', 'alert-list');
+      if (this.alerts.length === 0) {
+        const ok = el('div', 'alert-row ok icon-row');
+        ok.append(svgIcon('check', 'ui-svg inline-svg'), el('span', '', t('alerts.none')));
+        active.append(ok);
+      }
+      for (const a of this.alerts) {
+        const row = el('div', `alert-row ${a.level} icon-row`);
+        const text = t(a.key, a.params?.place ? { ...a.params, place: t(String(a.params.place)) } : a.params);
+        row.append(svgIcon(a.level === 'critical' ? 'danger' : 'warn', 'ui-svg inline-svg'), el('span', '', text));
+        active.append(row);
+      }
+      const on = this.actions.autoPause();
+      this.autoPauseBtn.textContent = t(on ? 'alerts.autoPauseOn' : 'alerts.autoPauseOff');
+      this.autoPauseBtn.classList.toggle('active', on);
+      this.content.replaceChildren(active, this.autoPauseBtn);
+      return;
     }
 
     const log = el('div', 'log-list');
@@ -74,11 +106,7 @@ export class AlertsPanel extends Panel {
       row.append(el('span', 'log-date', logDate(e.tick)), el('span', '', t(e.key, e.params)));
       log.append(row);
     }
-
     this.content.replaceChildren(
-      section(t('alerts.active')),
-      active,
-      section(t('alerts.log')),
       segmented<Filter>(
         [
           { id: 'all', label: t('alerts.filter.all') },
@@ -93,8 +121,5 @@ export class AlertsPanel extends Panel {
       ),
       log,
     );
-    const on = this.actions.autoPause();
-    this.autoPauseBtn.textContent = t(on ? 'alerts.autoPauseOn' : 'alerts.autoPauseOff');
-    this.autoPauseBtn.classList.toggle('active', on);
   }
 }

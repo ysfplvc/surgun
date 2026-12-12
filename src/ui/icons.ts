@@ -74,7 +74,7 @@ const IMG_ICONS = {
   build: 'build',
   jobs: 'jobs',
   village: 'village',
-  home: 'village',
+  home: 'home',
   economy: 'economy',
   alerts: 'alerts',
   menu: 'menu',

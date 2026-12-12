@@ -1,5 +1,5 @@
 import { BUILDINGS, type BuildingType } from '../data/buildings';
-import { DEPOSIT, FIELD_MAX_SIZE, FIELD_MIN_SIZE, FIELD_TILES_PER_LOG, FIELD_TILES_PER_WORKER } from '../data/economy';
+import { BUILDING_GAP, DEPOSIT, DOCK_SHORE_WATER, FIELD_MAX_SIZE, FIELD_MIN_SIZE, FIELD_TILES_PER_LOG, FIELD_TILES_PER_WORKER } from '../data/economy';
 import { depositLeft, depositTilesUnder } from './deposits';
 import { TERRAIN } from '../data/map';
 import { mapSize } from './map';
@@ -59,6 +59,8 @@ export interface Grids {
   occupancy: Int32Array;
   /** Yürümeyi engelleyen binalar (tarla, meydan, stok alanı engellemez). */
   blocking: Int32Array;
+  /** Tarla dışındaki binalar (1 karo boşluk şartı için). */
+  nonField: Int32Array;
   /** 1 = yol (su üstünde köprü). */
   road: Uint8Array;
 }
@@ -69,12 +71,14 @@ export function layoutGrids(state: GameState): Grids {
   const cached = gridCache.get(state);
   if (cached && cached.version === state.layoutVersion) return cached.grids;
   const n = mapSize() * mapSize();
-  const grids: Grids = { occupancy: new Int32Array(n), blocking: new Int32Array(n), road: new Uint8Array(n) };
+  const grids: Grids = { occupancy: new Int32Array(n), blocking: new Int32Array(n), nonField: new Int32Array(n), road: new Uint8Array(n) };
   for (const b of state.buildings) {
     const blocks = !BUILDINGS[b.type].walkable;
+    const field = b.type === 'field';
     for (const i of buildingTiles(b)) {
       grids.occupancy[i] = b.id;
       if (blocks) grids.blocking[i] = b.id;
+      if (!field) grids.nonField[i] = b.id;
     }
   }
   for (const i of state.roads) grids.road[i] = 1;
@@ -158,6 +162,8 @@ export type PlacementProblem =
   | 'place.road'
   | 'place.fieldSize'
   | 'place.needsWater'
+  | 'place.needsWaterLong'
+  | 'place.tooClose'
   | 'place.needsStone'
   | 'place.needsOre'
   | 'place.needsForest'
@@ -197,9 +203,17 @@ export function placementProblem(
     }
   }
 
+  // Tarla dışındaki yapılar arasında (çaprazlar dahil) en az 1 boş karo kalır (GDD 23, 2026-12-12).
+  if (type !== 'field' && hasNeighbour(grids.nonField, r, BUILDING_GAP)) return 'place.tooClose';
+
   if (!rule) return null;
   switch (rule.kind) {
     case 'waterEdge':
+      // Balıkçı iskelesi uzun kenarıyla kıyıya oturur.
+      if (type === 'fishing_dock') {
+        if (longWaterEdgeCount(map, r) >= DOCK_SHORE_WATER) return null;
+        return touchesWater(map, r) ? 'place.needsWaterLong' : 'place.needsWater';
+      }
       return touchesWater(map, r) ? null : 'place.needsWater';
     case 'onStone':
     case 'onOre': {
@@ -215,6 +229,26 @@ export function placementProblem(
     case 'waterOrRoad':
       return touchesWater(map, r) || touchesRoad(grids, r) ? null : 'place.needsWaterOrRoad';
   }
+}
+
+/**
+ * Uzun kenara komşu su karosu sayısı (yatay binada üst/alt, dikeyde sol/sağ kenar).
+ * Kare yapılarda dört kenarın en çoğu.
+ */
+export function longWaterEdgeCount(map: WorldMap, r: Rect): number {
+  const row = (y: number) => {
+    let n = 0;
+    for (let x = r.x; x < r.x + r.w; x++) if (isWater(map, x, y)) n++;
+    return n;
+  };
+  const col = (x: number) => {
+    let n = 0;
+    for (let y = r.y; y < r.y + r.h; y++) if (isWater(map, x, y)) n++;
+    return n;
+  };
+  if (r.w > r.h) return Math.max(row(r.y - 1), row(r.y + r.h));
+  if (r.h > r.w) return Math.max(col(r.x - 1), col(r.x + r.w));
+  return Math.max(row(r.y - 1), row(r.y + r.h), col(r.x - 1), col(r.x + r.w));
 }
 
 function touchesWalkable(map: WorldMap, grids: Grids, r: Rect): boolean {

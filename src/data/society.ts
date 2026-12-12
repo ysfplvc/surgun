@@ -85,6 +85,8 @@ export const HAPPINESS = {
   /** Kilise, şapelin üstüne. */
   church: 4,
   bath: 5,
+  /** Evi kuyunun yarıçapında: "Suya Erişim". */
+  well: 5,
 } as const;
 
 /** 4 gıda grubuyla beslenmenin sağlık kazancı çarpanı (3 gruba göre). */

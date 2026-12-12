@@ -16,64 +16,31 @@ export interface HudActions {
   zoomCamera(factor: number): void;
   resetCamera(): void;
   openPanel(panel: PanelId): void;
+  openVillageOverview(): void;
+  openEconomyStocks(group: 'food' | 'materials' | 'goods'): void;
+  openTrade(): void;
+  openAlerts(): void;
 }
 
 const SEASON_ORDER = ['spring', 'summer', 'autumn', 'winter'] as const;
 
-/** Dört mevsim dilimli, gerçek zamanlı dönen pirinç ibreli SVG mevsim çarkı. */
-function createSeasonWheel(): { wrap: HTMLElement; needle: SVGGElement } {
-  const ns = 'http://www.w3.org/2000/svg';
+/** El boyaması pirinç mevsim kadranı + merkezden dönen ibre. */
+function createSeasonWheel(): { wrap: HTMLElement; needle: HTMLImageElement } {
   const wrap = el('div', 'season-wheel');
-  const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('viewBox', '0 0 48 48');
-  svg.setAttribute('aria-hidden', 'true');
 
-  const slices: [string, string][] = [
-    ['M24 24 L24 4 A20 20 0 0 1 44 24 Z', '#5b9e46'], // ilkbahar
-    ['M24 24 L44 24 A20 20 0 0 1 24 44 Z', '#d99b26'], // yaz
-    ['M24 24 L24 44 A20 20 0 0 1 4 24 Z', '#bd4f24'],  // sonbahar
-    ['M24 24 L4 24 A20 20 0 0 1 24 4 Z', '#74a3bd'],   // kış
-  ];
-  for (const [d, fill] of slices) {
-    const path = document.createElementNS(ns, 'path');
-    path.setAttribute('d', d);
-    path.setAttribute('fill', fill);
-    svg.append(path);
-  }
+  const dial = document.createElement('img');
+  dial.className = 'season-wheel-dial';
+  dial.src = './icons/game/season_wheel.webp';
+  dial.alt = '';
+  dial.draggable = false;
 
-  const outer = document.createElementNS(ns, 'circle');
-  outer.setAttribute('cx', '24');
-  outer.setAttribute('cy', '24');
-  outer.setAttribute('r', '20');
-  outer.setAttribute('fill', 'none');
-  outer.setAttribute('stroke', '#f3d27a');
-  outer.setAttribute('stroke-width', '3');
-  svg.append(outer);
+  const needle = document.createElement('img');
+  needle.className = 'season-wheel-needle';
+  needle.src = './icons/game/season_needle.webp';
+  needle.alt = '';
+  needle.draggable = false;
 
-  const cross = document.createElementNS(ns, 'path');
-  cross.setAttribute('d', 'M24 4 V44 M4 24 H44');
-  cross.setAttribute('stroke', 'rgba(42, 22, 8, 0.55)');
-  cross.setAttribute('stroke-width', '1.2');
-  svg.append(cross);
-
-  const needle = document.createElementNS(ns, 'g');
-  const arrow = document.createElementNS(ns, 'polygon');
-  arrow.setAttribute('points', '24,6 27.5,24 24,28 20.5,24');
-  arrow.setAttribute('fill', '#fff4cc');
-  arrow.setAttribute('stroke', '#4d2b0c');
-  arrow.setAttribute('stroke-width', '1.1');
-  needle.append(arrow);
-
-  const hub = document.createElementNS(ns, 'circle');
-  hub.setAttribute('cx', '24');
-  hub.setAttribute('cy', '24');
-  hub.setAttribute('r', '4');
-  hub.setAttribute('fill', '#e3ac42');
-  hub.setAttribute('stroke', '#4d2b0c');
-  hub.setAttribute('stroke-width', '1.2');
-  svg.append(needle, hub);
-
-  wrap.append(svg);
+  wrap.append(dial, needle);
   return { wrap, needle };
 }
 
@@ -114,7 +81,7 @@ export class Hud {
     topRight.append(seasonBox);
 
     // Sol üst (kaynak şeridinin altında): kritik uyarı şeridi
-    this.banner = button('', () => actions.openPanel('alerts'), 'alert-banner');
+    this.banner = button('', () => actions.openAlerts(), 'alert-banner');
     this.banner.append(svgIcon('danger', 'ui-svg inline-svg'), this.bannerText);
     this.banner.hidden = true;
 
@@ -171,10 +138,10 @@ export class Hud {
     this.lastDateText = '';
   }
 
-  private chip(id: string, iconId: UiIconId, label: string, panel: PanelId): { box: HTMLElement; iconHost: HTMLElement; value: HTMLElement; lastIcon: UiIconId } {
+  private chip(id: string, iconId: UiIconId, label: string, onClick: () => void): { box: HTMLElement; iconHost: HTMLElement; value: HTMLElement; lastIcon: UiIconId } {
     let c = this.chips.get(id);
     if (!c) {
-      const box = button('', () => this.actions.openPanel(panel), 'chip');
+      const box = button('', onClick, 'chip');
       const iconHost = svgIcon(iconId, 'ui-svg chip-svg');
       const value = el('span', 'chip-value');
       box.title = label;
@@ -193,26 +160,26 @@ export class Hud {
   }
 
   private updateResources(state: GameState): void {
-    const pop = this.chip('pop', 'pop', t('hud.population'), 'village');
+    const pop = this.chip('pop', 'pop', t('hud.population'), () => this.actions.openVillageOverview());
     pop.value.textContent = String(state.citizens.length);
 
-    const food = this.chip('food', 'food', t('hud.food'), 'economy');
+    const food = this.chip('food', 'food', t('hud.food'), () => this.actions.openEconomyStocks('food'));
     food.value.textContent = Math.round(totalFood(state)).toLocaleString('tr-TR');
     const months = foodMonthsLeft(state);
     food.value.classList.toggle('warn', Number.isFinite(months) && months < 1.5);
 
-    const wood = this.chip('wood', 'fire', t('hud.firewood'), 'economy');
+    const wood = this.chip('wood', 'fire', t('hud.firewood'), () => this.actions.openEconomyStocks('materials'));
     wood.value.textContent = Math.round(state.resources.firewood).toLocaleString('tr-TR');
     wood.value.classList.toggle('warn', state.resources.firewood < 15);
 
     const sick = state.citizens.filter((c) => c.illness).length;
     const mood = averageHappiness(state);
-    const happy = this.chip('happy', moodIconId(mood), t('hud.happiness'), 'village');
+    const happy = this.chip('happy', moodIconId(mood), t('hud.happiness'), () => this.actions.openVillageOverview());
     happy.value.textContent = `%${Math.round(mood)}`;
     happy.value.classList.toggle('warn', mood < 40 || sick >= 3);
 
     const m = state.merchant;
-    const merchant = this.chip('merchant', 'trade', t('nav.trade'), 'trade');
+    const merchant = this.chip('merchant', 'trade', t('nav.trade'), () => this.actions.openTrade());
     merchant.box.hidden = !m;
     if (m) {
       const days = Math.max(0, Math.ceil((m.leavesTick - state.tick) / TICKS_PER_DAY));
@@ -252,7 +219,7 @@ export class Hud {
       this.wheel.wrap.title = t(season.nameKey);
       const idx = Math.max(0, SEASON_ORDER.indexOf(d.season as (typeof SEASON_ORDER)[number]));
       const angle = (idx + d.seasonProgress) * 90;
-      this.wheel.needle.setAttribute('transform', `rotate(${angle.toFixed(1)} 24 24)`);
+      this.wheel.needle.style.transform = `translate(-50%, -87%) rotate(${angle.toFixed(1)}deg)`;
     }
     if (speed !== this.shownSpeed) {
       this.shownSpeed = speed;

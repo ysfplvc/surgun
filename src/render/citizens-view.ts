@@ -86,6 +86,7 @@ export class CitizensView {
   private grids: Grids = {
     occupancy: new Int32Array(mapSize() * mapSize()),
     blocking: new Int32Array(mapSize() * mapSize()),
+    nonField: new Int32Array(mapSize() * mapSize()),
     road: new Uint8Array(mapSize() * mapSize()),
   };
   private layoutVersion = -1;

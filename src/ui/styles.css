@@ -2906,3 +2906,754 @@ body.panel-open .nav-alerts-slot {
   height: 19px;
   filter: drop-shadow(0 1px 1px rgba(45, 22, 8, 0.25));
 }
+
+/* ---------- Faz 1: A1 (Tam boy bina kartı + ◀ ▶ geçiş) & A2 (Yollar / Emirler yan yana) ---------- */
+.btn-round,
+.btn-close {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+}
+
+.building-card {
+  top: calc(10px + var(--safe-top));
+  bottom: calc(10px + var(--safe-bottom));
+  max-height: calc(100vh - 20px - var(--safe-top) - var(--safe-bottom));
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+.building-card.collapsed {
+  bottom: auto;
+}
+
+.building-card.collapsed .card-body {
+  display: none;
+}
+
+.building-card .sheet-top {
+  flex-shrink: 0;
+  background: linear-gradient(180deg, var(--crimson-light) 0%, var(--crimson) 55%, var(--crimson-dark) 100%);
+  border-bottom: 2px solid var(--gold);
+  border-radius: 11px 11px 0 0;
+}
+
+.building-card .panel-head {
+  margin: 0;
+  padding: 6px 10px;
+  background: transparent;
+  border-bottom: none;
+  border-radius: 0;
+}
+
+.card-pager {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 10px 0;
+}
+
+.card-pager-btn {
+  font-size: 13px;
+  line-height: 1;
+}
+
+.card-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px 12px 12px;
+}
+
+@media (max-width: 600px) {
+  .building-card {
+    width: calc(100vw - 20px);
+    max-height: calc(100vh - 20px - var(--safe-top) - var(--safe-bottom));
+  }
+}
+
+/* A2: Yollar (solda) ve Emirler (sağda) yan yana */
+.roads-split {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  gap: 14px;
+  align-items: start;
+}
+
+.roads-col .panel-section {
+  margin-top: 2px;
+}
+
+.roads-col .build-grid {
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+}
+
+@media (max-width: 580px) {
+  .roads-split {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- Faz 2: A3 (Köy 3 sayfa + mutluluk dökümü + iş takibi süzgeçleri) & A7 (İşler) ---------- */
+.stat-row.good .stat-value {
+  color: #22543d;
+}
+
+.happy-breakdown {
+  margin-bottom: 6px;
+}
+
+.happy-val-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.happy-people {
+  font-size: 11px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* İş takibi: dokunulabilir durum kutuları ve oyun içi meslek seçici */
+.busy-cell {
+  min-height: 44px;
+  border: 1.5px solid rgba(195, 154, 86, 0.7);
+  border-top: 3px solid var(--busy, #8c6a43);
+  color: var(--ink);
+  font: 500 12px var(--font-body);
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.12s ease, border-color 0.12s ease;
+}
+
+.busy-cell:active {
+  transform: scale(0.96);
+}
+
+.busy-cell.active {
+  background: linear-gradient(180deg, #f8eccb 0%, #e7d19f 100%);
+  border-color: var(--crimson);
+  border-top-color: var(--busy, #8c6a43);
+  box-shadow: 0 0 0 1.5px var(--gold-dark);
+}
+
+.track-picker {
+  margin-bottom: 6px;
+}
+
+.track-picker-btn {
+  width: 100%;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1.5px solid #c39a56;
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(255, 251, 240, 0.94) 0%, rgba(235, 217, 182, 0.84) 100%);
+  color: var(--ink);
+  font: 700 13px var(--font-body);
+  cursor: pointer;
+}
+
+.track-picker-btn.open {
+  border-color: var(--gold-dark);
+}
+
+.track-job-menu {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 5px;
+  padding: 6px;
+  border-radius: 8px;
+  border: 1.5px solid #c39a56;
+  background: rgba(255, 250, 236, 0.92);
+}
+
+.track-job-opt {
+  min-height: 36px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+/* İşler: tek satır üçlü özet ve dokunulabilir bina resmi */
+.jobs-summary-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  align-items: center;
+}
+
+.jobs-stat {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 5px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.jobs-stat-label {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+.jobs-stat-val {
+  color: var(--ink);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.jobs-stat-val.warn {
+  color: #9b2c2c;
+}
+
+.job-thumb-btn {
+  padding: 0;
+  cursor: pointer;
+  transition: transform 0.1s ease, border-color 0.12s ease;
+}
+
+.job-thumb-btn:active {
+  transform: scale(0.93);
+  border-color: var(--crimson);
+}
+
+/* ---------- Faz 3: A4 (Ekonomi 5 sekme, Depo/Ambar, kompakt grafik), A5, A6 ---------- */
+.seg {
+  min-height: 36px;
+}
+
+.segmented.tabs-nowrap {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+.segmented.tabs-nowrap .seg {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 4px 6px;
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.segmented.sub-tabs {
+  margin-top: 2px;
+}
+
+.storage-meters {
+  margin: 2px 0 6px;
+}
+
+/* Grafikler: 915×412'de kaydırmadan sığan kompakt düzen */
+.charts-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.charts-chips {
+  gap: 4px;
+  margin: 0;
+}
+
+.chart-chip {
+  min-height: 30px;
+  padding: 2px 8px;
+  font-size: 11px;
+}
+
+.charts-range {
+  margin: 2px 0 4px;
+}
+
+.charts-range .seg {
+  min-height: 30px;
+}
+
+.economy-chart-box .chart-frame {
+  max-width: 310px;
+  margin: 4px auto 2px;
+  padding: 6px 6px 2px;
+}
+
+.chart-minmax {
+  text-align: center;
+  margin: 2px 0 0;
+}
+
+.alert-list + .btn {
+  margin-top: 10px;
+}
+/* ---------- El boyaması mevsim çarkı ve dönen ibre ---------- */
+.season-wheel {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  box-shadow: none;
+  filter: drop-shadow(0 3px 6px rgba(15, 8, 4, 0.55));
+}
+
+.season-wheel-dial {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.season-wheel-needle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  height: 48%;
+  width: auto;
+  transform-origin: 50% 87%;
+  transform: translate(-50%, -87%) rotate(0deg);
+  filter: drop-shadow(0 1px 2px rgba(25, 12, 4, 0.65));
+  pointer-events: none;
+}
+/* ---------- Yenilenen Ticaret Ekranı ve Boş Kervan Kartı ---------- */
+.trade-head-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.trade-merchant-name {
+  font-size: 14px;
+  color: #5c2810;
+}
+
+.trade-head-sep {
+  opacity: 0.55;
+}
+
+.trade-leaves {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.trade-rep-line {
+  margin: 2px 0 6px;
+}
+
+.trade-sticky-bar {
+  position: sticky;
+  top: -10px;
+  z-index: 6;
+  margin: 0 -4px 6px;
+  padding: 6px 4px;
+  background: linear-gradient(180deg, rgba(244, 234, 210, 0.98) 0%, rgba(235, 220, 187, 0.96) 100%);
+  border-bottom: 1.5px solid rgba(195, 154, 86, 0.75);
+  border-radius: 0 0 8px 8px;
+}
+
+.trade-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.trade-steps {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.trade-step-btn {
+  min-width: 38px;
+  min-height: 36px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.trade-balance-pill {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border-radius: 10px;
+  border: 1.5px solid #b88b4a;
+  background: linear-gradient(180deg, rgba(255, 252, 242, 0.96) 0%, rgba(241, 228, 198, 0.9) 100%);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.trade-balance-pill.warn {
+  border-color: #b91c1c;
+  color: #9b2c2c;
+}
+
+.trade-bal-sep {
+  opacity: 0.45;
+  font-weight: 400;
+}
+
+.trade-toolbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.trade-clear-btn,
+.trade-do-btn {
+  min-height: 36px;
+  padding: 4px 12px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.trade-bar-problem {
+  margin: 4px 0 0;
+  text-align: center;
+}
+
+/* Tüccar yokken görünen bilgi kartı */
+.trade-empty-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1.5px solid #c39a56;
+  background: linear-gradient(180deg, rgba(255, 251, 240, 0.9) 0%, rgba(235, 217, 182, 0.78) 100%);
+}
+
+.trade-empty-lead {
+  font-size: 13px;
+  font-weight: 600;
+  color: #5c2810;
+  line-height: 1.4;
+}
+
+.trade-rep-meter {
+  margin: 0;
+}
+
+.trade-rep-hint {
+  margin: 0;
+  line-height: 1.45;
+}
+
+@media (max-width: 600px) {
+  .trade-toolbar {
+    flex-wrap: wrap;
+  }
+  .trade-balance-pill {
+    order: 3;
+    flex-basis: 100%;
+  }
+}
+.trade-balance-pill.overpay {
+  border-color: #c05621;
+  color: #9c4221;
+  background: linear-gradient(180deg, rgba(254, 243, 214, 0.96) 0%, rgba(250, 224, 175, 0.92) 100%);
+}
+
+.panel-hint.overpay {
+  color: #9c4221;
+  font-weight: 600;
+}
+/* ---------- Yenilenen Bina Kartı: Başlık İçi Pager + Tek Satır İşçi Çubuğu ---------- */
+.card-head-buttons {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.card-head-buttons .card-pager {
+  position: static;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 4px 0 0;
+  padding: 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+
+.card-head-buttons .card-pager[hidden] {
+  display: none;
+}
+
+.card-pager-btn {
+  font-size: 11px;
+  line-height: 1;
+}
+
+.card-job-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 4px 0;
+  padding: 5px 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(195, 154, 86, 0.55);
+  background: linear-gradient(180deg, rgba(255, 251, 240, 0.88) 0%, rgba(238, 224, 193, 0.78) 100%);
+}
+
+.card-job-bar[hidden] {
+  display: none;
+}
+
+.card-job-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.card-workers-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.card-workers-inline .btn-round {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+  font-size: 15px;
+}
+
+.card-workers-inline .card-workers-pill {
+  min-width: 46px;
+  padding: 3px 8px;
+  text-align: center;
+  font-size: 12.5px;
+}
+
+.card-routes-btn {
+  min-height: 32px;
+  padding: 4px 9px;
+  font-size: 12px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.parchment-card.building-card {
+  width: clamp(360px, calc(50vw - 12px), 480px);
+  max-width: calc(100vw - 24px);
+}
+
+@media (max-width: 600px) {
+  .parchment-card.building-card {
+    width: calc(100vw - 16px);
+    max-width: calc(100vw - 16px);
+  }
+}
+/* ---------- Lord & Bilgi/Teknoloji: Daha Kompakt Balonlar ---------- */
+.tech-list {
+  gap: 6px;
+}
+
+.tech-row {
+  padding: 7px 10px;
+  gap: 8px;
+  border-radius: 9px;
+}
+
+.tech-name {
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+.tech-desc {
+  font-size: 11.5px;
+  line-height: 1.3;
+  margin-top: 2px;
+}
+
+.tech-row .btn {
+  min-height: 30px;
+  padding: 3px 10px;
+  font-size: 12px;
+}
+
+.tech-state {
+  font-size: 12px;
+}
+
+/* ---------- Ekonomi → Üretim Ağacı: Kompakt Mal Çipleri ---------- */
+.guide-chips {
+  gap: 5px;
+}
+
+.guide-chip {
+  min-height: 30px;
+  padding: 3px 9px;
+  font-size: 12px;
+}
+
+/* ---------- Bina Kartı: İkonlu Stoklar ve Yeni Ev Kartı ---------- */
+.card-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.card-detail-line {
+  line-height: 1.35;
+}
+
+.card-detail-kv {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 7px;
+}
+
+.card-detail-key {
+  color: var(--ink);
+  flex-shrink: 0;
+}
+
+.card-detail-key.bold {
+  font-weight: 700;
+  min-width: 68px;
+}
+
+.card-res-list {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.card-res-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-weight: 600;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.card-res-suffix,
+.card-res-empty {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.card-mood-val {
+  font-weight: 700;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.card-mood-val.warn {
+  color: #9b2c2c;
+}
+
+.card-family-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px 0 2px;
+}
+
+.card-family-title {
+  font-weight: 700;
+  font-size: 14px;
+  color: #8b1e1e;
+}
+
+.card-housing-badge {
+  padding: 2px 9px;
+  border-radius: 7px;
+  border: 1px solid rgba(195, 154, 86, 0.7);
+  background: rgba(255, 251, 240, 0.9);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* Bina Kartı: tarla ve otlak bilgi kutuları */
+.card-stats {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 5px;
+}
+
+.card-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3px 4px;
+  border-radius: 8px;
+  border: 1px solid rgba(195, 154, 86, 0.55);
+  background: rgba(255, 251, 240, 0.85);
+}
+
+.card-stat-label {
+  font-size: 11px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.card-stat-value {
+  font-weight: 700;
+  font-size: 13.5px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.card-stat.warn .card-stat-value {
+  color: #9b2c2c;
+}
+
+.card-meter-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.card-meter-row .meter {
+  flex: 1;
+}
+
+.card-meter-value {
+  font-weight: 700;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}

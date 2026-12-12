@@ -64,6 +64,7 @@ import { NavBar, PANEL_SHORTCUTS } from './ui/nav-bar';
 import type { Panel, PanelId } from './ui/panel';
 import { VillagePanel } from './ui/village-panel';
 import { GuidePanel } from './ui/guide-panel';
+import type { AnimalBundle, Bundle } from './sim/trade';
 import { TradePanel } from './ui/trade-panel';
 import { ProgressPanel } from './ui/progress-panel';
 import { DecisionDialog } from './ui/decision-dialog';
@@ -138,6 +139,7 @@ export class App {
   private readonly villagePanel: VillagePanel;
   private readonly guidePanel: GuidePanel;
   private readonly alertsPanel: AlertsPanel;
+  private readonly economyPanel: EconomyPanel;
   private readonly placementBar: PlacementBar;
   private readonly card: BuildingCard;
   private readonly mainMenu: MainMenu;
@@ -165,6 +167,19 @@ export class App {
       zoomCamera: (factor) => this.renderer.isoCamera.zoomBy(factor),
       resetCamera: () => this.renderer.isoCamera.reset(),
       openPanel: (id) => this.openPanel(id),
+      openVillageOverview: () => {
+        this.openPanel('village');
+        this.villagePanel.showTab('overview');
+      },
+      openEconomyStocks: (group) => {
+        this.openPanel('economy');
+        this.economyPanel.showStocks(group);
+      },
+      openTrade: () => this.openTradeTab(),
+      openAlerts: () => {
+        this.openPanel('alerts');
+        this.alertsPanel.showTab('active');
+      },
     });
     this.buildMenu = new BuildMenu(uiRoot, {
       startPlacing: (type) => this.startPlacing(type),
@@ -199,19 +214,35 @@ export class App {
       close,
     });
     this.guidePanel = new GuidePanel(uiRoot, { close });
+    const doTrade = (give: Bundle, take: Bundle, animals: AnimalBundle): boolean => {
+      const r = tradeWithMerchant(this.state, give, take, animals);
+      toast(t(r.ok ? 'trade.done' : r.reason), r.ok ? 'info' : 'error');
+      return r.ok;
+    };
+    this.economyPanel = new EconomyPanel(uiRoot, {
+      close,
+      openBuildingGuide: (type) => {
+        this.openPanel('guide');
+        this.guidePanel.showBuilding(type);
+      },
+      trade: doTrade,
+    });
     this.panels = {
       guide: this.guidePanel,
       build: this.buildMenu,
-      jobs: new JobsPanel(uiRoot, { setJobWorkers: (type, n) => setJobWorkers(this.state, type, n), close }),
-      village: this.villagePanel,
-      economy: new EconomyPanel(uiRoot, {
-        close,
-        openTree: () => {
-          this.openPanel('guide');
-          this.guidePanel.showResource('bread');
+      jobs: new JobsPanel(uiRoot, {
+        setJobWorkers: (type, n) => setJobWorkers(this.state, type, n),
+        showBuilding: (id) => {
+          const b = findBuilding(this.state, id);
+          if (!b) return;
+          this.openPanel(null);
+          this.renderer.focusTile(b.x + Math.floor(b.w / 2), b.y + Math.floor(b.h / 2));
+          this.selectBuilding(id);
         },
-        openTrade: () => this.openPanel('trade'),
+        close,
       }),
+      village: this.villagePanel,
+      economy: this.economyPanel,
       alerts: this.alertsPanel,
       progress: new ProgressPanel(uiRoot, {
         unlockTech: (id) => {
@@ -231,14 +262,7 @@ export class App {
         },
         close,
       }),
-      trade: new TradePanel(uiRoot, {
-        trade: (give, take, animals) => {
-          const r = tradeWithMerchant(this.state, give, take, animals);
-          toast(t(r.ok ? 'trade.done' : r.reason), r.ok ? 'info' : 'error');
-          return r.ok;
-        },
-        close,
-      }),
+      trade: new TradePanel(uiRoot, { trade: doTrade, close }),
     };
     this.nav = new NavBar(uiRoot, {
       toggle: (id) => this.openPanel(this.openPanelId === id ? null : id),
@@ -266,7 +290,7 @@ export class App {
         if (!r.ok) toast(t(r.reason), 'error');
         this.selectBuilding(null);
       },
-      openTrade: () => this.openPanel('trade'),
+      openTrade: () => this.openTradeTab(),
       upgrade: (id) => {
         const r = upgradeBuilding(this.state, id);
         toast(t(r.ok ? 'card.upgradeStarted' : r.reason), r.ok ? 'info' : 'error');
@@ -290,6 +314,12 @@ export class App {
       openGuide: (type) => {
         this.openPanel('guide');
         this.guidePanel.showBuilding(type);
+      },
+      focusBuilding: (id) => {
+        const b = findBuilding(this.state, id);
+        if (!b) return;
+        this.renderer.focusTile(b.x + Math.floor(b.w / 2), b.y + Math.floor(b.h / 2));
+        this.selectBuilding(id);
       },
       close: () => this.selectBuilding(null),
     });
@@ -381,10 +411,15 @@ export class App {
   }
 
   /** Menüler açıkken oyun durur. */
+  private openTradeTab(): void {
+    this.openPanel('economy');
+    this.economyPanel.showTab('trade');
+  }
+
   private get effectiveSpeed(): Speed {
     if (!this.playing || this.gameMenu.isOpen || this.savePanel.isOpen || this.settingsPanel.isOpen || this.decisionDialog.isOpen) return 0;
     // Takas ekranı açıkken oyun durur (tüccar takas sırasında gitmesin).
-    if (this.openPanelId === 'trade' && this.state.merchant) return 0;
+    if ((this.openPanelId === 'trade' || this.economyPanel.isTradeOpen) && this.state.merchant) return 0;
     return this.speed;
   }
 
@@ -663,7 +698,14 @@ export class App {
     if (!tile) return;
     const p = this.placing;
     if (p) {
-      if (p.kind === 'building') p.site = centeredSite(p.type, tile, p.site.rot);
+      if (p.kind === 'building') {
+        p.site = centeredSite(p.type, tile, p.site.rot);
+        // Balıkçı iskelesi dokunulan kıyının yönüne kendiliğinden döner.
+        if (p.type === 'fishing_dock' && placementProblem(this.state, p.type, p.site) !== null) {
+          const alt = centeredSite(p.type, tile, p.site.rot === 0 ? 1 : 0);
+          if (placementProblem(this.state, p.type, alt) === null) p.site = alt;
+        }
+      }
       else if (p.a === null || p.b !== null) {
         // Yeni çizgi başlar.
         p.a = tile;
@@ -949,7 +991,10 @@ export class App {
       else this.openGameMenu();
     } else {
       const panel = (Object.keys(PANEL_SHORTCUTS) as PanelId[]).find((id) => PANEL_SHORTCUTS[id].code === e.code);
-      if (panel) this.openPanel(this.openPanelId === panel ? null : panel);
+      if (panel === 'trade') {
+        if (this.economyPanel.isTradeOpen) this.openPanel(null);
+        else this.openTradeTab();
+      } else if (panel) this.openPanel(this.openPanelId === panel ? null : panel);
     }
   }
 

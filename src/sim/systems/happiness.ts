@@ -84,6 +84,7 @@ export function happinessFactors(state: GameState, c: Citizen, ctx: HappinessCon
     if (ctx.coldHomes.has(home.id)) add('happy.cold', HAPPINESS.cold);
     const short = c.householdId !== null ? ctx.shortfall.get(c.householdId) ?? 0 : 0;
     if (short > 0) add('happy.emptyPantry', HAPPINESS.emptyPantry * Math.min(1, short));
+    if (ctx.coverage.well.has(home.id)) add('happy.well', HAPPINESS.well);
     if (ctx.coverage.chapel.has(home.id)) add('happy.chapel', HAPPINESS.chapel);
     if (ctx.coverage.tavern.has(home.id)) add('happy.tavern', HAPPINESS.tavern);
     if (home.type === 'stone_house') add('happy.stoneHouse', HAPPINESS.stoneHouse);

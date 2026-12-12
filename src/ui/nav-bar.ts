@@ -31,7 +31,7 @@ const RIGHT_BOTTOM_ITEMS: { id: PanelId; icon: UiIconId; label: string }[] = [
  * Köşe gezinme madalyonları:
  * - Sol alt: Sistem Menüsü (yanında kamera butonları).
  * - Sağ üst (mevsim çarkının altı): Bildirimler.
- * - Sağ alt: Üst sırada İnşa (çekiç), alt sırada Gelişme, Ekonomi, Köy ve en sağda İşler (çark).
+ * - Sağ alt: Üst sırada İnşa (çekiç), alt sırada Gelişim, Ekonomi, Köy ve en sağda İşler (çark).
  */
 export class NavBar {
   private readonly host = el('nav', 'corner-nav');

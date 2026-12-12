@@ -168,7 +168,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     nameKey: 'building.fishing_dock',
     cost: { logs: 16 },
     buildWork: 16,
-    size: { w: 2, h: 3 },
+    size: { w: 3, h: 2 },
     category: 'food',
     placement: { kind: 'waterEdge' },
     job: 'fisher',

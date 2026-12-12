@@ -80,6 +80,50 @@ function otherUses(res: ResourceId): string[] {
   return out;
 }
 
+/** Üretim ağacı (rehber ve Ekonomi → Üretim ağacı ortak kullanır). */
+export function renderProductionTree(
+  res: ResourceId,
+  actions: { onSelectResource(r: ResourceId): void; onOpenBuilding(type: BuildingType): void },
+): HTMLElement[] {
+  const resChip = (r: ResourceId, active = false): HTMLElement => {
+    const b = button('', () => actions.onSelectResource(r), `btn guide-chip icon-label-btn${active ? ' active' : ''}`);
+    b.append(resourceSvg(r, 'ui-svg cost-svg'), el('span', '', t(`res.${r}`)));
+    return b;
+  };
+  const buildingLink = (type: BuildingType, text: string): HTMLElement => {
+    const row = button('', () => actions.onOpenBuilding(type), 'guide-link');
+    const nameRow = el('span', 'guide-link-name icon-row');
+    nameRow.append(svgIcon('home', 'ui-svg cost-svg'), el('span', '', t(BUILDINGS[type].nameKey)));
+    row.append(nameRow, el('span', 'guide-link-text', text));
+    return row;
+  };
+  const chipsOut: HTMLElement[] = [];
+  for (const [title, ids] of [
+    [t('guide.foods'), FOOD_IDS],
+    [t('guide.materials'), MATERIAL_IDS],
+  ] as const) {
+    chipsOut.push(section(title));
+    const chips = el('div', 'guide-chips');
+    for (const r of ids) chips.append(resChip(r, r === res));
+    chipsOut.push(chips);
+  }
+  const card = el('div', 'guide-card');
+  const cardTitle = el('div', 'guide-card-title icon-row');
+  cardTitle.append(resourceSvg(res), el('span', '', t(`res.${res}`)));
+  card.append(cardTitle);
+  const sources = sourcesOf(res);
+  card.append(section(t('guide.from')));
+  if (sources.length === 0) card.append(el('div', 'guide-hint', t(res === 'silver' ? 'guide.fromSilver' : 'guide.fromTrade')));
+  for (const s of sources) card.append(buildingLink(s.building, s.text));
+  const uses = usesOf(res);
+  const other = otherUses(res);
+  card.append(section(t('guide.to')));
+  for (const u of uses) card.append(buildingLink(u.building, u.text));
+  for (const o of other) card.append(el('div', 'guide-line', `• ${o}`));
+  if (uses.length === 0 && other.length === 0) card.append(el('div', 'guide-hint', t('guide.toTrade')));
+  return [...chipsOut, el('div', 'guide-hint', t('guide.treeHint')), card];
+}
+
 export interface GuidePanelActions {
   close(): void;
 }
@@ -145,32 +189,10 @@ export class GuidePanel extends Panel {
   }
 
   private renderTree(): HTMLElement[] {
-    const chipsOut: HTMLElement[] = [];
-    for (const [title, ids] of [
-      [t('guide.foods'), FOOD_IDS],
-      [t('guide.materials'), MATERIAL_IDS],
-    ] as const) {
-      chipsOut.push(section(title));
-      const chips = el('div', 'guide-chips');
-      for (const r of ids) chips.append(this.resChip(r, r === this.resource));
-      chipsOut.push(chips);
-    }
-    const res = this.resource;
-    const card = el('div', 'guide-card');
-    const cardTitle = el('div', 'guide-card-title icon-row');
-    cardTitle.append(resourceSvg(res), el('span', '', t(`res.${res}`)));
-    card.append(cardTitle);
-    const sources = sourcesOf(res);
-    card.append(section(t('guide.from')));
-    if (sources.length === 0) card.append(el('div', 'guide-hint', t(res === 'silver' ? 'guide.fromSilver' : 'guide.fromTrade')));
-    for (const s of sources) card.append(this.buildingLink(s.building, s.text));
-    const uses = usesOf(res);
-    const other = otherUses(res);
-    card.append(section(t('guide.to')));
-    for (const u of uses) card.append(this.buildingLink(u.building, u.text));
-    for (const o of other) card.append(el('div', 'guide-line', `• ${o}`));
-    if (uses.length === 0 && other.length === 0) card.append(el('div', 'guide-hint', t('guide.toTrade')));
-    return [card, el('div', 'guide-hint', t('guide.treeHint')), ...chipsOut];
+    return renderProductionTree(this.resource, {
+      onSelectResource: (r) => this.showResource(r),
+      onOpenBuilding: (type) => this.showBuilding(type),
+    });
   }
 
   private renderBuildings(state: GameState): HTMLElement[] {

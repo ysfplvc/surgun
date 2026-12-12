@@ -31,7 +31,7 @@ import { homesServedBy } from '../sim/systems/services';
 import { HEALER_PATIENTS_PER_DAY } from '../data/society';
 import { MONTHS, TICKS_PER_DAY } from '../data/calendar';
 import { button, el } from './dom';
-import { materialsEl, svgIcon } from './icons';
+import { materialsEl, moodIconId, resourceSvg, svgIcon } from './icons';
 
 const EXTRA_REFRESH_TICKS = 10;
 const CHOOSER_ROWS = 15;
@@ -47,17 +47,30 @@ export interface BuildingCardActions {
   assignCitizen(citizenId: number, buildingId: number): void;
   releaseCitizen(citizenId: number): void;
   openGuide(type: BuildingType): void;
+  focusBuilding(buildingId: number): void;
   close(): void;
 }
 
+type DetailItem =
+  | { kind: 'text'; text: string }
+  | { kind: 'res'; label: string; inv: Partial<Record<ResourceId, number>>; suffix?: string; emptyText?: string; boldLabel?: boolean }
+  | { kind: 'site'; cost: Partial<Record<MaterialId, number>>; got: Partial<Record<MaterialId, number>>; suffix?: string }
+  | { kind: 'mood'; label: string; value: number }
+  | { kind: 'stats'; stats: { label: string; value: string; warn?: boolean }[] }
+  | { kind: 'meter'; label: string; value: number };
+
 export class BuildingCard {
   private readonly box = el('div', 'parchment-card building-card book-panel');
+  private readonly body = el('div', 'card-body');
+  private readonly pager = el('div', 'card-pager');
   private readonly titleIcon = el('span', 'card-title-icon');
   private readonly title = el('div', 'card-title font-medieval');
   private readonly status = el('div', 'card-status icon-row');
   private readonly progressWrap = el('div', 'meter card-progress');
   private readonly progressFill = el('div');
-  private readonly workersRow = el('div', 'card-row card-workers-row');
+  private readonly jobBar = el('div', 'card-job-bar');
+  private readonly jobLabel = el('span', 'card-job-label');
+  private readonly workersRow = el('div', 'card-workers-inline');
   private readonly workersText = el('span', 'card-workers-pill');
   private readonly cropRow = el('div', 'card-row card-buttons');
   private readonly cropButtons = new Map<CropId, HTMLButtonElement>();
@@ -80,6 +93,11 @@ export class BuildingCard {
   private lastText = '';
 
   constructor(root: HTMLElement, private readonly actions: BuildingCardActions) {
+    const prevBtn = button('◀', () => this.stepSameType(-1), 'btn btn-close card-pager-btn', t('card.prevBuilding'));
+    const nextBtn = button('▶', () => this.stepSameType(1), 'btn btn-close card-pager-btn', t('card.nextBuilding'));
+    this.pager.append(prevBtn, nextBtn);
+    this.pager.hidden = true;
+
     const head = el('div', 'panel-head');
     const titleWrap = el('span', 'panel-title-wrap card-title-wrap');
     titleWrap.append(this.titleIcon, this.title);
@@ -94,7 +112,7 @@ export class BuildingCard {
     closeBtn.append(svgIcon('close'));
 
     const headButtons = el('div', 'card-head-buttons');
-    headButtons.append(guide, closeBtn);
+    headButtons.append(this.pager, guide, closeBtn);
     head.append(titleWrap, headButtons);
 
     const top = el('div', 'sheet-top');
@@ -109,6 +127,15 @@ export class BuildingCard {
     const minus = button('−', () => this.changeWorkers(-1), 'btn btn-round');
     const plus = button('+', () => this.changeWorkers(1), 'btn btn-round');
     this.workersRow.append(minus, this.workersText, plus);
+
+    this.routesBtn = button('', () => {
+      this.routesOn = !this.routesOn;
+      this.lastText = '';
+    }, 'btn card-routes-btn icon-label-btn');
+    this.routesBtn.append(svgIcon('home', 'ui-svg inline-svg'), el('span', '', t('card.routes')));
+
+    this.jobBar.append(this.jobLabel, this.workersRow, this.routesBtn);
+    this.jobBar.hidden = true;
 
     for (const crop of CROP_IDS) {
       const b = button(t(`crop.${crop}`), () => this.buildingId !== null && actions.setCrop(this.buildingId, crop), 'btn');
@@ -125,25 +152,19 @@ export class BuildingCard {
     this.upgradeBtn = button('', () => this.buildingId !== null && actions.upgrade(this.buildingId), 'btn btn-ok btn-lg btn-wide icon-label-btn');
     this.demolishBtn = button(t('ui.demolish'), () => this.onDemolish(), 'btn btn-danger btn-wide');
     this.tradeBtn = button('', () => actions.openTrade(), 'btn btn-ok btn-lg btn-wide icon-label-btn');
-    this.routesBtn = button('', () => {
-      this.routesOn = !this.routesOn;
-      this.lastText = '';
-    }, 'btn btn-wide icon-label-btn');
-    this.routesBtn.append(svgIcon('home', 'ui-svg inline-svg'), el('span', '', t('card.routes')));
 
     this.footerActions.append(this.upgradeBtn, this.tradeBtn, this.demolishBtn);
-    this.box.append(
-      top,
+    this.body.append(
       this.status,
       this.progressWrap,
-      this.workersRow,
-      this.routesBtn,
+      this.detail,
       this.cropRow,
       this.animalRow,
-      this.detail,
+      this.jobBar,
       this.extra,
       this.footerActions,
     );
+    this.box.append(top, this.body);
     this.box.hidden = true;
     root.append(this.box);
   }
@@ -159,11 +180,22 @@ export class BuildingCard {
     this.extraKey = '';
     this.box.hidden = buildingId === null;
     this.setCollapsed(false);
-    this.box.scrollTop = 0;
+    this.body.scrollTop = 0;
   }
 
   private setCollapsed(on: boolean): void {
     this.box.classList.toggle('collapsed', on);
+  }
+
+  private stepSameType(dir: -1 | 1): void {
+    if (this.buildingId === null || !this.state) return;
+    const current = findBuilding(this.state, this.buildingId);
+    if (!current || !BUILDINGS[current.type].job) return;
+    const list = this.state.buildings.filter((x) => x.type === current.type).sort((a, b) => a.id - b.id);
+    if (list.length <= 1) return;
+    const idx = list.findIndex((x) => x.id === current.id);
+    const next = list[(idx + dir + list.length) % list.length];
+    if (next) this.actions.focusBuilding(next.id);
   }
 
   private attachSheetDrag(top: HTMLElement, handle: HTMLElement): void {
@@ -243,11 +275,16 @@ export class BuildingCard {
       return;
     }
     const def = BUILDINGS[b.type];
+    const sameTypeCount = def.job ? state.buildings.filter((x) => x.type === b.type).length : 0;
     const assigned = state.citizens.filter((c) => c.jobBuildingId === b.id);
     const distances = assigned.map((c) => commuteOf(state, c));
     const names = assigned.map((c) => c.firstName);
     this.updateExtra(state, b, assigned);
     const lines = this.describe(state, b, names);
+    const known = distances.filter((d): d is number => d !== null);
+    const avg = known.length ? t('card.commuteAvg', { d: Math.round(known.reduce((a, d) => a + d, 0) / known.length) }) : '';
+    const detailItems: DetailItem[] = [...lines.items, ...(avg ? [{ kind: 'text' as const, text: avg }] : [])];
+
     const merchantHere = state.merchant !== null;
     const tradeHere = (b.type === 'trading_post' && b.complete) || (b.type === 'pasture' && b.complete && merchantHere);
     const target = upgradeTarget(b.type);
@@ -260,11 +297,13 @@ export class BuildingCard {
 
     const text = JSON.stringify([
       b.type,
+      sameTypeCount > 1,
       b.desiredWorkers,
       assigned.length,
       b.complete,
       progressPct,
-      lines,
+      lines.status,
+      detailItems,
       b.field?.crop,
       b.field?.stage,
       this.demolishArmed,
@@ -280,11 +319,19 @@ export class BuildingCard {
     if (text === this.lastText) return;
     this.lastText = text;
 
+    const hasJob = !!def.job && b.complete;
+    const jobText = def.job ? t(`job.${def.job}`) : '';
+
+    this.pager.hidden = sameTypeCount <= 1;
     this.setHeaderIcon(b.type);
     this.title.textContent = t(def.nameKey);
+
     if (b.burning > 0) {
       this.status.replaceChildren(svgIcon('fire', 'ui-svg inline-svg'), el('span', '', `${t('card.burning')} ${lines.status}`.trim()));
       this.status.hidden = false;
+    } else if (hasJob && lines.status === jobText) {
+      this.status.textContent = '';
+      this.status.hidden = true;
     } else {
       this.status.textContent = lines.status;
       this.status.hidden = !lines.status;
@@ -296,15 +343,14 @@ export class BuildingCard {
 
     this.tradeBtn.hidden = !tradeHere;
     this.tradeBtn.replaceChildren(svgIcon('trade', 'ui-svg inline-svg'), el('span', '', t(merchantHere ? 'card.openTrade' : 'card.openTradePanel')));
-    const known = distances.filter((d): d is number => d !== null);
-    const avg = known.length ? t('card.commuteAvg', { d: Math.round(known.reduce((a, d) => a + d, 0) / known.length) }) : '';
-    this.detail.textContent = [...lines.detail.split('\n'), avg].filter(Boolean).join('\n');
 
-    const hasJob = !!def.job && b.complete;
-    this.workersRow.hidden = !hasJob;
+    this.renderDetail(detailItems, !!def.housing && b.complete);
+
+    this.jobBar.hidden = !hasJob;
     this.routesBtn.hidden = !hasJob || assigned.length === 0;
     this.routesBtn.classList.toggle('active', this.routesOn);
     if (hasJob) {
+      this.jobLabel.textContent = jobText;
       this.workersText.textContent = t('card.workers', {
         assigned: assigned.length,
         desired: b.desiredWorkers,
@@ -350,6 +396,64 @@ export class BuildingCard {
     this.footerActions.hidden = this.upgradeBtn.hidden && this.tradeBtn.hidden && this.demolishBtn.hidden;
   }
 
+  private renderDetail(items: DetailItem[], isHouse: boolean): void {
+    this.detail.classList.toggle('card-detail-house', isHouse);
+    if (items.length === 0) {
+      this.detail.replaceChildren();
+      this.detail.hidden = true;
+      return;
+    }
+    const nodes: HTMLElement[] = [];
+    for (const item of items) {
+      if (item.kind === 'text') {
+        if (!item.text) continue;
+        nodes.push(el('div', 'card-detail-line', item.text));
+      } else if (item.kind === 'mood') {
+        const row = el('div', 'card-detail-line card-detail-kv');
+        const val = el('span', `card-mood-val icon-row${item.value < 40 ? ' warn' : ''}`);
+        val.append(svgIcon(moodIconId(item.value), 'ui-svg cost-svg'), el('span', '', `%${Math.round(item.value)}`));
+        row.append(el('span', 'card-detail-key bold', `${item.label}:`), val);
+        nodes.push(row);
+      } else if (item.kind === 'stats') {
+        const grid = el('div', 'card-stats');
+        for (const stat of item.stats) {
+          const tile = el('div', `card-stat${stat.warn ? ' warn' : ''}`);
+          tile.append(el('span', 'card-stat-label', stat.label), el('span', 'card-stat-value', stat.value));
+          grid.append(tile);
+        }
+        nodes.push(grid);
+      } else if (item.kind === 'meter') {
+        const row = el('div', 'card-detail-line card-meter-row');
+        const meter = el('div', 'meter');
+        const fill = el('div');
+        fill.style.width = `${item.value}%`;
+        meter.append(fill);
+        row.append(el('span', 'card-detail-key', item.label), meter, el('span', 'card-meter-value', `%${item.value}`));
+        nodes.push(row);
+      } else if (item.kind === 'site') {
+        const row = el('div', 'card-detail-line card-detail-kv');
+        const list = el('span', 'card-res-list');
+        for (const k of Object.keys(item.cost) as MaterialId[]) {
+          const chip = el('span', 'card-res-chip');
+          chip.title = t(`res.${k}`);
+          chip.append(resourceSvg(k, 'ui-svg cost-svg'), el('span', '', `${Math.floor(item.got[k] ?? 0)}/${item.cost[k]}`));
+          list.append(chip);
+        }
+        if (item.suffix) list.append(el('span', 'card-res-suffix', `· ${item.suffix}`));
+        row.append(el('span', 'card-detail-key', `${t('card.siteMaterialsLabel')}:`), list);
+        nodes.push(row);
+      } else {
+        const row = el('div', 'card-detail-line card-detail-kv');
+        const list = resourceListEl(item.inv, item.emptyText);
+        if (item.suffix) list.append(el('span', 'card-res-suffix', item.suffix));
+        row.append(el('span', `card-detail-key${item.boldLabel ? ' bold' : ''}`, `${item.label}:`), list);
+        nodes.push(row);
+      }
+    }
+    this.detail.replaceChildren(...nodes);
+    this.detail.hidden = nodes.length === 0;
+  }
+
   private updateExtra(state: GameState, b: Building, assigned: Citizen[]): void {
     const tickStep = Math.floor(state.tick / EXTRA_REFRESH_TICKS);
     if (tickStep === this.extraTick && this.extraKey) return;
@@ -361,9 +465,11 @@ export class BuildingCard {
     const pupils = b.type === 'school' && b.complete ? this.pupilsOf(state, b) : null;
     const log = b.madeLog ?? [];
     const eff = assigned.length ? assigned.reduce((s, c) => s + efficiency(state, c), 0) / assigned.length : null;
+    const homeFamilies = def.housing && b.complete ? state.households.filter((h) => h.homeId === b.id) : [];
     const key = JSON.stringify([
       b.id,
-      residents.map((c) => [c.id, c.jobBuildingId, Math.floor(ageOf(state, c))]),
+      homeFamilies.map((h) => h.id),
+      residents.map((c) => [c.id, c.jobBuildingId, Math.floor(ageOf(state, c)), commuteOf(state, c)]),
       pupils?.map((c) => [c.id, Math.floor(ageOf(state, c)), c.schooling, !!c.inSchool]),
       hasJob && assigned.map((c) => [c.id, c.pinned, commuteOf(state, c)]),
       this.chooserOpen,
@@ -389,9 +495,26 @@ export class BuildingCard {
       return row;
     };
 
-    if (residents.length) {
-      parts.push(el('div', 'card-sub', t('card.residentsList', { n: residents.length })));
-      for (const c of residents) parts.push(person(c, `${Math.floor(ageOf(state, c))} · ${citizenJobText(state, c)}`, () => this.actions.showCitizen(c.id)));
+    if (def.housing && b.complete) {
+      const cap = def.housing.capacity;
+      const headBar = el('div', 'card-family-head');
+      const famNames = homeFamilies.map((h) => {
+        const headName = householdHeadName(state, h);
+        const count = residents.filter((c) => c.householdId === h.id).length;
+        return count > 1 ? t('village.family', { name: headName }) : headName;
+      });
+      headBar.append(
+        el('span', 'card-family-title', famNames.length ? famNames.join(', ') : t('card.emptyShort')),
+        el('span', 'card-housing-badge', t('card.residents', { people: residents.length, capacity: cap })),
+      );
+      parts.push(headBar);
+      for (const c of residents) {
+        const ageText = t('card.ageShort', { age: Math.floor(ageOf(state, c)) });
+        const jobText = citizenJobText(state, c);
+        const dist = commuteOf(state, c);
+        const metaParts = [ageText, jobText, ...(dist !== null ? [t('card.workDist', { d: Math.round(dist) })] : [])];
+        parts.push(person(c, metaParts.join(' · '), () => this.actions.showCitizen(c.id)));
+      }
     }
 
     if (pupils) {
@@ -466,7 +589,9 @@ export class BuildingCard {
         col.append(bar, el('span', 'made-label', t(MONTHS[month]!.nameKey).slice(0, 3)));
         chart.append(col);
       });
-      chartBox.append(chart, el('div', 'card-line', t('card.madeTotal', { list: invText(totals) })));
+      const totalRow = el('div', 'card-line card-detail-kv');
+      totalRow.append(el('span', 'card-detail-key', `${t('card.madeTotalLabel')}:`), resourceListEl(totals));
+      chartBox.append(chart, totalRow);
       parts.push(chartBox);
     }
     this.extra.replaceChildren(...parts);
@@ -493,44 +618,65 @@ export class BuildingCard {
     return state.citizens.filter((c) => c.householdId !== null && homes.has(c.householdId)).sort((x, y) => (x.householdId! - y.householdId!) || x.birthTick - y.birthTick);
   }
 
-  private siteMaterials(state: GameState, b: Building): string {
+  private siteMaterialsItem(state: GameState, b: Building): DetailItem | null {
     const cost = siteCost(b);
+    if (Object.keys(cost).length === 0) return null;
     const got = siteDelivered(b);
-    const parts = (Object.keys(cost) as MaterialId[]).map((k) => `${Math.floor(got[k] ?? 0)}/${cost[k]} ${t(`res.${k}`)}`);
-    if (parts.length === 0) return '';
     const loads = state.citizens.filter((c) => c.agent?.load?.to === b.id).length;
-    const text = t('card.siteMaterials', { list: parts.join(', ') });
-    return loads > 0 ? `${text} · ${t('card.loadsOnWay', { n: loads })}` : deliveredFraction(b) < 1 ? `${text} · ${t('card.waitingCarriers')}` : text;
+    const suffix = loads > 0 ? t('card.loadsOnWay', { n: loads }) : deliveredFraction(b) < 1 ? t('card.waitingCarriers') : undefined;
+    return { kind: 'site', cost, got, suffix };
   }
 
-  private describe(state: GameState, b: Building, workerNames: string[]): { status: string; detail: string } {
+  private describe(state: GameState, b: Building, workerNames: string[]): { status: string; items: DetailItem[] } {
     const def = BUILDINGS[b.type];
+    const txt = (text: string): DetailItem[] => (text ? [{ kind: 'text', text }] : []);
+
     if (!b.complete) {
+      const mat = this.siteMaterialsItem(state, b);
       return {
         status: t('card.construction', { percent: Math.floor((b.buildProgress / Math.max(1, def.buildWork)) * 100) }),
-        detail: [this.siteMaterials(state, b), t('card.constructionHint')].filter(Boolean).join('\n'),
+        items: [...(mat ? [mat] : []), ...txt(t('card.constructionHint'))],
       };
     }
+
     if (def.housing) {
-      const people = occupancyByHome(state).get(b.id) ?? 0;
+      const residents = this.residentsOf(state, b);
       const homeFamilies = state.households.filter((h) => h.homeId === b.id);
-      const families = homeFamilies.map((h) => householdHeadName(state, h));
-      const lines = [families.length ? t('card.families', { names: families.join(', ') }) : t('card.empty')];
-      for (const h of homeFamilies) {
-        const list = invText(h.pantry);
-        const family = householdHeadName(state, h);
-        lines.push(list ? t('card.pantry', { family, list }) : t('card.pantryEmpty', { family }));
+      const items: DetailItem[] = [];
+      if (residents.length === 0) {
+        items.push({ kind: 'text', text: t('card.empty') });
+      } else {
+        const avgMood = residents.reduce((s, c) => s + c.happiness, 0) / residents.length;
+        items.push({ kind: 'mood', label: t('village.happiness'), value: avgMood });
+        const pantryGoods: Partial<Record<ResourceId, number>> = {};
+        let firewood = 0;
+        for (const h of homeFamilies) {
+          if (!h.pantry) continue;
+          for (const [k, v] of Object.entries(h.pantry) as [ResourceId, number][]) {
+            if (k === 'firewood') firewood += v;
+            else if (v >= 0.5) pantryGoods[k] = (pantryGoods[k] ?? 0) + v;
+          }
+        }
+        items.push({ kind: 'res', label: t('card.pantryLabel'), inv: pantryGoods, emptyText: t('card.emptyShort'), boldLabel: true });
+        items.push({
+          kind: 'res',
+          label: t('card.firewoodLabel'),
+          inv: firewood >= 0.5 ? { firewood } : {},
+          emptyText: '0',
+          boldLabel: true,
+        });
       }
       if (b.upgrade) {
-        lines.push(t('card.upgrading', { building: BUILDINGS[b.upgrade.to].nameKey, percent: Math.floor((b.upgrade.progress / Math.max(1, upgradeWork(b))) * 100) }));
-        const m = this.siteMaterials(state, b);
-        if (m) lines.push(m);
+        items.push({ kind: 'text', text: t('card.upgrading', { building: BUILDINGS[b.upgrade.to].nameKey, percent: Math.floor((b.upgrade.progress / Math.max(1, upgradeWork(b))) * 100) }) });
+        const mat = this.siteMaterialsItem(state, b);
+        if (mat) items.push(mat);
       } else if (upgradeTarget(b.type)) {
         const issue = upgradeProblem(state, b.id);
-        if (issue && issue !== 'cmd.notEnoughMaterials') lines.push(t('card.upgradeLocked', { reason: t(issue) }));
+        if (issue && issue !== 'cmd.notEnoughMaterials') items.push({ kind: 'text', text: t('card.upgradeLocked', { reason: t(issue) }) });
       }
-      return { status: t('card.residents', { people, capacity: def.housing.capacity }), detail: lines.join('\n') };
+      return { status: '', items };
     }
+
     if (b.herd) {
       const effort = state.citizens.filter((c) => c.jobBuildingId === b.id).length;
       const a = ANIMALS[b.herd.kind];
@@ -539,24 +685,29 @@ export class BuildingCard {
       if (herd.length === 0) {
         return {
           status: t('card.herdEmpty', { animal: a.nameKey }),
-          detail: t(state.merchant ? 'card.herdBuyNow' : 'card.herdBuy'),
+          items: txt(t(state.merchant ? 'card.herdBuyNow' : 'card.herdBuy')),
         };
       }
       const young = herd.filter((x) => !isAdult(state, b.herd!.kind, x)).length;
       const females = herd.filter((x) => x.female).length;
       const males = herd.length - females;
-      const lines = [
-        t('card.herdMix', { young, females, males }),
-        ...(herd.some((x) => !x.female && isAdult(state, b.herd!.kind, x)) ? [] : [t('card.herdNoMale')]),
-        workerNames.length ? '' : t('card.noWorkers'),
-        t('card.herdCare', { percent: care }),
-        t('card.herdHint'),
+      const items: DetailItem[] = [
+        {
+          kind: 'stats',
+          stats: [
+            { label: t('card.herdYoung'), value: String(young) },
+            { label: t('card.herdFemale'), value: String(females) },
+            { label: t('card.herdMale'), value: String(males) },
+            { label: t('card.herdCare'), value: `%${care}`, warn: care < 50 },
+          ],
+        },
       ];
-      return {
-        status: t('card.herd', { count: herd.length, capacity: a.capacity, animal: a.nameKey }),
-        detail: lines.filter(Boolean).join('\n'),
-      };
+      if (!herd.some((x) => !x.female && isAdult(state, b.herd!.kind, x))) items.push({ kind: 'text', text: t('card.herdNoMale') });
+      if (!workerNames.length) items.push({ kind: 'text', text: t('card.noWorkers') });
+      if (invUnits(b.pile) >= 0.5) items.push({ kind: 'res', label: t('card.pileLabel'), inv: b.pile ?? {} });
+      return { status: t('card.herd', { count: herd.length, capacity: a.capacity, animal: a.nameKey }), items };
     }
+
     if (b.field) {
       const f = b.field;
       const tiles = fieldTiles(b);
@@ -569,128 +720,176 @@ export class BuildingCard {
           : f.stage === 'growing'
             ? t('card.field.growing', { percent: percent(f.sownTiles) })
             : t('card.field.ripe', { percent: Math.round((f.harvestedTiles / Math.max(1, f.sownTiles)) * 100) });
-      const soil = t('card.field.size', {
-        tiles,
-        fertility: Math.round(landFertility(state, b) * 100),
-        condition: Math.round(f.soil * 100),
-      });
-      const lines = [workerNames.length ? '' : t('card.calendarHint'), soil];
-      if (f.soil < 0.95) lines.push(t('card.field.rotation'));
-      lines.push(this.travelLine(state, b));
-      return { status, detail: lines.filter(Boolean).join('\n') };
+      const items: DetailItem[] = [
+        {
+          kind: 'stats',
+          stats: [
+            { label: t('card.field.tiles'), value: String(tiles) },
+            { label: t('card.field.fertility'), value: `%${Math.round(landFertility(state, b) * 100)}` },
+          ],
+        },
+        { kind: 'meter', label: t('card.field.health'), value: Math.round(f.soil * 100) },
+      ];
+      const lines = [
+        workerNames.length ? '' : t('card.noWorkers'),
+        f.soil < 0.95 ? t('card.field.rotation') : '',
+        this.travelLine(state, b),
+      ];
+      for (const text of lines) if (text) items.push({ kind: 'text', text });
+      if (invUnits(b.pile) >= 0.5) items.push({ kind: 'res', label: t('card.pileLabel'), inv: b.pile ?? {} });
+      return { status, items };
     }
-    const storageLines = (): string => {
-      const use = storageUse(state);
-      const cap = use.capacity.general + use.capacity.food + use.capacity.goods;
-      const free = Math.max(0, cap - use.food - use.goods);
-      return t('card.storageTotal', { food: Math.round(use.food), goods: Math.round(use.goods), free: Math.round(free) });
-    };
-    const hereLine = (): string => {
-      const here = invUnits(b.inv);
+
+    const storageItems = (): DetailItem[] => {
       const cap = def.storage?.capacity ?? 1;
-      return here >= 0.5 ? t('card.storeHere', { list: invText(b.inv), percent: Math.round((here / cap) * 100) }) : t('card.storeEmpty');
+      const here = invUnits(b.inv);
+      const use = storageUse(state);
+      const free = Math.max(0, use.capacity.general + use.capacity.food + use.capacity.goods - use.food - use.goods);
+      return [
+        { kind: 'meter', label: t('card.fill'), value: Math.min(100, Math.round((here / cap) * 100)) },
+        here < 0.5 ? { kind: 'text', text: t('card.storeEmpty') } : { kind: 'res', label: t('card.storeHereLabel'), inv: b.inv ?? {} },
+        { kind: 'text', text: t(workerNames.length ? 'card.haulersArea' : 'card.noHaulers', { radius: HAULER.radius }) },
+        {
+          kind: 'stats',
+          stats: [
+            { label: t('card.villageFood'), value: String(Math.round(use.food)) },
+            { label: t('card.villageGoods'), value: String(Math.round(use.goods)) },
+            { label: t('card.villageFree'), value: String(Math.round(free)), warn: free < 1 },
+          ],
+        },
+      ];
     };
-    const haulerLine = (): string =>
-      workerNames.length ? t('card.haulersArea', { radius: HAULER.radius }) : t('card.noHaulers', { radius: HAULER.radius });
+
     if (b.type === 'town_square') {
-      return { status: t('card.square', { people: state.citizens.length }), detail: [hereLine(), haulerLine(), storageLines()].join('\n') };
+      return { status: t('card.square', { people: state.citizens.length }), items: storageItems() };
     }
     if (def.storage) {
       const kind = def.storage.only ? 'grain' : def.storage.kind;
       return {
         status: t('card.storage', { capacity: def.storage.capacity, kind: t(`card.storageKind.${kind}`) }),
-        detail: [hereLine(), haulerLine(), storageLines()].join('\n'),
+        items: storageItems(),
       };
     }
+
     const service = this.serviceLines(state, b, workerNames.length);
     if (service) return service;
-    const lines = [workerNames.length ? '' : t('card.noWorkers')];
-    if (b.type === 'brewery' && workerNames.length === 0) lines.push(t('card.tavernNoBeer'));
+
+    const items: DetailItem[] = [];
+    if (!workerNames.length) items.push({ kind: 'text', text: t('card.noWorkers') });
     const source = def.job ? JOBS[def.job].source : undefined;
     if (source === 'forest') {
       const trees = treesAround(state, b);
-      lines.push(trees > 0 ? t('card.trees', { trees }) : t('card.noTrees'));
+      items.push({ kind: 'text', text: trees > 0 ? t('card.trees', { trees }) : t('card.noTrees') });
     } else if (source === 'wild') {
       const r = buildingRect(b);
       const ripe = wildAround(state, r.x + Math.floor(r.w / 2), r.y + Math.floor(r.h / 2), WILD_GATHER_RADIUS, ['berry', 'apple', 'mushroom']);
-      lines.push(ripe >= 1 ? t('card.wildFood', { amount: Math.round(ripe) }) : t('card.wildFoodNone'));
+      items.push({ kind: 'text', text: ripe >= 1 ? t('card.wildFood', { amount: Math.round(ripe) }) : t('card.wildFoodNone') });
     } else if (source === 'game') {
       const r = buildingRect(b);
       const near = animalsNear(state, r.x + Math.floor(r.w / 2), r.y + Math.floor(r.h / 2));
       const list = (Object.keys(near) as WildAnimal[]).map((k) => `${t(WILDLIFE[k].nameKey)} ${Math.round(near[k] ?? 0)}`).join(', ');
-      lines.push(list ? t('card.herdsNear', { list }) : t('card.noHerds'));
+      items.push({ kind: 'text', text: list ? t('card.herdsNear', { list }) : t('card.noHerds') });
     } else if (source === 'fish') {
       const r = buildingRect(b);
       const fish = fishNear(state, r.x + Math.floor(r.w / 2), r.y + Math.floor(r.h / 2)).reduce((n, s) => n + s.n, 0);
-      lines.push(fish >= 1 ? t('card.fishNear', { amount: Math.round(fish) }) : t('card.noFish'));
+      items.push({ kind: 'text', text: fish >= 1 ? t('card.fishNear', { amount: Math.round(fish) }) : t('card.noFish') });
     } else if (source === 'stone' || source === 'ore') {
       const kind = depositKind(b.type);
       const left = kind ? Math.floor(depositLeft(state, buildingRect(b), kind)) : 0;
-      lines.push(left >= 1 ? t(source === 'stone' ? 'card.depositStone' : 'card.depositOre', { amount: left }) : t('card.depositEmpty'));
+      items.push({ kind: 'text', text: left >= 1 ? t(source === 'stone' ? 'card.depositStone' : 'card.depositOre', { amount: left }) : t('card.depositEmpty') });
     } else if (def.job === 'forester') {
-      lines.push(t('card.saplings', { count: Object.keys(state.trees.planted).length }));
+      items.push({ kind: 'text', text: t('card.saplings', { count: Object.keys(state.trees.planted).length }) });
     } else if (b.type === 'orchard') {
-      lines.push(t('card.orchard', { percent: Math.round(b.stock * 100) }));
+      items.push({ kind: 'text', text: t('card.orchard', { percent: Math.round(b.stock * 100) }) });
     }
-    if (invUnits(b.input) >= 0.5) lines.push(t('card.inputHere', { list: invText(b.input) }));
-    if (invUnits(b.pile) >= 0.5) lines.push(t('card.pileHere', { list: invText(b.pile) }));
-    if (def.job) lines.push(this.travelLine(state, b));
-    return { status: def.job ? t(`job.${def.job}`) : '', detail: lines.filter(Boolean).join('\n') };
+    if (invUnits(b.input) >= 0.5) items.push({ kind: 'res', label: t('card.inputLabel'), inv: b.input ?? {} });
+    if (invUnits(b.pile) >= 0.5) items.push({ kind: 'res', label: t('card.pileLabel'), inv: b.pile ?? {} });
+    if (def.job) {
+      const tr = this.travelLine(state, b);
+      if (tr) items.push({ kind: 'text', text: tr });
+    }
+    return { status: def.job ? t(`job.${def.job}`) : '', items };
   }
 
-  private serviceLines(state: GameState, b: Building, workers: number): { status: string; detail: string } | null {
+  private serviceLines(state: GameState, b: Building, workers: number): { status: string; items: DetailItem[] } | null {
     const def = BUILDINGS[b.type];
-    const homes = homesServedBy(state, b);
     const job = def.job ? t(`job.${def.job}`) : '';
-    const who = workers ? '' : t('card.noWorkers');
+    const who: DetailItem[] = workers ? [] : [{ kind: 'text', text: t('card.noWorkers') }];
+    const stat = (label: string, value: string | number, warn = false) => ({ label: t(label), value: String(value), warn });
+    const tiles = (...stats: ReturnType<typeof stat>[]): DetailItem => ({ kind: 'stats', stats });
+    const homes = () => stat('card.stat.homes', homesServedBy(state, b));
+    const knowledge = (rate: number) => stat('card.stat.knowledge', (rate * 360).toFixed(0));
+    const text = (key: string): DetailItem => ({ kind: 'text', text: t(key) });
     switch (b.type) {
       case 'well':
-        return { status: '', detail: t('card.wellCover', { homes }) };
+        return { status: '', items: [tiles(homes())] };
       case 'cemetery':
-        return { status: '', detail: t('card.cemetery') };
+        return { status: '', items: [text('card.cemetery')] };
       case 'chapel':
       case 'church':
         return {
           status: job,
-          detail: [who, workers ? t('card.chapelCover', { homes }) : t('card.chapelNoPriest'), t('card.knowledge', { rate: ((KNOWLEDGE_PER_DAY[b.type] ?? 0) * 360).toFixed(0) })].join('\n'),
+          items: [tiles(workers ? homes() : stat('card.stat.homes', 0, true), knowledge(KNOWLEDGE_PER_DAY[b.type] ?? 0)), ...(workers ? [] : [text('card.chapelNoPriest')])],
         };
       case 'monastery':
-        return { status: job, detail: [who, t('card.knowledge', { rate: ((KNOWLEDGE_PER_DAY.monastery ?? 0) * 360).toFixed(0) })].join('\n') };
+        return { status: job, items: [tiles(knowledge(KNOWLEDGE_PER_DAY.monastery ?? 0)), ...who] };
       case 'school': {
         const pupils = state.citizens.filter((c) => ageOf(state, c) >= SCHOOL_MIN_AGE && ageOf(state, c) < AGE_WORK).length;
         const educated = state.citizens.filter((c) => c.educated).length;
         return {
           status: job,
-          detail: [who, t('card.school', { pupils, educated }), t('card.knowledge', { rate: ((KNOWLEDGE_PER_DAY.school ?? 0) * 360).toFixed(0) })].join('\n'),
+          items: [
+            tiles(stat('card.stat.pupils', pupils), stat('card.stat.educated', educated), knowledge(KNOWLEDGE_PER_DAY.school ?? 0)),
+            ...who,
+          ],
         };
       }
-      case 'market':
-        return { status: job, detail: [who, t('card.marketCover', { homes }), invText(b.stall) ? t('card.stall', { list: invText(b.stall) }) : t('card.stallEmpty')].join('\n') };
-      case 'bathhouse':
-        return { status: job, detail: [who, t('card.bathCover', { homes })].join('\n') };
-      case 'builder_hut': {
-        const sites = state.buildings.filter((x) => !x.complete || x.upgrade).length;
-        return { status: job, detail: [who, t('card.builders', { sites })].join('\n') };
-      }
-      case 'tavern':
+      case 'market': {
+        const hasStall = invUnits(b.stall) >= 0.5;
         return {
           status: job,
-          detail: [who, state.resources.beer >= 1 ? t('card.tavernCover', { homes }) : t('card.tavernNoBeer')].join('\n'),
+          items: [
+            ...who,
+            hasStall ? { kind: 'res', label: t('card.stallLabel'), inv: b.stall ?? {} } : text('card.stallEmpty'),
+          ],
         };
+      }
+      case 'bathhouse':
+        return { status: job, items: [tiles(homes()), ...who] };
+      case 'builder_hut': {
+        const sites = state.buildings.filter((x) => !x.complete || x.upgrade).length;
+        return { status: job, items: [tiles(stat('card.stat.sites', sites)), ...who] };
+      }
+      case 'tavern': {
+        const beer = Math.floor(state.resources.beer);
+        return {
+          status: job,
+          items: [tiles(homes(), stat('card.stat.beer', beer, beer < 1)), ...who, ...(beer < 1 ? [text('card.tavernNoBeer')] : [])],
+        };
+      }
       case 'healer_hut': {
         const sick = state.citizens.filter((c) => c.illness).length;
         const capacity = workers * HEALER_PATIENTS_PER_DAY;
-        return { status: job, detail: [who, t('card.healer', { sick, capacity, herbs: Math.floor(state.resources.herbs) })].join('\n') };
+        const herbs = Math.floor(state.resources.herbs);
+        return {
+          status: job,
+          items: [
+            tiles(stat('card.stat.sick', sick, sick > capacity), stat('card.stat.capacity', capacity), stat('card.stat.herbs', herbs, herbs < 1)),
+            ...who,
+          ],
+        };
       }
       case 'trading_post': {
         const m = state.merchant;
-        const days = m ? Math.max(0, Math.ceil((m.leavesTick - state.tick) / TICKS_PER_DAY)) : 0;
+        const rep = stat('card.stat.reputation', `${Math.round(reputation(state))}/100`);
+        if (!m) return { status: '', items: [tiles(rep), text('card.merchantWaiting')] };
+        const days = Math.max(0, Math.ceil((m.leavesTick - state.tick) / TICKS_PER_DAY));
         return {
           status: '',
-          detail: [
-            ...(m ? [t('card.merchantHere', { kind: `merchant.${m.kind}`, days }), ...(m.plague ? [t('trade.sick')] : [])] : [t('trade.waiting')]),
-            t('card.reputation', { rep: Math.round(reputation(state)) }),
-          ].join('\n'),
+          items: [
+            tiles(stat('card.stat.merchant', t(`merchant.${m.kind}`)), stat('card.stat.daysLeft', days), rep),
+            ...(m.plague ? [text('trade.sick')] : []),
+          ],
         };
       }
       default:
@@ -708,13 +907,24 @@ export class BuildingCard {
   }
 }
 
-/** Bir envanterin en çok bulunan kalemleri: "120 Buğday, 40 Kütük". */
-function invText(inv: Partial<Record<ResourceId, number>> | undefined): string {
-  if (!inv) return '';
-  return (Object.entries(inv) as [ResourceId, number][])
-    .filter(([, n]) => n >= 0.5)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 8)
-    .map(([k, n]) => `${Math.floor(n)} ${t(`res.${k}`)}`)
-    .join(', ');
+/** Envanterdeki kalemleri ikon + miktar rozetleri olarak oluşturur. */
+function resourceListEl(inv: Partial<Record<ResourceId, number>> | undefined, emptyText?: string): HTMLElement {
+  const wrap = el('span', 'card-res-list');
+  const entries = inv
+    ? (Object.entries(inv) as [ResourceId, number][])
+        .filter(([, n]) => n >= 0.5)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 8)
+    : [];
+  if (entries.length === 0) {
+    if (emptyText) wrap.append(el('span', 'card-res-empty', emptyText));
+    return wrap;
+  }
+  for (const [k, n] of entries) {
+    const chip = el('span', 'card-res-chip');
+    chip.title = t(`res.${k}`);
+    chip.append(resourceSvg(k, 'ui-svg cost-svg'), el('span', '', String(Math.floor(n))));
+    wrap.append(chip);
+  }
+  return wrap;
 }

@@ -144,3 +144,8 @@ export const DEPOSIT = {
 
 /** Bina kartındaki üretim geçmişinde tutulan ay sayısı (M11 aşama 6). */
 export const OUTPUT_LOG_MONTHS = 12;
+
+/** Tarla dışındaki yapılar arasında bırakılması gereken en az boş karo (GDD 23, 2026-12-12). */
+export const BUILDING_GAP = 1;
+/** Balıkçı iskelesinin uzun kenarında olması gereken en az su karosu (kıyı girintili olabilir). */
+export const DOCK_SHORE_WATER = 2;
