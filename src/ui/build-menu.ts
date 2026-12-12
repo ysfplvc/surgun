@@ -71,7 +71,7 @@ export interface BuildMenuActions {
   close(): void;
 }
 
-export const ORDER_ICONS = { gather: 'axe', clear: 'broom', remove: 'close' } as const satisfies Record<string, UiIconId>;
+export const ORDER_ICONS = { gather: 'order_gather', clear: 'order_clear', remove: 'order_remove' } as const satisfies Record<string, UiIconId>;
 const ORDER_NAMES = { gather: 'ui.order', clear: 'ui.clear', remove: 'ui.orderRemove' } as const;
 
 export class BuildMenu extends Panel {
@@ -119,13 +119,13 @@ export class BuildMenu extends Panel {
     const roads = el('div', 'build-grid');
     for (const remove of [false, true]) {
       const card = button('', () => actions.startRoad(remove), 'build-card');
-      const emblem = el('span', 'build-emblem');
-      emblem.append(svgIcon(remove ? 'ban' : 'road'));
-      card.append(
-        emblem,
-        el('span', 'build-name', t(remove ? 'ui.roadRemove' : 'ui.road')),
-        el('span', 'build-cost', remove ? '—' : t('ui.roadCost', { logs: BRIDGE_COST.logs ?? 0, stone: BRIDGE_COST.stone ?? 0 })),
-      );
+      const preview = el('span', 'build-preview');
+      preview.append(svgIcon(remove ? 'road_remove' : 'road_tile', 'ui-svg build-action-svg'));
+      const costWrap = el('span', 'build-cost');
+      // Gösterilen maliyet köprünün karo başına maliyetidir.
+      if (remove) costWrap.textContent = '—';
+      else costWrap.append(materialsEl(BRIDGE_COST));
+      card.append(preview, el('span', 'build-name', t(remove ? 'ui.roadRemove' : 'ui.road')), costWrap);
       roads.append(card);
     }
     roadsPage.append(roads);
@@ -134,9 +134,9 @@ export class BuildMenu extends Panel {
     const orders = el('div', 'build-grid');
     for (const mode of ['gather', 'clear', 'remove'] as const) {
       const card = button('', () => actions.startOrder(mode), 'build-card');
-      const emblem = el('span', 'build-emblem');
-      emblem.append(svgIcon(ORDER_ICONS[mode]));
-      card.append(emblem, el('span', 'build-name', t(ORDER_NAMES[mode])), el('span', 'build-cost', '—'));
+      const preview = el('span', 'build-preview');
+      preview.append(svgIcon(ORDER_ICONS[mode], 'ui-svg build-action-svg'));
+      card.append(preview, el('span', 'build-name', t(ORDER_NAMES[mode])), el('span', 'build-cost', '—'));
       orders.append(card);
     }
     roadsPage.append(orders);

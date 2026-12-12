@@ -7,7 +7,7 @@ import { FAST_SPEEDS, SPEEDS, type GameState, type Speed } from '../sim/state';
 import type { Alert } from '../sim/forecast';
 import { loadCameraMode } from '../render/camera-config';
 import { button, el } from './dom';
-import { svgIcon, type UiIconId } from './icons';
+import { moodIconId, svgIcon, type UiIconId } from './icons';
 import type { PanelId } from './panel';
 
 export interface HudActions {
@@ -97,7 +97,7 @@ export class Hud {
   private readonly bannerText = el('span');
   private readonly resourceBar = el('div', 'hud-strip resource-bar');
   private readonly logBox = el('div', 'hud-glass log-box');
-  private readonly chips = new Map<string, { box: HTMLElement; value: HTMLElement }>();
+  private readonly chips = new Map<string, { box: HTMLElement; iconHost: HTMLElement; value: HTMLElement; lastIcon: UiIconId }>();
   private lastLogTick = -1;
 
   constructor(root: HTMLElement, private readonly actions: HudActions) {
@@ -171,16 +171,23 @@ export class Hud {
     this.lastDateText = '';
   }
 
-  private chip(id: string, iconId: UiIconId, label: string, panel: PanelId): { box: HTMLElement; value: HTMLElement } {
+  private chip(id: string, iconId: UiIconId, label: string, panel: PanelId): { box: HTMLElement; iconHost: HTMLElement; value: HTMLElement; lastIcon: UiIconId } {
     let c = this.chips.get(id);
     if (!c) {
       const box = button('', () => this.actions.openPanel(panel), 'chip');
+      const iconHost = svgIcon(iconId, 'ui-svg chip-svg');
       const value = el('span', 'chip-value');
       box.title = label;
-      box.append(svgIcon(iconId, 'ui-svg chip-svg'), value);
+      box.append(iconHost, value);
       this.resourceBar.append(box);
-      c = { box, value };
+      c = { box, iconHost, value, lastIcon: iconId };
       this.chips.set(id, c);
+    } else if (c.lastIcon !== iconId) {
+      // Yüz ikonu mutluluğa göre değişir.
+      const next = svgIcon(iconId, 'ui-svg chip-svg');
+      c.iconHost.replaceWith(next);
+      c.iconHost = next;
+      c.lastIcon = iconId;
     }
     return c;
   }
@@ -200,7 +207,7 @@ export class Hud {
 
     const sick = state.citizens.filter((c) => c.illness).length;
     const mood = averageHappiness(state);
-    const happy = this.chip('happy', 'mood', t('hud.happiness'), 'village');
+    const happy = this.chip('happy', moodIconId(mood), t('hud.happiness'), 'village');
     happy.value.textContent = `%${Math.round(mood)}`;
     happy.value.classList.toggle('warn', mood < 40 || sick >= 3);
 

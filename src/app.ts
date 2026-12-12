@@ -68,7 +68,7 @@ import { TradePanel } from './ui/trade-panel';
 import { ProgressPanel } from './ui/progress-panel';
 import { DecisionDialog } from './ui/decision-dialog';
 import { BuildingCard } from './ui/building-card';
-import { BUILDING_ICONS, BuildMenu, ORDER_ICONS, costText, materialsText, PlacementBar } from './ui/build-menu';
+import { BUILDING_ICONS, BuildMenu, costText, materialsText, PlacementBar } from './ui/build-menu';
 import { toast } from './ui/dom';
 import { Hud } from './ui/hud';
 import { FollowPill } from './ui/follow-pill';
@@ -853,7 +853,7 @@ export class App {
       if (tiles.length) this.renderer.showTileGhost(tiles, !big);
       else this.renderer.hideGhost();
       this.placementBar.show({
-        title: `${ORDER_ICONS[p.mode]} ${t(p.mode === 'remove' ? 'ui.orderRemove' : p.mode === 'clear' ? 'ui.clear' : 'ui.order')}`,
+        title: t(p.mode === 'remove' ? 'ui.orderRemove' : p.mode === 'clear' ? 'ui.clear' : 'ui.order'),
         info: t(!p.b ? 'ui.orderHint' : p.mode === 'remove' ? 'ui.orderRemoveInfo' : p.mode === 'clear' ? 'ui.clearInfo' : 'ui.orderInfo'),
         problem: big ? 'cmd.orderTooBig' : null,
         canRotate: false,

@@ -9,6 +9,7 @@ import { dailyServices } from '../sim/systems/services';
 import { agentBusy, agentNext, type BusyKind } from '../sim/systems/agents';
 import { ENERGY } from '../data/agents';
 import { button, el } from './dom';
+import { moodIconId, svgIcon, type UiIconId } from './icons';
 import { Panel, section, segmented, statRow } from './panel';
 
 type Mode = 'list' | 'track';
@@ -70,11 +71,14 @@ export function householdHeadName(state: GameState, h: Household): string {
 }
 
 /** Townsmen tarzı altın çerçeveli yüzde göstergesi. */
-function meterCard(label: string, percent: number, warn = false): HTMLElement {
+function meterCard(label: string, percent: number, warn = false, icon?: UiIconId): HTMLElement {
   const clamped = Math.max(0, Math.min(100, Math.round(percent)));
   const card = el('div', 'village-meter-card');
   const top = el('div', 'village-meter-top');
-  top.append(el('span', 'village-meter-label', label), el('span', `village-meter-val${warn ? ' warn' : ''}`, `%${clamped}`));
+  const labelEl = el('span', 'village-meter-label');
+  if (icon) labelEl.append(svgIcon(icon, 'ui-svg meter-svg'));
+  labelEl.append(el('span', '', label));
+  top.append(labelEl, el('span', `village-meter-val${warn ? ' warn' : ''}`, `%${clamped}`));
   const bar = el('div', 'meter');
   const fill = el('div');
   fill.style.width = `${clamped}%`;
@@ -195,8 +199,8 @@ export class VillagePanel extends Panel {
 
     const meters = el('div', 'village-meters');
     meters.append(
-      meterCard(t('village.health'), health, health < 50),
-      meterCard(t('village.happiness'), mood, mood < 40),
+      meterCard(t('village.health'), health, health < 50, 'health'),
+      meterCard(t('village.happiness'), mood, mood < 40, moodIconId(mood)),
     );
 
     const grid = el('div', 'stat-grid');
@@ -434,9 +438,9 @@ export class VillagePanel extends Panel {
 
     const meters = el('div', 'village-meters citizen-meters');
     meters.append(
-      meterCard(t('citizen.health'), c.health, c.health < 50),
-      meterCard(t('citizen.nourishment'), c.nourishment, c.nourishment < 40),
-      meterCard(t('citizen.happiness'), c.happiness, c.happiness < 30),
+      meterCard(t('citizen.health'), c.health, c.health < 50, 'health'),
+      meterCard(t('citizen.nourishment'), c.nourishment, c.nourishment < 40, 'food'),
+      meterCard(t('citizen.happiness'), c.happiness, c.happiness < 30, moodIconId(c.happiness)),
       ...(c.energy !== undefined ? [meterCard(t('citizen.energy'), c.energy, c.energy < 20)] : []),
     );
 

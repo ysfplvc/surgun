@@ -2830,26 +2830,79 @@ body.panel-open .nav-alerts-slot {
   gap: 3px;
   font-weight: 700;
 }
-/* ---------- Renkli oyun SVG ikonları (boyut ve derinlik) ---------- */
+/* ---------- El boyaması WebP oyun ikonları ---------- */
+.ui-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+}
+
 .cost-svg {
-  width: 16px;
-  height: 16px;
-  filter: drop-shadow(0 1px 1px rgba(45, 22, 8, 0.25));
+  width: 18px;
+  height: 18px;
 }
 
 .res-svg,
 .chip-svg {
-  width: 18px;
-  height: 18px;
-  filter: drop-shadow(0 1px 1px rgba(45, 22, 8, 0.25));
+  width: 22px;
+  height: 22px;
+}
+
+.stock-icon .res-svg {
+  width: 24px;
+  height: 24px;
+}
+
+.job-icon .res-svg {
+  width: 26px;
+  height: 26px;
 }
 
 .lock-svg {
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
 }
 
-.cost-item {
-  gap: 3px;
-  font-weight: 700;
+/* ---------- Yeni boyalı UI, sekme, mutluluk ve yol/emir ikon boyutları ---------- */
+.medallion-btn .ui-svg {
+  width: 28px;
+  height: 28px;
+  filter: drop-shadow(0 2px 3px rgba(25, 10, 4, 0.55));
+}
+
+.medallion-primary .ui-svg {
+  width: 34px;
+  height: 34px;
+}
+
+.book-ribbon-tab .ui-svg {
+  width: 23px;
+  height: 23px;
+  filter: drop-shadow(0 1px 2px rgba(25, 10, 4, 0.55));
+}
+
+.build-tab-svg {
+  width: 24px;
+  height: 24px;
+  filter: drop-shadow(0 1px 2px rgba(25, 10, 4, 0.5));
+}
+
+.build-action-svg {
+  width: 58px;
+  height: 58px;
+  filter: drop-shadow(0 3px 3px rgba(52, 30, 12, 0.28));
+}
+
+.village-meter-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.meter-svg {
+  width: 19px;
+  height: 19px;
+  filter: drop-shadow(0 1px 1px rgba(45, 22, 8, 0.25));
 }
