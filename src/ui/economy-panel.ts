@@ -6,16 +6,14 @@ import { forecast } from '../sim/forecast';
 import { totalFood } from '../sim/queries';
 import type { GameState, HistorySample } from '../sim/state';
 import { storageUse } from '../sim/storage';
-import { MATERIAL_ICONS } from './build-menu';
 import { lineChart, type LinePoint } from './chart';
 import { button, el } from './dom';
+import { resourceSvg, svgIcon } from './icons';
 import { Panel, section, segmented } from './panel';
 
 export interface EconomyPanelActions {
   close(): void;
-  /** Rehberin üretim ağacını açar. */
   openTree(): void;
-  /** Takas panelini açar (tüccar yokken de: itibar görünür). */
   openTrade(): void;
 }
 
@@ -24,20 +22,20 @@ type Range = 'decade' | 'all';
 type Series = 'population' | 'food' | 'firewood' | 'logs' | 'stone' | 'tools' | 'clothes' | 'health' | 'happiness';
 const SERIES: readonly Series[] = ['population', 'food', 'firewood', 'logs', 'stone', 'tools', 'clothes', 'health', 'happiness'];
 
+/** Metin içi uyumluluk için boş yedek (arayüzde renkli SVG ikon kullanılır). */
 export const FOOD_ICONS: Record<FoodId, string> = {
-  smoked: '🥓',
-  milk: '🥛',
-  eggs: '🥚',
-  cheese: '🧀',
-  wheat: '🌾',
-  bread: '🍞',
-  vegetable: '🥕',
-  fruit: '🫐',
-  meat: '🍖',
-  fish: '🐟',
+  smoked: '',
+  milk: '',
+  eggs: '',
+  cheese: '',
+  wheat: '',
+  bread: '',
+  vegetable: '',
+  fruit: '',
+  meat: '',
+  fish: '',
 };
 
-/** Geçmişte izlenen kaynaklar (12 aylık değişim için). */
 const TRACKED: Partial<Record<ResourceId, keyof HistorySample>> = {
   firewood: 'firewood',
   logs: 'logs',
@@ -48,10 +46,6 @@ const TRACKED: Partial<Record<ResourceId, keyof HistorySample>> = {
 
 const num = (x: number) => Math.round(x).toLocaleString('tr-TR');
 
-/**
- * Ekonomi paneli (GDD 17.3, 18): stoklar ve 12 aylık değişim, tahminler,
- * geçmiş grafikleri.
- */
 export class EconomyPanel extends Panel {
   private tab: Tab = 'stocks';
   private range: Range = 'decade';
@@ -61,11 +55,16 @@ export class EconomyPanel extends Panel {
 
   constructor(root: HTMLElement, actions: EconomyPanelActions) {
     super(root, t('economy.title'), () => actions.close());
-    this.body.append(this.tabs, button(`🌳 ${t('economy.tree')}`, () => actions.openTree(), 'btn btn-wide tree-btn'), button(`⚖️ ${t('economy.trade')}`, () => actions.openTrade(), 'btn btn-wide tree-btn'), this.content);
+    const actionsRow = el('div', 'menu-pair economy-actions');
+    const treeBtn = button('', () => actions.openTree(), 'btn icon-label-btn');
+    treeBtn.append(svgIcon('tree', 'ui-svg inline-svg'), el('span', '', t('economy.tree')));
+    const tradeBtn = button('', () => actions.openTrade(), 'btn icon-label-btn');
+    tradeBtn.append(svgIcon('trade', 'ui-svg inline-svg'), el('span', '', t('economy.trade')));
+    actionsRow.append(treeBtn, tradeBtn);
+    this.body.append(this.tabs, actionsRow, this.content);
   }
 
   protected override key(state: GameState): string {
-    // Grafikler ayda bir değişir; diğer sekmeler günde bir.
     const time = this.tab === 'charts' ? Math.floor(state.tick / TICKS_PER_MONTH) : super.key(state);
     return `${this.tab}|${this.range}|${this.series}|${time}`;
   }
@@ -96,9 +95,11 @@ export class EconomyPanel extends Panel {
     const monthly = state.history.monthly;
     const yearAgo = monthly.length > 12 ? monthly[monthly.length - 13] : undefined;
     const now = monthly[monthly.length - 1];
-    const row = (icon: string, nameKey: string, value: number, change?: number) => {
-      const r = el('div', 'stock-row');
-      r.append(el('span', 'stock-icon', icon), el('span', 'stock-name', t(nameKey)), el('span', 'stock-value', num(value)));
+    const row = (iconEl: HTMLElement, nameKey: string, value: number, change?: number, summary = false) => {
+      const r = el('div', `stock-row stock-pill${summary ? ' stock-summary' : ''}`);
+      const iconHost = el('span', 'stock-icon');
+      iconHost.append(iconEl);
+      r.append(iconHost, el('span', 'stock-name', t(nameKey)), el('span', 'stock-value', num(value)));
       const delta = el('span', 'stock-delta');
       if (change !== undefined && Math.round(change) !== 0) {
         delta.textContent = `${change > 0 ? '▲' : '▼'} ${num(Math.abs(change))}`;
@@ -118,13 +119,13 @@ export class EconomyPanel extends Panel {
     bar.append(inner);
 
     const food = el('div', 'stock-list');
-    for (const id of FOOD_IDS) food.append(row(FOOD_ICONS[id], FOODS[id].nameKey, state.resources[id]));
+    for (const id of FOOD_IDS) food.append(row(resourceSvg(id), FOODS[id].nameKey, state.resources[id]));
     const materials = el('div', 'stock-list');
     const goods = el('div', 'stock-list');
     for (const id of MATERIAL_IDS) {
       const field = TRACKED[id];
       const change = field && yearAgo && now ? (now[field] as number) - (yearAgo[field] as number) : undefined;
-      (MATERIALS[id].kind === 'goods' ? goods : materials).append(row(MATERIAL_ICONS[id], MATERIALS[id].nameKey, state.resources[id], change));
+      (MATERIALS[id].kind === 'goods' ? goods : materials).append(row(resourceSvg(id), MATERIALS[id].nameKey, state.resources[id], change));
     }
     const foodChange = yearAgo && now ? now.food - yearAgo.food : undefined;
     this.content.replaceChildren(
@@ -136,7 +137,7 @@ export class EconomyPanel extends Panel {
         t('economy.storageValue', { food: num(use.food), goods: num(use.goods), free: num(Math.max(0, capacity - use.food - use.goods)) }),
       ),
       section(t('economy.group.food')),
-      row('🍽️', 'hud.food', totalFood(state), foodChange),
+      row(svgIcon('food', 'ui-svg res-svg'), 'hud.food', totalFood(state), foodChange, true),
       food,
       section(t('economy.group.materials')),
       materials,
@@ -148,8 +149,10 @@ export class EconomyPanel extends Panel {
   private renderForecast(state: GameState): void {
     const f = forecast(state);
     const line = (ok: boolean, text: string) => {
-      const r = el('div', `forecast-row ${ok ? 'ok' : 'bad'}`);
-      r.append(el('span', 'forecast-icon', ok ? '✔' : '⚠'), el('span', '', text));
+      const r = el('div', `forecast-row ${ok ? 'ok' : 'bad'} icon-row`);
+      const iconWrap = el('span', 'forecast-icon');
+      iconWrap.append(svgIcon(ok ? 'check' : 'warn', 'ui-svg inline-svg'));
+      r.append(iconWrap, el('span', '', text));
       return r;
     };
     const rows: HTMLElement[] = [];
@@ -222,4 +225,3 @@ export class EconomyPanel extends Panel {
     this.content.replaceChildren(...parts);
   }
 }
-

@@ -69,6 +69,21 @@ export function householdHeadName(state: GameState, h: Household): string {
   return head ? `${head.firstName} ${head.familyName}` : h.familyName;
 }
 
+/** Townsmen tarzı altın çerçeveli yüzde göstergesi. */
+function meterCard(label: string, percent: number, warn = false): HTMLElement {
+  const clamped = Math.max(0, Math.min(100, Math.round(percent)));
+  const card = el('div', 'village-meter-card');
+  const top = el('div', 'village-meter-top');
+  top.append(el('span', 'village-meter-label', label), el('span', `village-meter-val${warn ? ' warn' : ''}`, `%${clamped}`));
+  const bar = el('div', 'meter');
+  const fill = el('div');
+  fill.style.width = `${clamped}%`;
+  fill.classList.toggle('warn', warn);
+  bar.append(fill);
+  card.append(top, bar);
+  return card;
+}
+
 /**
  * Köy paneli (GDD 5, 18): özet, yaş piramidi, köylü listesi ve köylü kartı
  * (kişisel bilgi, aile, iş, sağlık, eşyalar).
@@ -122,7 +137,9 @@ export class VillagePanel extends Panel {
   protected override key(state: GameState): string {
     // Kart açıkken günde bir; listedeyken yalnızca liste değişince (düğmeler
     // dokunma sırasında yeniden kurulmasın).
-    if (this.selected !== null) return `${super.key(state)}|${this.selected}|${this.activityText(this.selected)}|${Math.round((state.citizens.find((c) => c.id === this.selected)?.energy ?? 0) / 5)}`;
+    if (this.selected !== null) {
+      return `${super.key(state)}|${this.selected}|${this.activityText(this.selected)}|${Math.round((state.citizens.find((c) => c.id === this.selected)?.energy ?? 0) / 5)}`;
+    }
     if (this.mode === 'track') return `track|${this.jobFilter}|${Math.floor(state.tick / TRACK_REFRESH_TICKS)}|${state.citizens.length}`;
     const sig = state.citizens.map((c) => `${c.id}:${Math.floor(ageOf(state, c))}:${c.jobBuildingId ?? ''}:${c.householdId}`).join(',');
     return `list|${this.query}|${sig}|${state.households.map((h) => `${h.id}:${h.homeId ?? ''}`).join(',')}|${state.stats.births}|${[...this.expanded].join(',')}|${this.pyramidOpen}`;
@@ -174,6 +191,14 @@ export class VillagePanel extends Panel {
     const births = state.stats.births - (yearStart?.births ?? 0);
     const deaths = deathsNow - (yearStart?.deaths ?? 0);
     const health = state.citizens.length ? state.citizens.reduce((s, x) => s + x.health, 0) / state.citizens.length : 0;
+    const mood = averageHappiness(state);
+
+    const meters = el('div', 'village-meters');
+    meters.append(
+      meterCard(t('village.health'), health, health < 50),
+      meterCard(t('village.happiness'), mood, mood < 40),
+    );
+
     const grid = el('div', 'stat-grid');
     grid.append(
       statRow(t('village.people'), String(state.citizens.length)),
@@ -187,8 +212,6 @@ export class VillagePanel extends Panel {
           ? t('village.lifespanValue', { years: Math.round(state.stats.adultDeathAgeSum / state.stats.adultDeaths) })
           : t('citizen.none'),
       ),
-      statRow(t('village.health'), `%${Math.round(health)}`),
-      statRow(t('village.happiness'), `%${Math.round(averageHappiness(state))}`, averageHappiness(state) < 40 ? 'warn' : ''),
       statRow(t('village.sick'), String(state.citizens.filter((x) => x.illness).length), state.citizens.some((x) => x.illness?.disease === 'plague') ? 'warn' : ''),
     );
 
@@ -207,13 +230,13 @@ export class VillagePanel extends Panel {
       this.invalidate();
     }, 'section-toggle');
     if (!this.pyramidOpen) {
-      this.overview.replaceChildren(grid, toggle);
+      this.overview.replaceChildren(meters, grid, toggle);
       return;
     }
     const pyramid = agePyramid(bands, { men: t('village.men'), women: t('village.women') }, (b) =>
       t('village.pyramidTip', { band: b.label, men: b.men, women: b.women }),
     );
-    this.overview.replaceChildren(grid, toggle, pyramid);
+    this.overview.replaceChildren(meters, grid, toggle, pyramid);
   }
 
   private jobText(state: GameState, c: Citizen): string {
@@ -401,13 +424,21 @@ export class VillagePanel extends Panel {
     const head = el('div', 'citizen-head');
     head.append(
       button(t('citizen.back'), () => this.showCitizen(null), 'btn'),
-      el('strong', 'citizen-title', `${c.gender === 'M' ? '♂' : '♀'} ${c.firstName} ${c.familyName}`),
+      el('strong', 'citizen-title font-medieval', `${c.gender === 'M' ? '♂' : '♀'} ${c.firstName} ${c.familyName}`),
     );
     const sub = el('div', 'citizen-sub', `${t('citizen.age', { age: Math.floor(age) })} · ${t(lifeStage(age))}${c.pregnancy ? ` · ${t('citizen.pregnant')}` : ''}`);
 
     const household = state.households.find((h) => h.id === c.householdId);
     const home = household?.homeId != null ? findBuilding(state, household.homeId) : undefined;
     const job = c.jobBuildingId !== null ? findBuilding(state, c.jobBuildingId) : undefined;
+
+    const meters = el('div', 'village-meters citizen-meters');
+    meters.append(
+      meterCard(t('citizen.health'), c.health, c.health < 50),
+      meterCard(t('citizen.nourishment'), c.nourishment, c.nourishment < 40),
+      meterCard(t('citizen.happiness'), c.happiness, c.happiness < 30),
+      ...(c.energy !== undefined ? [meterCard(t('citizen.energy'), c.energy, c.energy < 20)] : []),
+    );
 
     const rows = el('div', 'stat-grid');
     const needs = this.needs(c, !!home);
@@ -416,10 +447,6 @@ export class VillagePanel extends Panel {
       statRow(t('citizen.needs'), needs.length ? needs.map((n) => t(n)).join(', ') : t('citizen.needs.none'), needs.length ? 'warn' : ''),
       statRow(t('citizen.job'), this.jobText(state, c)),
       statRow(t('citizen.home'), home ? t(BUILDINGS[home.type].nameKey) : t('citizen.homeless'), home ? '' : 'warn'),
-      statRow(t('citizen.health'), `%${Math.round(c.health)}`, c.health < 50 ? 'warn' : ''),
-      statRow(t('citizen.nourishment'), `%${Math.round(c.nourishment)}`, c.nourishment < 40 ? 'warn' : ''),
-      statRow(t('citizen.happiness'), `%${Math.round(c.happiness)}`, c.happiness < 30 ? 'warn' : ''),
-      ...(c.energy !== undefined ? [statRow(t('citizen.energy'), `%${Math.round(c.energy)}`, c.energy < 20 ? 'warn' : '')] : []),
       statRow(
         t('citizen.illness'),
         c.illness
@@ -466,7 +493,7 @@ export class VillagePanel extends Panel {
     const factors = happinessFactors(state, c, happinessContext(state, dailyServices(state, null)));
     const mood = el('div', 'stat-grid');
     for (const f of factors) mood.append(statRow(t(f.key), `${f.value > 0 ? '+' : ''}${f.value}`, f.value < 0 ? 'warn' : ''));
-    this.detail.replaceChildren(head, sub, rows, section(t('citizen.happyFactors')), mood, section(t('citizen.family')), family, btns);
+    this.detail.replaceChildren(head, sub, meters, rows, section(t('citizen.happyFactors')), mood, section(t('citizen.family')), family, btns);
   }
 
   private activityText(id: number): string {

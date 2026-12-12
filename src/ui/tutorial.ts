@@ -2,6 +2,7 @@ import type { BuildingType } from '../data/buildings';
 import { t } from '../i18n';
 import type { GameState } from '../sim/state';
 import { button, el } from './dom';
+import { svgIcon } from './icons';
 import type { PanelId } from './panel';
 
 /**
@@ -78,9 +79,9 @@ export interface TutorialActions {
 }
 
 export class Tutorial {
-  private readonly box = el('div', 'hud-glass tutorial-card');
+  private readonly box = el('div', 'parchment-card tutorial-card');
   private readonly counter = el('span', 'tutorial-step');
-  private readonly title = el('strong', 'tutorial-title');
+  private readonly title = el('strong', 'tutorial-title font-medieval');
   private readonly text = el('p', 'tutorial-text');
   private readonly okBtn: HTMLButtonElement;
   private seed = 0;
@@ -90,13 +91,21 @@ export class Tutorial {
   private shownStep = -2;
 
   constructor(root: HTMLElement, private readonly actions: TutorialActions) {
-    this.okBtn = button(t('tutorial.ok'), () => this.advance(), 'btn');
-    const close = button('✕', () => this.stop(), 'btn tutorial-close', t('tutorial.close'));
+    this.okBtn = button(t('tutorial.ok'), () => this.advance(), 'btn btn-ok');
+    const close = button('', () => this.stop(), 'btn tutorial-close', t('tutorial.close'));
+    close.append(svgIcon('close'));
+
     const head = el('div', 'tutorial-head');
-    head.append(this.counter, close);
+    const stepWrap = el('span', 'panel-title-wrap');
+    stepWrap.append(el('span', 'panel-crest', '✦'), this.counter);
+    head.append(stepWrap, close);
+
+    const body = el('div', 'tutorial-body');
     const foot = el('div', 'tutorial-foot');
     foot.append(this.okBtn);
-    this.box.append(head, this.title, this.text, foot);
+    body.append(this.title, this.text, foot);
+
+    this.box.append(head, body);
     this.box.hidden = true;
     root.append(this.box);
   }

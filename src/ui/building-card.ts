@@ -1,22 +1,19 @@
-import { BUILDINGS } from '../data/buildings';
+import { BUILDINGS, type BuildingType } from '../data/buildings';
 import { CROP_IDS, CROPS, type CropId } from '../data/crops';
 import { ANIMAL_IDS, ANIMALS, type AnimalId } from '../data/livestock';
 import { KNOWLEDGE_PER_DAY, SCHOOL_DAYS_TO_GRADUATE, SCHOOL_MIN_AGE, SCHOOL_TERM_MONTHS, SCHOOL_TERM_START } from '../data/progress';
 import { AGE_WORK } from '../data/population';
 import { upgradeProblem, upgradeTarget } from '../sim/commands';
-import { isFood, type MaterialId, type ResourceId } from '../data/resources';
-import { FOOD_ICONS } from './economy-panel';
+import type { MaterialId, ResourceId } from '../data/resources';
 import { HAULER, PRESENCE_FULL } from '../data/agents';
-import { MATERIAL_ICONS } from './build-menu';
+import { buildingThumb } from '../render/building-thumbs';
 import { deliveredFraction, siteCost, siteDelivered, upgradeWork } from '../sim/systems/construction';
 import { herdCare, herdSize, isAdult } from '../sim/systems/livestock';
-import { ageOf } from '../sim/queries';
-import { materialsText } from './build-menu';
+import { ageOf, findBuilding, occupancyByHome } from '../sim/queries';
 import { JOBS } from '../data/jobs';
 import { t } from '../i18n';
 import { buildingDistance, buildingRect, maxWorkersOf } from '../sim/placement';
 import { reputation } from '../sim/trade';
-import { findBuilding, occupancyByHome } from '../sim/queries';
 import { invUnits, storageUse } from '../sim/storage';
 import { fieldTiles, landFertility } from '../sim/systems/farming';
 import { homeOf, travelFactor } from '../sim/systems/logistics';
@@ -27,21 +24,17 @@ import { animalsNear, fishNear } from '../sim/wildlife';
 import { WILDLIFE, type WildAnimal } from '../data/wildlife';
 import { WILD_GATHER_RADIUS } from '../data/wild';
 import type { Building, Citizen, GameState } from '../sim/state';
-import type { BuildingType } from '../data/buildings';
 import { citizenJobText, householdHeadName } from './village-panel';
-import { commuteOf } from '../sim/systems/workforce';
-import { efficiency, workerCandidates } from '../sim/systems/workforce';
+import { commuteOf, efficiency, workerCandidates } from '../sim/systems/workforce';
 import { dateFromTick } from '../sim/calendar';
-
-/** Kartın dokunulabilir kısmı kaç tick'te bir yenilenir. */
-const EXTRA_REFRESH_TICKS = 10;
-/** İşçi seçiminde gösterilen aday sayısı (eve en yakın olanlar). */
-const CHOOSER_ROWS = 15;
-import { BUILDING_ICONS } from './build-menu';
-import { dailyServices, homesServedBy } from '../sim/systems/services';
+import { homesServedBy } from '../sim/systems/services';
 import { HEALER_PATIENTS_PER_DAY } from '../data/society';
 import { MONTHS, TICKS_PER_DAY } from '../data/calendar';
 import { button, el } from './dom';
+import { materialsEl, svgIcon } from './icons';
+
+const EXTRA_REFRESH_TICKS = 10;
+const CHOOSER_ROWS = 15;
 
 export interface BuildingCardActions {
   setWorkers(buildingId: number, count: number): void;
@@ -50,34 +43,28 @@ export interface BuildingCardActions {
   openTrade(): void;
   upgrade(buildingId: number): void;
   setAnimal(buildingId: number, kind: AnimalId): void;
-  /** Köylü kartını açar (köy paneli). */
   showCitizen(citizenId: number): void;
-  /** Belirli köylüyü bu binaya işçi yapar (M11 aşama 6). */
   assignCitizen(citizenId: number, buildingId: number): void;
-  /** Köylüyü işinden çıkarır. */
   releaseCitizen(citizenId: number): void;
-  /** Rehberde bu binanın sayfasını açar. */
   openGuide(type: BuildingType): void;
   close(): void;
 }
 
-/**
- * Seçili binanın bilgi kartı: durum, işçi sayısı (− / +), tarla ürünü, yıkma.
- * Her karede çağrılır; yalnızca metin değişince DOM'a dokunur.
- */
 export class BuildingCard {
-  private readonly box = el('div', 'parchment-card building-card');
+  private readonly box = el('div', 'parchment-card building-card book-panel');
+  private readonly titleIcon = el('span', 'card-title-icon');
   private readonly title = el('div', 'card-title font-medieval');
-  private readonly status = el('div', 'card-status');
-  private readonly workersRow = el('div', 'card-row');
-  private readonly workersText = el('span');
-  private readonly cropRow = el('div', 'card-row');
+  private readonly status = el('div', 'card-status icon-row');
+  private readonly progressWrap = el('div', 'meter card-progress');
+  private readonly progressFill = el('div');
+  private readonly workersRow = el('div', 'card-row card-workers-row');
+  private readonly workersText = el('span', 'card-workers-pill');
+  private readonly cropRow = el('div', 'card-row card-buttons');
   private readonly cropButtons = new Map<CropId, HTMLButtonElement>();
   private readonly animalRow = el('div', 'card-row card-buttons');
   private readonly animalButtons = new Map<AnimalId, HTMLButtonElement>();
   private readonly upgradeBtn: HTMLButtonElement;
   private readonly detail = el('div', 'card-detail');
-  /** Dokunulabilir listeler: oturanlar, işçiler, işçi seçimi, üretim geçmişi (M11 aşama 6). */
   private readonly extra = el('div', 'card-extra');
   private extraKey = '';
   private extraTick = -1;
@@ -85,31 +72,42 @@ export class BuildingCard {
   private readonly demolishBtn: HTMLButtonElement;
   private readonly tradeBtn: HTMLButtonElement;
   private readonly routesBtn: HTMLButtonElement;
+  private readonly footerActions = el('div', 'card-footer-actions');
   private buildingId: number | null = null;
-  /** "Ev yolları" açık mı (M11 aşama 3; harita katmanını app çizer). */
+  private lastIconType: BuildingType | null = null;
   routesOn = false;
   private demolishArmed = false;
   private lastText = '';
 
   constructor(root: HTMLElement, private readonly actions: BuildingCardActions) {
     const head = el('div', 'panel-head');
-    const guide = button('📖', () => {
+    const titleWrap = el('span', 'panel-title-wrap card-title-wrap');
+    titleWrap.append(this.titleIcon, this.title);
+
+    const guide = button('', () => {
       const b = this.state && this.buildingId !== null ? findBuilding(this.state, this.buildingId) : undefined;
       if (b) actions.openGuide(b.type);
-    }, 'btn', t('card.guide'));
-    // Rehber düğmesi çarpının hemen yanında.
+    }, 'btn btn-close card-head-guide', t('card.guide'));
+    guide.append(svgIcon('book', 'ui-svg inline-svg'));
+
+    const closeBtn = button('', () => actions.close(), 'btn btn-close', t('ui.close'));
+    closeBtn.append(svgIcon('close'));
+
     const headButtons = el('div', 'card-head-buttons');
-    headButtons.append(guide, button('✕', () => actions.close(), 'btn'));
-    head.append(this.title, headButtons);
-    // Telefonda alt çekmece: tutamaç ya da başlık aşağı çekilince kart küçülür, sonra kapanır.
+    headButtons.append(guide, closeBtn);
+    head.append(titleWrap, headButtons);
+
     const top = el('div', 'sheet-top');
     const handle = el('div', 'sheet-handle');
     handle.title = t('card.sheetHandle');
     top.append(handle, head);
     this.attachSheetDrag(top, handle);
 
-    const minus = button('−', () => this.changeWorkers(-1), 'btn btn-lg');
-    const plus = button('+', () => this.changeWorkers(1), 'btn btn-lg');
+    this.progressWrap.append(this.progressFill);
+    this.progressWrap.hidden = true;
+
+    const minus = button('−', () => this.changeWorkers(-1), 'btn btn-round');
+    const plus = button('+', () => this.changeWorkers(1), 'btn btn-round');
     this.workersRow.append(minus, this.workersText, plus);
 
     for (const crop of CROP_IDS) {
@@ -123,14 +121,29 @@ export class BuildingCard {
       this.animalButtons.set(kind, b);
       this.animalRow.append(b);
     }
-    this.upgradeBtn = button('', () => this.buildingId !== null && actions.upgrade(this.buildingId), 'btn btn-ok btn-lg');
-    this.demolishBtn = button(t('ui.demolish'), () => this.onDemolish(), 'btn btn-danger');
-    this.tradeBtn = button(`⚖️ ${t('card.openTrade')}`, () => actions.openTrade(), 'btn btn-ok btn-lg');
-    this.routesBtn = button(`🏠 ${t('card.routes')}`, () => {
+
+    this.upgradeBtn = button('', () => this.buildingId !== null && actions.upgrade(this.buildingId), 'btn btn-ok btn-lg btn-wide icon-label-btn');
+    this.demolishBtn = button(t('ui.demolish'), () => this.onDemolish(), 'btn btn-danger btn-wide');
+    this.tradeBtn = button('', () => actions.openTrade(), 'btn btn-ok btn-lg btn-wide icon-label-btn');
+    this.routesBtn = button('', () => {
       this.routesOn = !this.routesOn;
       this.lastText = '';
-    }, 'btn');
-    this.box.append(top, this.status, this.workersRow, this.routesBtn, this.cropRow, this.animalRow, this.detail, this.extra, this.upgradeBtn, this.tradeBtn, this.demolishBtn);
+    }, 'btn btn-wide icon-label-btn');
+    this.routesBtn.append(svgIcon('home', 'ui-svg inline-svg'), el('span', '', t('card.routes')));
+
+    this.footerActions.append(this.upgradeBtn, this.tradeBtn, this.demolishBtn);
+    this.box.append(
+      top,
+      this.status,
+      this.progressWrap,
+      this.workersRow,
+      this.routesBtn,
+      this.cropRow,
+      this.animalRow,
+      this.detail,
+      this.extra,
+      this.footerActions,
+    );
     this.box.hidden = true;
     root.append(this.box);
   }
@@ -153,7 +166,6 @@ export class BuildingCard {
     this.box.classList.toggle('collapsed', on);
   }
 
-  /** Aşağı çek: küçült, küçükken kapat. Yukarı çek: aç. Tutamaca dokunmak değiştirir. */
   private attachSheetDrag(top: HTMLElement, handle: HTMLElement): void {
     let startY: number | null = null;
     const end = (dy: number, onHandle: boolean) => {
@@ -172,7 +184,7 @@ export class BuildingCard {
       try {
         top.setPointerCapture(e.pointerId);
       } catch {
-        // yapay (betikle üretilmiş) olaylarda yakalama yapılamaz
+        // yapay olaylarda yakalama yapılamaz
       }
     });
     top.addEventListener('pointermove', (e) => {
@@ -188,6 +200,22 @@ export class BuildingCard {
 
   get selected(): number | null {
     return this.buildingId;
+  }
+
+  private setHeaderIcon(type: BuildingType): void {
+    if (this.lastIconType === type) return;
+    this.lastIconType = type;
+    const url = buildingThumb(type);
+    if (url) {
+      const img = document.createElement('img');
+      img.className = 'card-title-thumb';
+      img.src = url;
+      img.alt = '';
+      img.draggable = false;
+      this.titleIcon.replaceChildren(img);
+    } else {
+      this.titleIcon.replaceChildren(svgIcon('home', 'ui-svg res-svg'));
+    }
   }
 
   private changeWorkers(delta: number): void {
@@ -216,26 +244,58 @@ export class BuildingCard {
     }
     const def = BUILDINGS[b.type];
     const assigned = state.citizens.filter((c) => c.jobBuildingId === b.id);
-    // M11 aşama 3: her işçinin evine uzaklığı (karo).
     const distances = assigned.map((c) => commuteOf(state, c));
-    // İşçi adları artık kartın altında dokunulabilir liste olarak durur (M11 aşama 6).
     const names = assigned.map((c) => c.firstName);
     this.updateExtra(state, b, assigned);
     const lines = this.describe(state, b, names);
     const merchantHere = state.merchant !== null;
-    // Otlak kartında da: hayvanlar tüccardan alınır.
     const tradeHere = (b.type === 'trading_post' && b.complete) || (b.type === 'pasture' && b.complete && merchantHere);
     const target = upgradeTarget(b.type);
     const upgradeIssue = target ? upgradeProblem(state, b.id) : null;
-    const text = JSON.stringify([b.desiredWorkers, assigned.length, b.complete, lines, b.field?.crop, b.field?.stage, this.demolishArmed, tradeHere, merchantHere, b.burning, b.herd?.kind, b.herd?.animals?.length, upgradeIssue, state.progress.tier, this.routesOn]);
+    const progressPct = !b.complete
+      ? Math.min(100, Math.max(0, Math.floor((b.buildProgress / Math.max(1, def.buildWork)) * 100)))
+      : b.upgrade
+        ? Math.min(100, Math.max(0, Math.floor((b.upgrade.progress / Math.max(1, upgradeWork(b))) * 100)))
+        : null;
+
+    const text = JSON.stringify([
+      b.type,
+      b.desiredWorkers,
+      assigned.length,
+      b.complete,
+      progressPct,
+      lines,
+      b.field?.crop,
+      b.field?.stage,
+      this.demolishArmed,
+      tradeHere,
+      merchantHere,
+      b.burning,
+      b.herd?.kind,
+      b.herd?.animals?.length,
+      upgradeIssue,
+      state.progress.tier,
+      this.routesOn,
+    ]);
     if (text === this.lastText) return;
     this.lastText = text;
 
-    this.title.textContent = `${BUILDING_ICONS[b.type]} ${t(def.nameKey)}`;
-    this.status.textContent = b.burning > 0 ? `🔥 ${t('card.burning')} ${lines.status}` : lines.status;
+    this.setHeaderIcon(b.type);
+    this.title.textContent = t(def.nameKey);
+    if (b.burning > 0) {
+      this.status.replaceChildren(svgIcon('fire', 'ui-svg inline-svg'), el('span', '', `${t('card.burning')} ${lines.status}`.trim()));
+      this.status.hidden = false;
+    } else {
+      this.status.textContent = lines.status;
+      this.status.hidden = !lines.status;
+    }
     this.status.classList.toggle('warn', b.burning > 0);
+
+    this.progressWrap.hidden = progressPct === null;
+    if (progressPct !== null) this.progressFill.style.width = `${progressPct}%`;
+
     this.tradeBtn.hidden = !tradeHere;
-    this.tradeBtn.textContent = `⚖️ ${t(merchantHere ? 'card.openTrade' : 'card.openTradePanel')}`;
+    this.tradeBtn.replaceChildren(svgIcon('trade', 'ui-svg inline-svg'), el('span', '', t(merchantHere ? 'card.openTrade' : 'card.openTradePanel')));
     const known = distances.filter((d): d is number => d !== null);
     const avg = known.length ? t('card.commuteAvg', { d: Math.round(known.reduce((a, d) => a + d, 0) / known.length) }) : '';
     this.detail.textContent = [...lines.detail.split('\n'), avg].filter(Boolean).join('\n');
@@ -263,19 +323,22 @@ export class BuildingCard {
       }
     }
 
-    // Otlak: hayvan türü (M6).
     this.animalRow.hidden = !b.herd;
-    // Tür yalnızca boş otlakta değişir (hayvanlar tek tek yaşar).
-    if (b.herd) for (const [kind, btn] of this.animalButtons) {
-      btn.classList.toggle('active', b.herd.kind === kind);
-      btn.disabled = herdSize(b) > 0 && b.herd.kind !== kind;
+    if (b.herd) {
+      for (const [kind, btn] of this.animalButtons) {
+        btn.classList.toggle('active', b.herd.kind === kind);
+        btn.disabled = herdSize(b) > 0 && b.herd.kind !== kind;
+      }
     }
 
-    // Ev yükseltme (M6): ahşap ev → taş ev.
     this.upgradeBtn.hidden = !target || !b.complete || !!b.upgrade;
     if (target) {
       const cost = BUILDINGS[target].upgrade?.cost ?? {};
-      this.upgradeBtn.textContent = `⬆️ ${t('card.upgradeTo', { building: BUILDINGS[target].nameKey })} ${materialsText(cost)}`;
+      this.upgradeBtn.replaceChildren(
+        svgIcon('arrowUp', 'ui-svg inline-svg'),
+        el('span', '', t('card.upgradeTo', { building: BUILDINGS[target].nameKey })),
+        materialsEl(cost),
+      );
       this.upgradeBtn.disabled = upgradeIssue !== null;
       this.upgradeBtn.title = upgradeIssue ? t(upgradeIssue) : '';
     }
@@ -284,13 +347,9 @@ export class BuildingCard {
     this.demolishBtn.textContent = this.demolishArmed
       ? t(b.complete ? 'ui.demolishConfirm' : 'ui.cancelConfirm')
       : t(b.complete ? 'ui.demolish' : 'ui.cancelConstruction');
+    this.footerActions.hidden = this.upgradeBtn.hidden && this.tradeBtn.hidden && this.demolishBtn.hidden;
   }
 
-  /**
-   * Kartın dokunulabilir kısmı (M11 aşama 6): evde oturanlar, işçiler (köylü kartı, işten
-   * çıkarma), işçi seçimi, verim ve son 12 ayın üretimi. Birkaç tick'te bir ve yalnızca
-   * içerik değişince kurulur (dokunuş kaçmasın).
-   */
   private updateExtra(state: GameState, b: Building, assigned: Citizen[]): void {
     const tickStep = Math.floor(state.tick / EXTRA_REFRESH_TICKS);
     if (tickStep === this.extraTick && this.extraKey) return;
@@ -300,7 +359,6 @@ export class BuildingCard {
     const hasJob = !!def.job && b.complete;
     const candidates = hasJob && this.chooserOpen ? workerCandidates(state, b).slice(0, CHOOSER_ROWS) : [];
     const pupils = b.type === 'school' && b.complete ? this.pupilsOf(state, b) : null;
-    // Evi hiçbir okulun yarıçapında olmayan çocuk okula gidemez; listede nedeni yazar.
     const log = b.madeLog ?? [];
     const eff = assigned.length ? assigned.reduce((s, c) => s + efficiency(state, c), 0) / assigned.length : null;
     const key = JSON.stringify([
@@ -318,9 +376,16 @@ export class BuildingCard {
     if (key === this.extraKey) return;
     this.extraKey = key;
     const parts: HTMLElement[] = [];
-    const person = (c: Citizen, meta: string, onTap: () => void, cls = 'card-person'): HTMLElement => {
+    const person = (c: Citizen, meta: string, onTap: () => void, cls = 'card-person', pinned = false): HTMLElement => {
       const row = button('', onTap, cls);
-      row.append(el('span', 'citizen-gender', c.gender === 'M' ? '♂' : '♀'), el('span', 'citizen-name', `${c.firstName} ${c.familyName}`), el('span', 'citizen-meta', meta));
+      const metaEl = el('span', 'citizen-meta icon-row');
+      if (pinned) metaEl.append(svgIcon('pin', 'ui-svg lock-svg'));
+      metaEl.append(el('span', '', meta));
+      row.append(
+        el('span', 'citizen-gender', c.gender === 'M' ? '♂' : '♀'),
+        el('span', 'citizen-name', `${c.firstName} ${c.familyName}`),
+        metaEl,
+      );
       return row;
     };
 
@@ -346,18 +411,22 @@ export class BuildingCard {
         for (const c of assigned) {
           const d = commuteOf(state, c);
           const line = el('div', 'card-person-line');
+          const relBtn = button('', () => this.actions.releaseCitizen(c.id), 'btn card-release icon-btn', t('card.release'));
+          relBtn.append(svgIcon('close', 'ui-svg inline-svg'));
           line.append(
-            person(c, `${c.pinned ? '📌 ' : ''}${d !== null ? t('card.tiles', { d: Math.round(d) }) : t('citizen.homeless')}`, () => this.actions.showCitizen(c.id)),
-            button('✕', () => this.actions.releaseCitizen(c.id), 'btn card-release', t('card.release')),
+            person(c, d !== null ? t('card.tiles', { d: Math.round(d) }) : t('citizen.homeless'), () => this.actions.showCitizen(c.id), 'card-person', c.pinned),
+            relBtn,
           );
           parts.push(line);
         }
       }
-      const pick = button(this.chooserOpen ? t('card.chooseClose') : `👤 ${t('card.choose')}`, () => {
+      const pick = button('', () => {
         this.chooserOpen = !this.chooserOpen;
         this.extraKey = '';
         this.extraTick = -1;
-      }, `btn${this.chooserOpen ? ' active' : ''}`);
+      }, `btn btn-wide icon-label-btn${this.chooserOpen ? ' active' : ''}`);
+      if (!this.chooserOpen) pick.append(svgIcon('user', 'ui-svg inline-svg'));
+      pick.append(el('span', '', t(this.chooserOpen ? 'card.chooseClose' : 'card.choose')));
       pick.disabled = !this.chooserOpen && assigned.length >= maxWorkersOf(b) && assigned.every((c) => c.pinned);
       parts.push(pick);
       if (this.chooserOpen) {
@@ -372,7 +441,6 @@ export class BuildingCard {
       if (eff !== null) parts.push(el('div', 'card-line', t('card.efficiency', { percent: Math.round(eff * 100) })));
     }
 
-    // Son 12 ayın üretimi: ay başına toplam birim çubuk olarak, altında mal toplamları.
     if (log.some((m) => Object.keys(m).length > 0)) {
       parts.push(el('div', 'card-sub', t('card.madeTitle', { months: log.length })));
       const totals: Partial<Record<ResourceId, number>> = {};
@@ -386,6 +454,7 @@ export class BuildingCard {
         return s;
       });
       const top = Math.max(1, ...sums);
+      const chartBox = el('div', 'card-chart-box');
       const chart = el('div', 'made-chart');
       const now = dateFromTick(state.tick).month;
       sums.forEach((s, i) => {
@@ -397,13 +466,13 @@ export class BuildingCard {
         col.append(bar, el('span', 'made-label', t(MONTHS[month]!.nameKey).slice(0, 3)));
         chart.append(col);
       });
-      parts.push(chart, el('div', 'card-line', t('card.madeTotal', { list: invText(totals) })));
+      chartBox.append(chart, el('div', 'card-line', t('card.madeTotal', { list: invText(totals) })));
+      parts.push(chartBox);
     }
     this.extra.replaceChildren(...parts);
     this.extra.hidden = parts.length === 0;
   }
 
-  /** Okul çağındaki ve en yakın okulu bu olan çocuklar. */
   private pupilsOf(state: GameState, school: Building): Citizen[] {
     const schools = state.buildings.filter((x) => x.type === 'school' && x.complete);
     const nearest = (c: Citizen): number | undefined => {
@@ -419,20 +488,18 @@ export class BuildingCard {
       .sort((x, y) => x.birthTick - y.birthTick);
   }
 
-  /** Evde oturanlar: hane hane, büyükten küçüğe. */
   private residentsOf(state: GameState, b: Building): Citizen[] {
     const homes = new Set(state.households.filter((h) => h.homeId === b.id).map((h) => h.id));
     return state.citizens.filter((c) => c.householdId !== null && homes.has(c.householdId)).sort((x, y) => (x.householdId! - y.householdId!) || x.birthTick - y.birthTick);
   }
 
-  /** Şantiyeye gelen malzeme: "Gelen malzeme: 🪵12/20 🪨0/6 · 1 yük yolda". */
   private siteMaterials(state: GameState, b: Building): string {
     const cost = siteCost(b);
     const got = siteDelivered(b);
-    const parts = (Object.keys(cost) as MaterialId[]).map((k) => `${MATERIAL_ICONS[k]}${Math.floor(got[k] ?? 0)}/${cost[k]}`);
+    const parts = (Object.keys(cost) as MaterialId[]).map((k) => `${Math.floor(got[k] ?? 0)}/${cost[k]} ${t(`res.${k}`)}`);
     if (parts.length === 0) return '';
     const loads = state.citizens.filter((c) => c.agent?.load?.to === b.id).length;
-    const text = t('card.siteMaterials', { list: parts.join(' ') });
+    const text = t('card.siteMaterials', { list: parts.join(', ') });
     return loads > 0 ? `${text} · ${t('card.loadsOnWay', { n: loads })}` : deliveredFraction(b) < 1 ? `${text} · ${t('card.waitingCarriers')}` : text;
   }
 
@@ -449,7 +516,6 @@ export class BuildingCard {
       const homeFamilies = state.households.filter((h) => h.homeId === b.id);
       const families = homeFamilies.map((h) => householdHeadName(state, h));
       const lines = [families.length ? t('card.families', { names: families.join(', ') }) : t('card.empty')];
-      // M9 aşama 4: ailelerin kileri.
       for (const h of homeFamilies) {
         const list = invText(h.pantry);
         const family = householdHeadName(state, h);
@@ -459,8 +525,7 @@ export class BuildingCard {
         lines.push(t('card.upgrading', { building: BUILDINGS[b.upgrade.to].nameKey, percent: Math.floor((b.upgrade.progress / Math.max(1, upgradeWork(b))) * 100) }));
         const m = this.siteMaterials(state, b);
         if (m) lines.push(m);
-      }
-      else if (upgradeTarget(b.type)) {
+      } else if (upgradeTarget(b.type)) {
         const issue = upgradeProblem(state, b.id);
         if (issue && issue !== 'cmd.notEnoughMaterials') lines.push(t('card.upgradeLocked', { reason: t(issue) }));
       }
@@ -520,13 +585,11 @@ export class BuildingCard {
       const free = Math.max(0, cap - use.food - use.goods);
       return t('card.storageTotal', { food: Math.round(use.food), goods: Math.round(use.goods), free: Math.round(free) });
     };
-    // M9 aşama 3: her deponun kendi envanteri.
     const hereLine = (): string => {
       const here = invUnits(b.inv);
       const cap = def.storage?.capacity ?? 1;
       return here >= 0.5 ? t('card.storeHere', { list: invText(b.inv), percent: Math.round((here / cap) * 100) }) : t('card.storeEmpty');
     };
-    // M11: depocular (hizmet alanındaki atölyelere girdi getirir, yığınları toplar).
     const haulerLine = (): string =>
       workerNames.length ? t('card.haulersArea', { radius: HAULER.radius }) : t('card.noHaulers', { radius: HAULER.radius });
     if (b.type === 'town_square') {
@@ -548,12 +611,10 @@ export class BuildingCard {
       const trees = treesAround(state, b);
       lines.push(trees > 0 ? t('card.trees', { trees }) : t('card.noTrees'));
     } else if (source === 'wild') {
-      // M10 aşama 2: çevredeki olgun böğürtlen, elma ve mantar.
       const r = buildingRect(b);
       const ripe = wildAround(state, r.x + Math.floor(r.w / 2), r.y + Math.floor(r.h / 2), WILD_GATHER_RADIUS, ['berry', 'apple', 'mushroom']);
       lines.push(ripe >= 1 ? t('card.wildFood', { amount: Math.round(ripe) }) : t('card.wildFoodNone'));
     } else if (source === 'game') {
-      // M10 aşama 3: yakındaki sürüler.
       const r = buildingRect(b);
       const near = animalsNear(state, r.x + Math.floor(r.w / 2), r.y + Math.floor(r.h / 2));
       const list = (Object.keys(near) as WildAnimal[]).map((k) => `${t(WILDLIFE[k].nameKey)} ${Math.round(near[k] ?? 0)}`).join(', ');
@@ -563,7 +624,6 @@ export class BuildingCard {
       const fish = fishNear(state, r.x + Math.floor(r.w / 2), r.y + Math.floor(r.h / 2)).reduce((n, s) => n + s.n, 0);
       lines.push(fish >= 1 ? t('card.fishNear', { amount: Math.round(fish) }) : t('card.noFish'));
     } else if (source === 'stone' || source === 'ore') {
-      // M11 aşama 3: yatakta kalan taş / cevher.
       const kind = depositKind(b.type);
       const left = kind ? Math.floor(depositLeft(state, buildingRect(b), kind)) : 0;
       lines.push(left >= 1 ? t(source === 'stone' ? 'card.depositStone' : 'card.depositOre', { amount: left }) : t('card.depositEmpty'));
@@ -572,14 +632,12 @@ export class BuildingCard {
     } else if (b.type === 'orchard') {
       lines.push(t('card.orchard', { percent: Math.round(b.stock * 100) }));
     }
-    // M9 aşama 3: atölyedeki girdi ve taşınmayı bekleyen ürün.
     if (invUnits(b.input) >= 0.5) lines.push(t('card.inputHere', { list: invText(b.input) }));
     if (invUnits(b.pile) >= 0.5) lines.push(t('card.pileHere', { list: invText(b.pile) }));
     if (def.job) lines.push(this.travelLine(state, b));
     return { status: def.job ? t(`job.${def.job}`) : '', detail: lines.filter(Boolean).join('\n') };
   }
 
-  /** Hizmet binaları (M5): kapsadığı ev sayısı, eksikler. */
   private serviceLines(state: GameState, b: Building, workers: number): { status: string; detail: string } | null {
     const def = BUILDINGS[b.type];
     const homes = homesServedBy(state, b);
@@ -640,10 +698,6 @@ export class BuildingCard {
     }
   }
 
-  /**
-   * İşçilerin zamanının ne kadarı iş başında geçiyor (M9 aşama 3; kalanı yol, taşıma,
-   * dinlenme). Ulaşılamayan iş yeri ayrıca uyarılır.
-   */
   private travelLine(state: GameState, b: Building): string {
     const workers = state.citizens.filter((c) => c.jobBuildingId === b.id);
     if (travelFactor(state, workers.length ? homeOf(state, workers[0]!) : null, b) <= 0) return t('card.unreachable');
@@ -654,13 +708,13 @@ export class BuildingCard {
   }
 }
 
-/** Bir envanterin en çok bulunan kalemleri: "🌾120 🪵40". */
+/** Bir envanterin en çok bulunan kalemleri: "120 Buğday, 40 Kütük". */
 function invText(inv: Partial<Record<ResourceId, number>> | undefined): string {
   if (!inv) return '';
   return (Object.entries(inv) as [ResourceId, number][])
     .filter(([, n]) => n >= 0.5)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 8)
-    .map(([k, n]) => `${isFood(k) ? FOOD_ICONS[k] : MATERIAL_ICONS[k]}${Math.floor(n)}`)
-    .join(' ');
+    .map(([k, n]) => `${Math.floor(n)} ${t(`res.${k}`)}`)
+    .join(', ');
 }

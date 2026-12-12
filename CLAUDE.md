@@ -94,7 +94,7 @@ M10'da eklenen önemli parçalar (GDD 7.8):
 M8'de eklenen önemli parçalar: `public/manifest.webmanifest` + `public/icons/` (simge SVG'si ve ondan çizilmiş PNG'ler), `pwa/sw.js` (service worker şablonu; `vite.config.ts` içindeki eklenti sürüm ve dosya listesini doldurur, yer tutucular yalnızca koddaki `'__VERSION__'` ve `= __FILES__;`), `src/pwa.ts` (kayıt; yalnızca üretimde). `ui/tutorial.ts` (rehber adımları durumdan tamamlanır; ilerleme `surgun.tutorial` anahtarında tohuma göre, oyun durumuna girmez; `NavBar.setHint` düğmeyi parlatır). `ui/perf-monitor.ts` (FPS göstergesi `surgun.fps`; kalite seçilmediyse yavaşlıkta `App.lowerQuality`).
 
 Bilinen konular:
-- Denge (2026-12-11, ev yedeği sonrası): giysisiz %1,6 ve açlık+soğuk %0,3 geçiyor; yalnızca 16 yaşını görenlerin ömrü 54,4 (hedef 55–68) geçmiyor.
+- Denge (2026-12-11, ev yedeği sonrası): giysisiz %1,6 ve açlık+soğuk %0,3 geçiyor; yalnızca 16 yaşını görenlerin ömrü 54,4 (hedef 55–68) geçmiyor; kullanıcı orta çağ için makul buldu, değiştirilmeyecek (2026-12-11).
 - Vadinin ormanı ve av kaynakları ~200 kişiyi zor taşıyor; makul bot bu yüzden 150 nüfusta ev kurmayı ve kapasite 165'i geçince ev yükseltmeyi bırakıyor. Oyuncu daha büyük köy isterse ormancıyı artırmalı ve tüccardan alım yapmalı.
 - Bot, nehrin öte yakasına köprü kurmayı bilmiyor; yalnızca köyün yakasını kullanıyor.
 - Büyük köyde (65 bina) ~430 çizim çağrısı ve ~410 bin üçgen var; telefonda yavaşsa ilk aday bina parçalarını tek ağa birleştirmek ve ot tutamlarını azaltmak.

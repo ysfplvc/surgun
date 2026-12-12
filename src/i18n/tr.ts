@@ -141,6 +141,7 @@ export const tr = {
   'ui.confirm': 'Onayla',
   'ui.cancel': 'İptal',
   'ui.back': 'Geri',
+  'ui.close': 'Kapat',
   'ui.placeHint': 'Yeri seçmek için haritaya dokun.',
   'ui.demolish': 'Yık',
   'ui.demolishConfirm': 'Emin misin? Malzeme geri gelmez',

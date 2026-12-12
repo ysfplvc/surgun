@@ -2,8 +2,7 @@ import { el } from './dom';
 
 /**
  * Basit SVG grafikler (GDD 18): tek seri çizgi grafik ve yaş piramidi.
- * Renkler styles.css'teki --series-* değişkenlerinden gelir (parşömen zeminde
- * renk körlüğü ve kontrast denetiminden geçti).
+ * Parşömen defter sayfası içinde sıcak mürekkep ve mühür tonlarıyla çizilir.
  */
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -40,14 +39,14 @@ export interface LineChartOptions {
 
 const W = 340;
 const H = 170;
-const PAD = { left: 40, right: 10, top: 10, bottom: 22 };
+const PAD = { left: 42, right: 12, top: 12, bottom: 22 };
 
 /**
- * Çizgi grafik: 2 px çizgi, hafif alan dolgusu, yatay kılavuz çizgileri ve
- * dokunma/fareyle izlenen artı imleci + ipucu.
+ * Çizgi grafik: parşömen çerçeveli 2.2 px çizgi, hafif alan dolgusu, yatay kılavuz
+ * çizgileri ve dokunma/fareyle izlenen artı imleci + ipucu.
  */
 export function lineChart(points: readonly LinePoint[], opts: LineChartOptions): HTMLElement {
-  const wrap = el('div', 'chart');
+  const wrap = el('div', 'chart chart-frame');
   if (points.length < 2) return wrap;
   const xs = points.map((p) => p.x);
   const minX = Math.min(...xs);
@@ -68,7 +67,6 @@ export function lineChart(points: readonly LinePoint[], opts: LineChartOptions):
     label.textContent = opts.format(v);
     svg.append(label);
   }
-  // Yatay eksende başlangıç ve son.
   for (const [x, anchor] of [
     [minX, 'start'],
     [maxX, 'end'],
@@ -93,7 +91,6 @@ export function lineChart(points: readonly LinePoint[], opts: LineChartOptions):
   tip.hidden = true;
   wrap.append(svg, tip);
 
-  // Artı imleci: dokunma ve fareyle; en yakın örnek seçilir.
   const show = (clientX: number) => {
     const r = svg.getBoundingClientRect();
     const vx = ((clientX - r.left) / r.width) * W;
@@ -131,38 +128,36 @@ export interface PyramidBand {
  * Dokununca / üzerine gelince bandın sayıları ipucunda görünür.
  */
 export function agePyramid(bands: readonly PyramidBand[], labels: { men: string; women: string }, tooltip: (b: PyramidBand) => string): HTMLElement {
-  const wrap = el('div', 'chart');
+  const wrap = el('div', 'chart chart-frame');
   const rowH = 14;
-  const gap = 2;
+  const gap = 2.5;
   const mid = W / 2;
-  const labelW = 34;
+  const labelW = 36;
   const half = mid - labelW / 2 - 6;
-  const h = bands.length * (rowH + gap) + 20;
+  const h = bands.length * (rowH + gap) + 22;
   const max = Math.max(1, ...bands.map((b) => Math.max(b.men, b.women)));
   const svg = svgEl('svg', { viewBox: `0 0 ${W} ${h}`, class: 'chart-svg', role: 'img' });
   const tip = el('div', 'chart-tip');
   tip.hidden = true;
 
-  // Başlıklar (lejant): renkli kare + metin.
   const legend = (x: number, anchor: 'start' | 'end', text: string, cls: string) => {
-    const sq = svgEl('rect', { x: anchor === 'start' ? x : x - 10, y: 2, width: 10, height: 10, rx: 2, class: cls });
-    const tx = svgEl('text', { x: anchor === 'start' ? x + 14 : x - 14, y: 11, 'text-anchor': anchor, class: 'chart-axis' });
+    const sq = svgEl('rect', { x: anchor === 'start' ? x : x - 10, y: 3, width: 10, height: 10, rx: 3, class: cls });
+    const tx = svgEl('text', { x: anchor === 'start' ? x + 14 : x - 14, y: 12, 'text-anchor': anchor, class: 'chart-axis' });
     tx.textContent = text;
     svg.append(sq, tx);
   };
   legend(6, 'start', labels.men, 'pyr-men');
   legend(W - 6, 'end', labels.women, 'pyr-women');
 
-  // Gençler altta: dizinin ilk bandı en altta çizilir.
   bands.forEach((b, i) => {
-    const y = 18 + (bands.length - 1 - i) * (rowH + gap);
+    const y = 20 + (bands.length - 1 - i) * (rowH + gap);
     const wm = (b.men / max) * half;
     const ww = (b.women / max) * half;
     const row = svgEl('g', { class: 'pyr-row' });
     row.append(
       svgEl('rect', { x: 0, y, width: W, height: rowH, class: 'pyr-hit' }),
-      svgEl('rect', { x: mid - labelW / 2 - wm, y, width: Math.max(0, wm), height: rowH, rx: 2, class: 'pyr-men' }),
-      svgEl('rect', { x: mid + labelW / 2, y, width: Math.max(0, ww), height: rowH, rx: 2, class: 'pyr-women' }),
+      svgEl('rect', { x: mid - labelW / 2 - wm, y, width: Math.max(0, wm), height: rowH, rx: 3, class: 'pyr-men' }),
+      svgEl('rect', { x: mid + labelW / 2, y, width: Math.max(0, ww), height: rowH, rx: 3, class: 'pyr-women' }),
     );
     const tx = svgEl('text', { x: mid, y: y + rowH - 3.5, 'text-anchor': 'middle', class: 'chart-axis' });
     tx.textContent = b.label;

@@ -3,6 +3,7 @@ import { dateFromTick, monthDef } from '../sim/calendar';
 import type { Alert } from '../sim/forecast';
 import type { GameState, LogEntry } from '../sim/state';
 import { button, el } from './dom';
+import { svgIcon } from './icons';
 import { Panel, section, segmented } from './panel';
 
 export interface AlertsPanelActions {
@@ -26,10 +27,6 @@ export function logDate(tick: number): string {
   return `${d.day + 1} ${t(monthDef(d.month).nameKey)} ${d.year}`;
 }
 
-/**
- * Bildirimler paneli (GDD 18): şu anki uyarılar (önce kritikler), süzülebilir
- * köy günlüğü ve "kritik uyarıda duraklat" ayarı.
- */
 export class AlertsPanel extends Panel {
   private filter: Filter = 'all';
   private alerts: readonly Alert[] = [];
@@ -45,7 +42,6 @@ export class AlertsPanel extends Panel {
     this.body.append(this.content, this.autoPauseBtn);
   }
 
-  /** App her karede güncel uyarıları verir. */
   setAlerts(alerts: readonly Alert[]): void {
     this.alerts = alerts;
   }
@@ -58,9 +54,16 @@ export class AlertsPanel extends Panel {
 
   protected render(state: GameState): void {
     const active = el('div', 'alert-list');
-    if (this.alerts.length === 0) active.append(el('div', 'alert-row ok', `✔ ${t('alerts.none')}`));
+    if (this.alerts.length === 0) {
+      const ok = el('div', 'alert-row ok icon-row');
+      ok.append(svgIcon('check', 'ui-svg inline-svg'), el('span', '', t('alerts.none')));
+      active.append(ok);
+    }
     for (const a of this.alerts) {
-      active.append(el('div', `alert-row ${a.level}`, `${a.level === 'critical' ? '⛔' : '⚠'} ${t(a.key, a.params?.place ? { ...a.params, place: t(String(a.params.place)) } : a.params)}`));
+      const row = el('div', `alert-row ${a.level} icon-row`);
+      const text = t(a.key, a.params?.place ? { ...a.params, place: t(String(a.params.place)) } : a.params);
+      row.append(svgIcon(a.level === 'critical' ? 'danger' : 'warn', 'ui-svg inline-svg'), el('span', '', text));
+      active.append(row);
     }
 
     const log = el('div', 'log-list');

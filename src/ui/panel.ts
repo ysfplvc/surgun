@@ -1,27 +1,71 @@
 import { TICKS_PER_DAY } from '../data/calendar';
+import { t } from '../i18n';
 import type { GameState } from '../sim/state';
 import { button, el } from './dom';
+import { svgIcon, type UiIconId } from './icons';
 
 export type PanelId = 'build' | 'jobs' | 'village' | 'economy' | 'progress' | 'alerts' | 'trade' | 'guide';
 
+const BOOK_TABS: { id: PanelId; icon: UiIconId; labelKey: string }[] = [
+  { id: 'build', icon: 'build', labelKey: 'nav.build' },
+  { id: 'jobs', icon: 'jobs', labelKey: 'nav.jobs' },
+  { id: 'village', icon: 'village', labelKey: 'nav.village' },
+  { id: 'economy', icon: 'economy', labelKey: 'nav.economy' },
+  { id: 'progress', icon: 'progress', labelKey: 'nav.progress' },
+  { id: 'alerts', icon: 'alerts', labelKey: 'nav.alerts' },
+];
+
 /**
- * Yan / alt panel tabanı (GDD 18).
- *  - Telefonda alttan açılan çekmece, masaüstünde sağa yaslanmış sütun (styles.css).
- *  - Aynı anda tek panel açıktır; açma/kapama App'te yönetilir.
- *  - İçerik yalnızca panel açıkken ve `key()` değişince yeniden çizilir
- *    (varsayılan: günde bir). Etkileşimden sonra `invalidate()` çağrılır.
+ * Açık Kitap (Parşömen Defteri) panel tabanı:
+ * - Ekran ortasında deri ciltli, cilt gölgeli ve çift sayfa düzenli parşömen kitap.
+ * - Sol kenardan taşan kırmızı kumaş sekmelerle diğer kitap bölümlerine tek dokunuşla geçilir.
+ * - Sağ kenardan taşan kırmızı kurdele ile kitap kapatılır.
  */
 export abstract class Panel {
-  readonly box = el('div', 'parchment-card side-panel');
-  protected readonly head = el('div', 'panel-head');
-  protected readonly body = el('div', 'panel-body');
+  readonly box = el('div', 'open-book side-panel');
+  protected readonly head = el('div', 'book-head');
+  protected readonly body = el('div', 'panel-body book-body');
+  private readonly tabButtons = new Map<PanelId, HTMLButtonElement>();
   private lastKey = '';
 
   constructor(root: HTMLElement, title: string, onClose: () => void) {
-    this.head.append(el('span', 'font-medieval', title), button('✕', onClose, 'btn btn-close'));
-    this.box.append(this.head, this.body);
+    const leftTabs = el('div', 'book-left-tabs');
+    for (const tab of BOOK_TABS) {
+      const label = t(tab.labelKey);
+      const b = button('', () => this.switchBookTab(tab.id, onClose), 'book-ribbon-tab', label);
+      b.dataset.tab = tab.id;
+      b.append(svgIcon(tab.icon));
+      this.tabButtons.set(tab.id, b);
+      leftTabs.append(b);
+    }
+
+    const closeRibbon = button('', onClose, 'book-close-ribbon btn-close', t('ui.close'));
+    closeRibbon.append(svgIcon('close'));
+
+    const sheet = el('div', 'book-sheet');
+    const titleEl = el('span', 'book-title font-medieval', title);
+    const mobileClose = button('', onClose, 'book-mobile-close btn-close', t('ui.close'));
+    mobileClose.append(svgIcon('close'));
+    this.head.append(titleEl, mobileClose);
+    sheet.append(this.head, this.body);
+
+    this.box.append(leftTabs, sheet, closeRibbon);
     this.box.hidden = true;
     root.append(this.box);
+  }
+
+  private switchBookTab(targetId: PanelId, onClose: () => void): void {
+    const navBtn = document.querySelector<HTMLButtonElement>(`.corner-nav .nav-btn[data-panel="${targetId}"]`);
+    if (navBtn) {
+      if (!navBtn.classList.contains('active')) navBtn.click();
+      return;
+    }
+    onClose();
+  }
+
+  private syncTabs(): void {
+    const active = document.querySelector<HTMLButtonElement>('.corner-nav .nav-btn.active')?.dataset.panel as PanelId | undefined;
+    for (const [id, b] of this.tabButtons) b.classList.toggle('active', id === active);
   }
 
   get isOpen(): boolean {
@@ -31,6 +75,10 @@ export abstract class Panel {
   setOpen(open: boolean): void {
     if (open === this.isOpen) return;
     this.box.hidden = !open;
+    if (open) {
+      this.syncTabs();
+      queueMicrotask(() => this.syncTabs());
+    }
     this.invalidate();
   }
 
@@ -43,7 +91,6 @@ export abstract class Panel {
     const key = this.key(state);
     if (key === this.lastKey) return;
     this.lastKey = key;
-    // Yeniden çizim kaydırmayı başa almasın (ör. takas listesinde + / −).
     const top = this.body.scrollTop;
     const boxTop = this.box.scrollTop;
     this.render(state);

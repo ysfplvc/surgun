@@ -6,38 +6,34 @@ import { TIER_KEYS } from '../data/progress';
 import { FOOD_IDS, MATERIAL_IDS, isFood, type ResourceId } from '../data/resources';
 import { TECHS } from '../data/tech';
 import { t } from '../i18n';
+import { buildingThumb } from '../render/building-thumbs';
 import type { GameState } from '../sim/state';
-import { BUILDING_ICONS, MATERIAL_ICONS, materialsText } from './build-menu';
+import { materialsText } from './build-menu';
 import { button, el } from './dom';
-import { FOOD_ICONS } from './economy-panel';
+import { resourceSvg, svgIcon } from './icons';
 import { Panel, section, segmented } from './panel';
 
 type Tab = 'tree' | 'buildings' | 'mechanics';
 
-/** Rehberdeki oyun bilgisi başlıkları (metinler `guide.m.<id>.title/body`). */
 const MECHANICS = ['start', 'seasons', 'food', 'pantry', 'heat', 'energy', 'wear', 'health', 'happiness', 'family', 'carry', 'trade', 'progress'] as const;
-
 const CATEGORY_ORDER: BuildCategory[] = ['housing', 'food', 'materials', 'crafts', 'storage', 'services'];
 
-/** Bir mal için tek satırlık bilgi: hangi bina, hangi tarifle. */
 interface Link {
   building: BuildingType;
-  /** Ek açıklama (tarif ya da ürün türü). */
   text: string;
 }
 
-export function resourceIcon(res: ResourceId): string {
-  return isFood(res) ? FOOD_ICONS[res] : MATERIAL_ICONS[res];
+export function resourceIcon(_res: ResourceId): string {
+  return '';
 }
 
 function recipeText(input: Partial<Record<ResourceId, number>> | undefined, output: Partial<Record<ResourceId, number>>): string {
   const side = (m: Partial<Record<ResourceId, number>>) =>
-    (Object.keys(m) as ResourceId[]).map((k) => `${resourceIcon(k)}${+(m[k] ?? 0).toFixed(2)}`).join(' ');
+    (Object.keys(m) as ResourceId[]).map((k) => `${+(m[k] ?? 0).toFixed(2)} ${t(`res.${k}`)}`).join(' + ');
   const out = side(output);
   return input && Object.keys(input).length ? `${side(input)} → ${out}` : out;
 }
 
-/** Malı üreten binalar (iş tarifleri, tarla ürünleri, otlak hayvanları). */
 export function sourcesOf(res: ResourceId): Link[] {
   const out: Link[] = [];
   for (const type of BUILDING_TYPES) {
@@ -57,7 +53,6 @@ export function sourcesOf(res: ResourceId): Link[] {
   return out;
 }
 
-/** Malı kullanan binalar (atölye girdisi, hayvan yemi). */
 export function usesOf(res: ResourceId): Link[] {
   const out: Link[] = [];
   for (const type of BUILDING_TYPES) {
@@ -73,7 +68,6 @@ export function usesOf(res: ResourceId): Link[] {
   return out;
 }
 
-/** Bina dışı kullanımlar: yemek, ısınma, eşya, inşaat. */
 function otherUses(res: ResourceId): string[] {
   const out: string[] = [];
   if (isFood(res)) out.push(t('guide.useEat'));
@@ -90,10 +84,6 @@ export interface GuidePanelActions {
   close(): void;
 }
 
-/**
- * Rehber (GDD 22.1, M11 aşama 6): üretim ağacı (mal nereden gelir, neye dönüşür),
- * bina sayfaları ve oyun bilgileri. Durumu değiştirmez; yalnızca veri tablolarını okur.
- */
 export class GuidePanel extends Panel {
   private tab: Tab = 'tree';
   private resource: ResourceId = 'bread';
@@ -104,7 +94,6 @@ export class GuidePanel extends Panel {
     super(root, t('guide.title'), () => actions.close());
   }
 
-  /** Rehberi bir binanın sayfasında açar (bina kartındaki 📖). */
   showBuilding(type: BuildingType): void {
     this.tab = 'buildings';
     this.building = type;
@@ -119,7 +108,6 @@ export class GuidePanel extends Panel {
     this.body.scrollTop = 0;
   }
 
-  /** İçerik oyun durumuna bağlı değil; yalnızca dokunuşla değişir. */
   protected override key(state: GameState): string {
     return `${this.tab}|${this.resource}|${this.building}|${this.openTopic}|${state.progress.tier}`;
   }
@@ -143,12 +131,16 @@ export class GuidePanel extends Panel {
   }
 
   private resChip(res: ResourceId, active = false): HTMLElement {
-    return button(`${resourceIcon(res)} ${t(`res.${res}`)}`, () => this.showResource(res), `btn guide-chip${active ? ' active' : ''}`);
+    const b = button('', () => this.showResource(res), `btn guide-chip icon-label-btn${active ? ' active' : ''}`);
+    b.append(resourceSvg(res, 'ui-svg cost-svg'), el('span', '', t(`res.${res}`)));
+    return b;
   }
 
   private buildingLink(type: BuildingType, text: string): HTMLElement {
     const row = button('', () => this.showBuilding(type), 'guide-link');
-    row.append(el('span', 'guide-link-name', `${BUILDING_ICONS[type]} ${t(BUILDINGS[type].nameKey)}`), el('span', 'guide-link-text', text));
+    const nameRow = el('span', 'guide-link-name icon-row');
+    nameRow.append(svgIcon('home', 'ui-svg cost-svg'), el('span', '', t(BUILDINGS[type].nameKey)));
+    row.append(nameRow, el('span', 'guide-link-text', text));
     return row;
   }
 
@@ -165,7 +157,9 @@ export class GuidePanel extends Panel {
     }
     const res = this.resource;
     const card = el('div', 'guide-card');
-    card.append(el('div', 'guide-card-title', `${resourceIcon(res)} ${t(`res.${res}`)}`));
+    const cardTitle = el('div', 'guide-card-title icon-row');
+    cardTitle.append(resourceSvg(res), el('span', '', t(`res.${res}`)));
+    card.append(cardTitle);
     const sources = sourcesOf(res);
     card.append(section(t('guide.from')));
     if (sources.length === 0) card.append(el('div', 'guide-hint', t(res === 'silver' ? 'guide.fromSilver' : 'guide.fromTrade')));
@@ -176,7 +170,6 @@ export class GuidePanel extends Panel {
     for (const u of uses) card.append(this.buildingLink(u.building, u.text));
     for (const o of other) card.append(el('div', 'guide-line', `• ${o}`));
     if (uses.length === 0 && other.length === 0) card.append(el('div', 'guide-hint', t('guide.toTrade')));
-    // Seçili malın kartı üstte (telefonda kaydırmadan görünsün), mal listesi altta.
     return [card, el('div', 'guide-hint', t('guide.treeHint')), ...chipsOut];
   }
 
@@ -188,7 +181,7 @@ export class GuidePanel extends Panel {
       const box = el('div', 'guide-chips');
       for (const type of BUILDING_TYPES) {
         if (BUILDINGS[type].category !== cat) continue;
-        box.append(button(`${BUILDING_ICONS[type]} ${t(BUILDINGS[type].nameKey)}`, () => this.showBuilding(type), 'btn guide-chip'));
+        box.append(button(t(BUILDINGS[type].nameKey), () => this.showBuilding(type), 'btn guide-chip'));
       }
       out.push(box);
     }
@@ -202,12 +195,30 @@ export class GuidePanel extends Panel {
       this.invalidate();
     }, 'btn');
     const card = el('div', 'guide-card');
-    card.append(el('div', 'guide-card-title', `${BUILDING_ICONS[type]} ${t(def.nameKey)}`), el('div', 'guide-text', t(`guide.b.${type}`)));
+
+    const hero = el('div', 'guide-building-hero');
+    const url = buildingThumb(type);
+    if (url) {
+      const img = document.createElement('img');
+      img.className = 'guide-building-thumb';
+      img.src = url;
+      img.alt = '';
+      img.draggable = false;
+      hero.append(img);
+    }
+    const heroText = el('div', 'guide-building-meta');
+    heroText.append(
+      el('div', 'guide-card-title', t(def.nameKey)),
+      el('div', 'guide-text', t(`guide.b.${type}`)),
+    );
+    hero.append(heroText);
+    card.append(hero);
+
     const facts: string[] = [];
     if (Object.keys(def.cost).length) facts.push(t('guide.cost', { list: materialsText(def.cost) }));
     facts.push(t('guide.size', { w: def.size.w, h: def.size.h }));
     const tier = def.tier ?? 0;
-    if (tier > 0) facts.push(t('guide.needsTier', { tier: t(TIER_KEYS[tier]!) }) + (state.progress.tier >= tier ? ' ✔' : ''));
+    if (tier > 0) facts.push(t('guide.needsTier', { tier: t(TIER_KEYS[tier]!) }) + (state.progress.tier >= tier ? ' (Tamam)' : ''));
     if (def.tech) facts.push(t('guide.needsTech', { tech: t(TECHS[def.tech].nameKey) }));
     if (def.upgrade) facts.push(t('guide.upgradeFrom', { from: t(BUILDINGS[def.upgrade.from].nameKey), list: materialsText(def.upgrade.cost) }));
     if (def.housing) facts.push(t('guide.housing', { n: def.housing.capacity }));
@@ -215,7 +226,7 @@ export class GuidePanel extends Panel {
     if (def.radius) facts.push(t('guide.radius', { n: def.radius }));
     if (def.job) facts.push(t('guide.job', { job: t(`job.${def.job}`), n: def.maxWorkers ?? 1 }));
     for (const f of facts) card.append(el('div', 'guide-line', `• ${f}`));
-    // Tarif: girdi ve çıktı mallarına dokununca üretim ağacı açılır.
+
     const job = def.job ? JOBS[def.job] : undefined;
     const ins = job ? ([...Object.keys(job.input ?? {}), ...Object.keys(job.altInput ?? {})] as ResourceId[]) : [];
     let outs = job ? (Object.keys(job.output) as ResourceId[]) : [];
@@ -244,13 +255,15 @@ export class GuidePanel extends Panel {
     const out: HTMLElement[] = [];
     for (const id of MECHANICS) {
       const open = this.openTopic === id;
-      out.push(
+      const box = el('div', `guide-topic${open ? ' open' : ''}`);
+      box.append(
         button(`${open ? '▾' : '▸'} ${t(`guide.m.${id}.title`)}`, () => {
           this.openTopic = open ? null : id;
           this.invalidate();
         }, `section-toggle${open ? ' open' : ''}`),
       );
-      if (open) out.push(el('div', 'guide-text', t(`guide.m.${id}.body`)));
+      if (open) box.append(el('div', 'guide-text', t(`guide.m.${id}.body`)));
+      out.push(box);
     }
     return out;
   }

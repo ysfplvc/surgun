@@ -1,5 +1,6 @@
 import { t } from '../i18n';
 import { button, el } from './dom';
+import { svgIcon, type UiIconId } from './icons';
 import type { PanelId } from './panel';
 
 export interface NavActions {
@@ -19,42 +20,78 @@ export const PANEL_SHORTCUTS: Record<PanelId, { code: string; key: string }> = {
   guide: { code: 'KeyH', key: 'H' },
 };
 
-const ITEMS: { id: PanelId; icon: string; label: string }[] = [
-  { id: 'build', icon: '🔨', label: 'nav.build' },
-  { id: 'jobs', icon: '👷', label: 'nav.jobs' },
-  { id: 'village', icon: '👪', label: 'nav.village' },
-  { id: 'economy', icon: '📊', label: 'nav.economy' },
-  { id: 'progress', icon: '🏰', label: 'nav.progress' },
-  { id: 'alerts', icon: '🔔', label: 'nav.alerts' },
+const RIGHT_BOTTOM_ITEMS: { id: PanelId; icon: UiIconId; label: string }[] = [
+  { id: 'progress', icon: 'progress', label: 'nav.progress' },
+  { id: 'economy', icon: 'economy', label: 'nav.economy' },
+  { id: 'village', icon: 'village', label: 'nav.village' },
+  { id: 'jobs', icon: 'jobs', label: 'nav.jobs' },
 ];
 
 /**
- * Alt gezinme çubuğu (GDD 18): telefonda ekranın altına yayılır, masaüstünde
- * ortada durur ve kısayolları ipucunda gösterir.
+ * Köşe gezinme madalyonları:
+ * - Sol alt: Sistem Menüsü (yanında kamera butonları).
+ * - Sağ üst (mevsim çarkının altı): Bildirimler.
+ * - Sağ alt: Üst sırada İnşa (çekiç), alt sırada Gelişme, Ekonomi, Köy ve en sağda İşler (çark).
  */
 export class NavBar {
-  private readonly bar = el('nav', 'hud-glass nav-bar');
+  private readonly host = el('nav', 'corner-nav');
   private readonly buttons = new Map<PanelId, HTMLButtonElement>();
   private readonly badge = el('span', 'nav-badge');
 
   constructor(root: HTMLElement, actions: NavActions) {
-    for (const item of ITEMS) {
+    // Sol alt: yalnızca Sistem Menüsü
+    const leftCluster = el('div', 'nav-cluster nav-cluster-left');
+    const menu = button('', () => actions.openMenu(), 'medallion-btn nav-btn', t('nav.shortcut', { label: t('nav.menu'), key: 'Esc' }));
+    menu.append(svgIcon('menu'));
+    leftCluster.append(menu);
+
+    // Sağ üst, mevsim çarkının altı: Bildirimler
+    const alertsSlot = el('div', 'nav-alerts-slot');
+    const alertsLabel = t('nav.alerts');
+    const alertsBtn = button('', () => actions.toggle('alerts'), 'medallion-btn nav-btn nav-alerts-btn', t('nav.shortcut', { label: alertsLabel, key: PANEL_SHORTCUTS.alerts.key }));
+    alertsBtn.dataset.panel = 'alerts';
+    alertsBtn.append(svgIcon('alerts'), this.badge);
+    this.buttons.set('alerts', alertsBtn);
+    alertsSlot.append(alertsBtn);
+
+    // Sağ alt: üst sırada İnşa (çekiç), alt sırada İşler (çark) en sağda
+    const rightCluster = el('div', 'nav-cluster nav-cluster-right');
+    const rightTop = el('div', 'nav-right-top');
+    const buildLabel = t('nav.build');
+    const buildBtn = button(
+      '',
+      () => actions.toggle('build'),
+      'medallion-btn nav-btn medallion-primary',
+      t('nav.shortcut', { label: buildLabel, key: PANEL_SHORTCUTS.build.key }),
+    );
+    buildBtn.dataset.panel = 'build';
+    buildBtn.append(svgIcon('build'), el('span', 'nav-tip', buildLabel));
+    this.buttons.set('build', buildBtn);
+    rightTop.append(buildBtn);
+
+    const rightBottom = el('div', 'nav-right-bottom');
+    for (const item of RIGHT_BOTTOM_ITEMS) {
       const label = t(item.label);
-      const b = button('', () => actions.toggle(item.id), 'nav-btn', t('nav.shortcut', { label, key: PANEL_SHORTCUTS[item.id].key }));
-      b.append(el('span', 'nav-icon', item.icon), el('span', 'nav-label', label));
-      if (item.id === 'alerts') b.append(this.badge);
+      const b = button(
+        '',
+        () => actions.toggle(item.id),
+        'medallion-btn nav-btn',
+        t('nav.shortcut', { label, key: PANEL_SHORTCUTS[item.id].key }),
+      );
+      b.dataset.panel = item.id;
+      b.append(svgIcon(item.icon), el('span', 'nav-tip', label));
       this.buttons.set(item.id, b);
-      this.bar.append(b);
+      rightBottom.append(b);
     }
-    const menu = button('', () => actions.openMenu(), 'nav-btn', t('nav.shortcut', { label: t('nav.menu'), key: 'Esc' }));
-    menu.append(el('span', 'nav-icon', '☰'), el('span', 'nav-label', t('nav.menu')));
-    this.bar.append(menu);
+
+    rightCluster.append(rightTop, rightBottom);
     this.badge.hidden = true;
-    root.append(this.bar);
+    this.host.append(leftCluster, alertsSlot, rightCluster);
+    root.append(this.host);
   }
 
   setVisible(visible: boolean): void {
-    this.bar.hidden = !visible;
+    this.host.hidden = !visible;
   }
 
   /** Öğreticinin gösterdiği düğme parlar. */

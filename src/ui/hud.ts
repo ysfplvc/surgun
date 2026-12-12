@@ -1,14 +1,13 @@
-import { SEASONS } from '../data/calendar';
+import { SEASONS, TICKS_PER_DAY } from '../data/calendar';
 import { t } from '../i18n';
 import { dateFromTick, monthDef } from '../sim/calendar';
-import { ageOf, averageHealth, foodMonthsLeft, totalFood } from '../sim/queries';
+import { foodMonthsLeft, totalFood } from '../sim/queries';
 import { averageHappiness } from '../sim/systems/happiness';
-import { TICKS_PER_DAY } from '../data/calendar';
 import { FAST_SPEEDS, SPEEDS, type GameState, type Speed } from '../sim/state';
-import { storageUse } from '../sim/storage';
 import type { Alert } from '../sim/forecast';
 import { loadCameraMode } from '../render/camera-config';
 import { button, el } from './dom';
+import { svgIcon, type UiIconId } from './icons';
 import type { PanelId } from './panel';
 
 export interface HudActions {
@@ -19,97 +18,152 @@ export interface HudActions {
   openPanel(panel: PanelId): void;
 }
 
+const SEASON_ORDER = ['spring', 'summer', 'autumn', 'winter'] as const;
+
+/** Dört mevsim dilimli, gerçek zamanlı dönen pirinç ibreli SVG mevsim çarkı. */
+function createSeasonWheel(): { wrap: HTMLElement; needle: SVGGElement } {
+  const ns = 'http://www.w3.org/2000/svg';
+  const wrap = el('div', 'season-wheel');
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 48 48');
+  svg.setAttribute('aria-hidden', 'true');
+
+  const slices: [string, string][] = [
+    ['M24 24 L24 4 A20 20 0 0 1 44 24 Z', '#5b9e46'], // ilkbahar
+    ['M24 24 L44 24 A20 20 0 0 1 24 44 Z', '#d99b26'], // yaz
+    ['M24 24 L24 44 A20 20 0 0 1 4 24 Z', '#bd4f24'],  // sonbahar
+    ['M24 24 L4 24 A20 20 0 0 1 24 4 Z', '#74a3bd'],   // kış
+  ];
+  for (const [d, fill] of slices) {
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', d);
+    path.setAttribute('fill', fill);
+    svg.append(path);
+  }
+
+  const outer = document.createElementNS(ns, 'circle');
+  outer.setAttribute('cx', '24');
+  outer.setAttribute('cy', '24');
+  outer.setAttribute('r', '20');
+  outer.setAttribute('fill', 'none');
+  outer.setAttribute('stroke', '#f3d27a');
+  outer.setAttribute('stroke-width', '3');
+  svg.append(outer);
+
+  const cross = document.createElementNS(ns, 'path');
+  cross.setAttribute('d', 'M24 4 V44 M4 24 H44');
+  cross.setAttribute('stroke', 'rgba(42, 22, 8, 0.55)');
+  cross.setAttribute('stroke-width', '1.2');
+  svg.append(cross);
+
+  const needle = document.createElementNS(ns, 'g');
+  const arrow = document.createElementNS(ns, 'polygon');
+  arrow.setAttribute('points', '24,6 27.5,24 24,28 20.5,24');
+  arrow.setAttribute('fill', '#fff4cc');
+  arrow.setAttribute('stroke', '#4d2b0c');
+  arrow.setAttribute('stroke-width', '1.1');
+  needle.append(arrow);
+
+  const hub = document.createElementNS(ns, 'circle');
+  hub.setAttribute('cx', '24');
+  hub.setAttribute('cy', '24');
+  hub.setAttribute('r', '4');
+  hub.setAttribute('fill', '#e3ac42');
+  hub.setAttribute('stroke', '#4d2b0c');
+  hub.setAttribute('stroke-width', '1.2');
+  svg.append(needle, hub);
+
+  wrap.append(svg);
+  return { wrap, needle };
+}
 
 /**
- * Üst çubuk (tarih, mevsim, hız) ve kamera düğmeleri.
- * Sadece metin değiştiğinde DOM'a dokunur; her karede çağrılması ucuzdur.
+ * Townsmen köşe HUD'ı:
+ * - Sol üst: nüfus, yiyecek, yakacak, mutluluk şeridi (ve varsa tüccar).
+ * - Sağ üst: yıl/tarih ve dairesel mevsim çarkı.
+ * - Sol alt: menünün üstünde hız madalyonu, yanında kamera hareket butonları.
  */
 export class Hud {
-  private readonly icon = el('span', 'icon');
+  private readonly wheel = createSeasonWheel();
   private readonly year = el('span', 'year');
   private readonly date = el('span', 'date');
-  private readonly progressBar = el('div');
-  private readonly speedButtons = new Map<Speed, HTMLButtonElement>();
-  private readonly fastButton = el('button', 'btn', `${FAST_SPEEDS[0]}x`);
+  private readonly speedBtn = button('', () => this.cycleSpeed(), 'medallion-btn speed-medallion');
+  private readonly speedGlyph = el('span', 'medallion-glyph');
+  private readonly speedTag = el('span', 'medallion-tag', '1x');
   private shownSpeed: Speed = 1;
   private lastDateText = '';
   private readonly rotateButtons: HTMLButtonElement[] = [];
+  private readonly banner: HTMLButtonElement;
+  private readonly bannerText = el('span');
+  private readonly resourceBar = el('div', 'hud-strip resource-bar');
+  private readonly logBox = el('div', 'hud-glass log-box');
+  private readonly chips = new Map<string, { box: HTMLElement; value: HTMLElement }>();
+  private lastLogTick = -1;
 
-  constructor(root: HTMLElement, actions: HudActions) {
-    this.actions = actions;
-    const top = el('div', 'top-bar');
+  constructor(root: HTMLElement, private readonly actions: HudActions) {
+    // Sol üst: kaynak şeridi
+    const topLeft = el('div', 'hud-top-left');
+    topLeft.append(this.resourceBar);
 
-    const pill = el('div', 'hud-glass date-pill');
-    const textCol = el('div');
-    const line = el('div');
-    line.append(this.year, el('span', 'sep', '•'), this.date);
-    const progress = el('div', 'progress');
-    progress.append(this.progressBar);
-    textCol.append(line, progress);
-    pill.append(this.icon, textCol);
+    // Sağ üst: yıl, tarih ve mevsim çarkı
+    const topRight = el('div', 'hud-top-right');
+    const seasonBox = el('div', 'season-cluster');
+    const dateBadge = el('div', 'hud-strip date-pill');
+    dateBadge.append(this.year, el('span', 'sep', '•'), this.date);
+    seasonBox.append(dateBadge, this.wheel.wrap);
+    topRight.append(seasonBox);
 
-    const speeds = el('div', 'hud-glass speed-group');
-    for (const speed of SPEEDS) {
-      if (FAST_SPEEDS.includes(speed)) continue;
-      const btn = el('button', 'btn', speed === 0 ? '⏸' : `${speed}x`);
-      btn.title = speed === 0 ? t('hud.pause') : t('hud.speed', { speed });
-      btn.addEventListener('click', () => actions.setSpeed(speed));
-      this.speedButtons.set(speed, btn);
-      speeds.append(btn);
-    }
-    // 8x / 16x tek düğmede: dokundukça sıradaki deneme hızına geçer (telefonda yer dar).
-    this.fastButton.title = t('hud.fast');
-    this.fastButton.addEventListener('click', () => {
-      const i = FAST_SPEEDS.indexOf(this.shownSpeed);
-      actions.setSpeed(FAST_SPEEDS[(i + 1) % FAST_SPEEDS.length]!);
-    });
-    speeds.append(this.fastButton);
+    // Sol üst (kaynak şeridinin altında): kritik uyarı şeridi
+    this.banner = button('', () => actions.openPanel('alerts'), 'alert-banner');
+    this.banner.append(svgIcon('danger', 'ui-svg inline-svg'), this.bannerText);
+    this.banner.hidden = true;
 
-    top.append(pill, speeds);
+    // Sol alt üst sıra: hız madalyonu
+    const speedWrap = el('div', 'corner-left-speed');
+    this.speedBtn.title = t('hud.fast');
+    this.speedGlyph.append(svgIcon('play'));
+    this.speedBtn.append(this.speedGlyph, this.speedTag);
+    speedWrap.append(this.speedBtn);
 
-    const cam = el('div', 'hud-glass camera-controls');
-    const camButtons: [string, string, () => void][] = [
-      ['↺', t('camera.rotateLeft'), () => actions.rotateCamera(-1)],
-      ['↻', t('camera.rotateRight'), () => actions.rotateCamera(1)],
-      ['+', t('camera.zoomIn'), () => actions.zoomCamera(0.8)],
-      ['−', t('camera.zoomOut'), () => actions.zoomCamera(1.25)],
-      ['⌂', t('camera.reset'), () => actions.resetCamera()],
+    // Sol alt sıra (menünün yanında, eski bildirim yerinde): kamera hareket butonları
+    const cam = el('div', 'camera-controls');
+    const camButtons: [UiIconId, string, () => void, boolean][] = [
+      ['rotL', t('camera.rotateLeft'), () => actions.rotateCamera(-1), true],
+      ['rotR', t('camera.rotateRight'), () => actions.rotateCamera(1), true],
+      ['plus', t('camera.zoomIn'), () => actions.zoomCamera(0.8), false],
+      ['minus', t('camera.zoomOut'), () => actions.zoomCamera(1.25), false],
+      ['home', t('camera.reset'), () => actions.resetCamera(), false],
     ];
-    for (const [label, title, onClick] of camButtons) {
-      const btn = el('button', 'btn', label);
-      btn.title = title;
-      btn.addEventListener('click', onClick);
-      if (label === '↺' || label === '↻') this.rotateButtons.push(btn);
+    for (const [iconId, title, onClick, isRot] of camButtons) {
+      const btn = button('', onClick, 'cam-pill-btn', title);
+      btn.append(svgIcon(iconId));
+      if (isRot) this.rotateButtons.push(btn);
       cam.append(btn);
     }
     this.setCameraRotation(loadCameraMode() !== 'fixed');
 
-    this.banner = button('', () => actions.openPanel('alerts'), 'alert-banner');
-    this.banner.hidden = true;
-    root.append(top, this.resourceBar, this.banner, cam, this.logBox);
+    root.append(topLeft, topRight, this.banner, speedWrap, cam, this.logBox);
   }
 
-  private readonly banner: HTMLButtonElement;
+  private cycleSpeed(): void {
+    const order: Speed[] = [0, ...SPEEDS.filter((s) => s > 0 && !FAST_SPEEDS.includes(s)), FAST_SPEEDS[0]!];
+    const idx = order.indexOf(this.shownSpeed);
+    const next = idx >= 0 ? order[(idx + 1) % order.length]! : 1;
+    this.actions.setSpeed(next);
+  }
 
   /** Kamera döndürme düğmeleri yalnızca döndürme açıkken görünür (Ayarlar → Kamera). */
   setCameraRotation(on: boolean): void {
     for (const b of this.rotateButtons) b.hidden = !on;
   }
 
-  private readonly actions: HudActions;
-
   /** Kritik uyarı şeridi: ilk kritik uyarı ve toplam sayısı. */
   setAlerts(alerts: readonly Alert[]): void {
     const critical = alerts.filter((a) => a.level === 'critical');
     const first = critical[0];
     this.banner.hidden = !first;
-    if (first) this.banner.textContent = `⛔ ${t(first.key, first.params)}${critical.length > 1 ? ` (+${critical.length - 1})` : ''}`;
+    if (first) this.bannerText.textContent = `${t(first.key, first.params)}${critical.length > 1 ? ` (+${critical.length - 1})` : ''}`;
   }
-
-  private readonly resourceBar = el('div', 'resource-bar');
-  private readonly logBox = el('div', 'hud-glass log-box');
-  private readonly chips = new Map<string, { box: HTMLElement; value: HTMLElement; sub: HTMLElement }>();
-  private lastLogTick = -1;
 
   /** Yeni oyun / kayıt yüklemede günlüğün yeniden çizilmesi için. */
   reset(): void {
@@ -117,83 +171,45 @@ export class Hud {
     this.lastDateText = '';
   }
 
-  private chip(id: string, icon: string, label: string, panel: PanelId): { box: HTMLElement; value: HTMLElement; sub: HTMLElement } {
+  private chip(id: string, iconId: UiIconId, label: string, panel: PanelId): { box: HTMLElement; value: HTMLElement } {
     let c = this.chips.get(id);
     if (!c) {
-      const box = button('', () => this.actions.openPanel(panel), 'hud-glass chip');
+      const box = button('', () => this.actions.openPanel(panel), 'chip');
       const value = el('span', 'chip-value');
-      const sub = el('span', 'chip-sub');
-      const text = el('div');
-      text.append(el('span', 'chip-label', label), value, sub);
       box.title = label;
-      box.append(el('span', 'chip-icon', icon), text);
+      box.append(svgIcon(iconId, 'ui-svg chip-svg'), value);
       this.resourceBar.append(box);
-      c = { box, value, sub };
+      c = { box, value };
       this.chips.set(id, c);
     }
     return c;
   }
 
   private updateResources(state: GameState): void {
-    let children = 0;
-    let adults = 0;
-    let elders = 0;
-    for (const c of state.citizens) {
-      const a = ageOf(state, c);
-      if (a < 16) children++;
-      else if (a < 55) adults++;
-      else elders++;
-    }
-    const pop = this.chip('pop', '👪', t('hud.population'), 'village');
+    const pop = this.chip('pop', 'pop', t('hud.population'), 'village');
     pop.value.textContent = String(state.citizens.length);
-    pop.sub.textContent = t('hud.populationDetail', { children, adults, elders });
 
-    const food = this.chip('food', '🌾', t('hud.food'), 'economy');
+    const food = this.chip('food', 'food', t('hud.food'), 'economy');
     food.value.textContent = Math.round(totalFood(state)).toLocaleString('tr-TR');
     const months = foodMonthsLeft(state);
-    food.sub.textContent = t('hud.foodMonths', { months: Number.isFinite(months) ? months.toFixed(1) : '∞' });
+    food.value.classList.toggle('warn', Number.isFinite(months) && months < 1.5);
 
-    const wood = this.chip('wood', '🔥', t('hud.firewood'), 'economy');
+    const wood = this.chip('wood', 'fire', t('hud.firewood'), 'economy');
     wood.value.textContent = Math.round(state.resources.firewood).toLocaleString('tr-TR');
-    wood.sub.textContent = `${t('hud.logs')} ${Math.round(state.resources.logs)} · ${t('hud.stone')} ${Math.round(state.resources.stone)}`;
-
-    const use = storageUse(state);
-    const capacity = use.capacity.general + use.capacity.food + use.capacity.goods;
-    const store = this.chip('storage', '📦', t('hud.storage'), 'economy');
-    const full = capacity > 0 ? (use.food + use.goods) / capacity : 1;
-    store.value.textContent = `%${Math.min(999, Math.round(full * 100))}`;
-    store.sub.textContent = t('hud.storageDetail', {
-      food: Math.round(use.food),
-      goods: Math.round(use.goods),
-      free: Math.round(Math.max(0, capacity - use.food - use.goods)),
-    });
-    store.value.classList.toggle('warn', full >= 0.95);
-
-    const noTools = state.citizens.filter((c) => c.jobBuildingId !== null && c.tool <= 0).length;
-    const noClothes = state.citizens.filter((c) => c.clothes <= 0).length;
-    const goods = this.chip('goods', '🔨', `${t('hud.tools')} / ${t('hud.clothes')}`, 'economy');
-    goods.value.textContent = `${Math.floor(state.resources.tools)} / ${Math.floor(state.resources.clothes)}`;
-    goods.sub.textContent = t('hud.goodsDetail', { tools: noTools, clothes: noClothes });
-    goods.value.classList.toggle('warn', noTools + noClothes > 0);
-
-    const health = this.chip('health', '❤️', t('hud.health'), 'village');
-    health.value.textContent = `%${Math.round(averageHealth(state))}`;
-    health.sub.textContent = '';
+    wood.value.classList.toggle('warn', state.resources.firewood < 15);
 
     const sick = state.citizens.filter((c) => c.illness).length;
     const mood = averageHappiness(state);
-    const happy = this.chip('happy', mood >= 60 ? '😊' : mood >= 40 ? '😐' : '😞', t('hud.happiness'), 'village');
+    const happy = this.chip('happy', 'mood', t('hud.happiness'), 'village');
     happy.value.textContent = `%${Math.round(mood)}`;
-    happy.sub.textContent = sick > 0 ? t('hud.happinessDetail', { sick }) : '';
     happy.value.classList.toggle('warn', mood < 40 || sick >= 3);
 
-    // Tüccar köydeyken görünür; dokununca takas paneli açılır.
     const m = state.merchant;
-    const merchant = this.chip('merchant', '⚖️', t('nav.trade'), 'trade');
+    const merchant = this.chip('merchant', 'trade', t('nav.trade'), 'trade');
     merchant.box.hidden = !m;
     if (m) {
-      merchant.value.textContent = t(`merchant.${m.kind}`);
-      merchant.sub.textContent = t('trade.leaves', { days: Math.max(0, Math.ceil((m.leavesTick - state.tick) / TICKS_PER_DAY)) });
+      const days = Math.max(0, Math.ceil((m.leavesTick - state.tick) / TICKS_PER_DAY));
+      merchant.value.textContent = `${days}g`;
       merchant.value.classList.toggle('warn', m.plague);
     }
   }
@@ -203,7 +219,7 @@ export class Hud {
     if (!last || last.tick === this.lastLogTick) return;
     this.lastLogTick = last.tick;
     this.logBox.replaceChildren(
-      ...state.log.slice(-5).reverse().map((entry) => {
+      ...state.log.slice(-4).reverse().map((entry) => {
         const d = dateFromTick(entry.tick);
         const row = el('div', `log-row ${entry.severity}`);
         row.append(
@@ -226,16 +242,17 @@ export class Hud {
       this.date.textContent = dateText;
       this.year.textContent = t('hud.year', { year: d.year });
       const season = SEASONS[d.season];
-      this.icon.textContent = season.icon;
-      this.icon.title = t(season.nameKey);
-      this.progressBar.style.width = `${(d.seasonProgress * 100).toFixed(1)}%`;
+      this.wheel.wrap.title = t(season.nameKey);
+      const idx = Math.max(0, SEASON_ORDER.indexOf(d.season as (typeof SEASON_ORDER)[number]));
+      const angle = (idx + d.seasonProgress) * 90;
+      this.wheel.needle.setAttribute('transform', `rotate(${angle.toFixed(1)} 24 24)`);
     }
-    for (const [s, btn] of this.speedButtons) btn.classList.toggle('active', s === speed);
     if (speed !== this.shownSpeed) {
       this.shownSpeed = speed;
-      const fast = FAST_SPEEDS.includes(speed);
-      this.fastButton.classList.toggle('active', fast);
-      this.fastButton.textContent = `${fast ? speed : FAST_SPEEDS[0]}x`;
+      this.speedBtn.classList.toggle('paused', speed === 0);
+      this.speedBtn.classList.toggle('active', speed > 1);
+      this.speedGlyph.replaceChildren(svgIcon(speed === 0 ? 'pause' : speed > 1 ? 'fast' : 'play'));
+      this.speedTag.textContent = speed === 0 ? '0x' : `${speed}x`;
     }
   }
 }

@@ -7,16 +7,15 @@ import { CAMERA_MODES, type CameraMode } from '../render/camera-config';
 import { QUALITIES, type Quality } from '../render/quality';
 import { AUTO_SLOTS, MANUAL_SLOTS, type SaveMeta, type SlotId } from '../save/storage';
 import { button, el } from './dom';
+import { svgIcon } from './icons';
 import { setTutorialEnabledForNewGames, tutorialEnabledForNewGames } from './tutorial';
 
 const MAP_SIZE_KEY = 'surgun.mapSize';
 
-/** Oyuncunun en son seçtiği harita boyutu (yeni oyun menüsü). */
 export function storedMapSize(): MapSizeId {
   return localStorage.getItem(MAP_SIZE_KEY) === 'large' ? 'large' : 'normal';
 }
 
-/** Ekranı kaplayan menü katmanı. */
 abstract class Overlay {
   protected readonly root = el('div', 'overlay');
   protected readonly card = el('div', 'parchment-card overlay-card');
@@ -34,6 +33,16 @@ abstract class Overlay {
   close(): void {
     this.root.hidden = true;
   }
+}
+
+function modalHead(titleEl: HTMLElement, onClose: () => void): HTMLElement {
+  const head = el('div', 'panel-head');
+  const wrap = el('span', 'panel-title-wrap');
+  wrap.append(svgIcon('star', 'ui-svg inline-svg panel-crest-svg'), titleEl);
+  const closeBtn = button('', onClose, 'btn btn-close', t('ui.close'));
+  closeBtn.append(svgIcon('close'));
+  head.append(wrap, closeBtn);
+  return head;
 }
 
 function saveLine(meta: SaveMeta): string {
@@ -56,12 +65,9 @@ function slotName(slot: SlotId): string {
   return slot.startsWith('auto') ? t('save.autoSlot', { n: n ?? '' }) : t('save.manualSlot', { n: n ?? '' });
 }
 
-// ---------- Ana menü ----------
-
 export interface MainMenuActions {
   continueLatest(): void;
   newGame(difficulty: Difficulty, mapSize: MapSizeId): void;
-  /** Harita boyutu seçilince menünün arkasındaki vadi o boyutta yeniden çizilir. */
   previewMapSize(mapSize: MapSizeId): void;
   openLoad(): void;
   importFile(file: File): void;
@@ -72,7 +78,6 @@ export class MainMenu extends Overlay {
   private readonly continueBtn: HTMLButtonElement;
   private readonly mainButtons = el('div', 'menu-buttons');
   private readonly difficultyBox = el('div', 'menu-buttons');
-  /** Yeni oyunun harita boyutu (son seçim tarayıcıda hatırlanır). */
   private mapSize: MapSizeId = storedMapSize();
 
   constructor(host: HTMLElement, actions: MainMenuActions) {
@@ -102,7 +107,6 @@ export class MainMenu extends Overlay {
       fileInput,
     );
 
-    // Harita boyutu: iki seçenek yan yana.
     this.difficultyBox.append(el('div', 'panel-section', t('menu.mapSize')));
     const sizeRow = el('div', 'map-size-row');
     const sizeBtns = (Object.keys(MAP_SIZES) as MapSizeId[]).map((id) => {
@@ -155,10 +159,9 @@ export class MainMenu extends Overlay {
   private showDifficulty(show: boolean): void {
     this.mainButtons.hidden = show;
     this.difficultyBox.hidden = !show;
+    this.root.classList.toggle('in-difficulty', show);
   }
 }
-
-// ---------- Oyun içi menü ----------
 
 export interface GameMenuActions {
   save(): void;
@@ -170,7 +173,6 @@ export interface GameMenuActions {
   restartTutorial(): void;
   mainMenu(): void;
   resume(): void;
-  /** Rehberi açar (M11 aşama 6). */
   openGuide(): void;
 }
 
@@ -179,6 +181,7 @@ export class GameMenu extends Overlay {
 
   constructor(host: HTMLElement, actions: GameMenuActions) {
     super(host);
+    this.root.classList.add('game-menu-overlay');
     const fileInput = el('input');
     fileInput.type = 'file';
     fileInput.accept = '.surgun,.json,application/json,application/gzip';
@@ -189,21 +192,40 @@ export class GameMenu extends Overlay {
       fileInput.value = '';
     });
     this.stewardBtn = button('', () => actions.toggleSteward(), 'btn btn-lg btn-wide');
-    const head = el('div', 'panel-head');
-    head.append(el('span', 'font-medieval', t('ui.menu')), button('✕', () => actions.resume(), 'btn'));
+    const head = modalHead(el('span', 'font-medieval', t('ui.menu')), () => actions.resume());
+
+    const savePair = el('div', 'menu-pair');
+    savePair.append(
+      button(t('menu.save'), () => actions.save(), 'btn btn-lg'),
+      button(t('menu.load'), () => actions.load(), 'btn btn-lg'),
+    );
+
+    const filePair = el('div', 'menu-pair');
+    filePair.append(
+      button(t('menu.exportFile'), () => actions.exportFile(), 'btn'),
+      button(t('menu.importFile'), () => fileInput.click(), 'btn'),
+    );
+
+    const guideBtn = button('', () => actions.openGuide(), 'btn btn-lg icon-label-btn');
+    guideBtn.append(svgIcon('book', 'ui-svg inline-svg'), el('span', '', t('menu.guide')));
+    const extraPair = el('div', 'menu-pair');
+    extraPair.append(guideBtn, button(t('menu.settings'), () => actions.openSettings(), 'btn btn-lg'));
+
+    const bottomPair = el('div', 'menu-pair');
+    bottomPair.append(
+      button(t('menu.tutorialRestart'), () => actions.restartTutorial(), 'btn'),
+      button(t('menu.mainMenu'), () => actions.mainMenu(), 'btn btn-danger'),
+    );
+
     const list = el('div', 'menu-buttons');
     list.append(
-      button(t('menu.resume'), () => actions.resume(), 'btn btn-lg btn-wide'),
-      button(t('menu.save'), () => actions.save(), 'btn btn-lg btn-wide'),
-      button(t('menu.load'), () => actions.load(), 'btn btn-lg btn-wide'),
-      button(t('menu.exportFile'), () => actions.exportFile(), 'btn btn-lg btn-wide'),
-      button(t('menu.importFile'), () => fileInput.click(), 'btn btn-lg btn-wide'),
+      button(t('menu.resume'), () => actions.resume(), 'btn btn-lg btn-wide btn-ok'),
+      savePair,
+      filePair,
       this.stewardBtn,
       el('p', 'menu-hint', t('menu.stewardHint')),
-      button(`📖 ${t('menu.guide')}`, () => actions.openGuide(), 'btn btn-lg btn-wide'),
-      button(t('menu.settings'), () => actions.openSettings(), 'btn btn-lg btn-wide'),
-      button(t('menu.tutorialRestart'), () => actions.restartTutorial(), 'btn btn-lg btn-wide'),
-      button(t('menu.mainMenu'), () => actions.mainMenu(), 'btn btn-lg btn-wide'),
+      extraPair,
+      bottomPair,
       fileInput,
     );
     this.card.append(head, list);
@@ -215,8 +237,6 @@ export class GameMenu extends Overlay {
     this.root.hidden = false;
   }
 }
-
-// ---------- Ayarlar ----------
 
 export interface SettingsActions {
   audio(): AudioSettings;
@@ -230,16 +250,13 @@ export interface SettingsActions {
   back(): void;
 }
 
-/** Ses seviyeleri ve grafik kalitesi (M7). Ana menüden ve oyun menüsünden açılır. */
 export class SettingsPanel extends Overlay {
   private readonly body = el('div', 'menu-buttons');
 
   constructor(host: HTMLElement, private readonly actions: SettingsActions) {
     super(host);
     this.root.classList.add('top');
-    const head = el('div', 'panel-head');
-    head.append(el('span', 'font-medieval', t('settings.title')), button('✕', () => actions.back(), 'btn'));
-    this.card.append(head, this.body);
+    this.card.append(modalHead(el('span', 'font-medieval', t('settings.title')), () => actions.back()), this.body);
   }
 
   open(): void {
@@ -319,8 +336,6 @@ export class SettingsPanel extends Overlay {
   }
 }
 
-// ---------- Kayıt yuvaları ----------
-
 export interface SavePanelActions {
   saveTo(slot: SlotId): void;
   loadFrom(slot: SlotId): void;
@@ -335,10 +350,8 @@ export class SavePanel extends Overlay {
 
   constructor(host: HTMLElement, private readonly actions: SavePanelActions) {
     super(host);
-    this.root.classList.add('top');
-    const head = el('div', 'panel-head');
-    head.append(this.title, button('✕', () => actions.back(), 'btn'));
-    this.card.append(head, this.list);
+    this.root.classList.add('top', 'save-overlay');
+    this.card.append(modalHead(this.title, () => actions.back()), this.list);
   }
 
   open(mode: 'save' | 'load', saves: SaveMeta[]): void {
@@ -381,15 +394,15 @@ export class SavePanel extends Overlay {
       } else {
         buttons.append(button(t('save.loadThis'), () => this.actions.loadFrom(slot), 'btn'));
         const delKey = `del:${slot}`;
-        buttons.append(
-          button(this.armed === delKey ? t('save.deleteConfirm') : '🗑', () => {
-            if (this.armed === delKey) this.actions.remove(slot);
-            else {
-              this.armed = delKey;
-              this.render(mode, saves);
-            }
-          }, 'btn btn-danger', t('save.delete')),
-        );
+        const delBtn = button(this.armed === delKey ? t('save.deleteConfirm') : '', () => {
+          if (this.armed === delKey) this.actions.remove(slot);
+          else {
+            this.armed = delKey;
+            this.render(mode, saves);
+          }
+        }, 'btn btn-danger icon-btn', t('save.delete'));
+        if (this.armed !== delKey) delBtn.append(svgIcon('trash', 'ui-svg inline-svg'));
+        buttons.append(delBtn);
       }
       row.append(thumb, info, buttons);
       this.list.append(row);

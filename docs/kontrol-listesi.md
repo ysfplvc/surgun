@@ -28,9 +28,10 @@ Yayındaki oyunu (https://ysfplvc.github.io/surgun/) denerken bakılacaklar. Kut
 - [x] **12.** Normal harita eskisi gibi (aynı boyut ve görünüm).
 - [x] **13.** Haritanın kenarına gidince ormanlı etekler ve arkada karlı dağlar görünüyor; kameraya yakın taraftaki dağ vadiyi fazla örtmüyor.
   - Not (2026-12-10): Böyle, tamam.
-- [ ] **14.** Nehir haritadan dağlar arasındaki bir boğazdan çıkıyor.
+- [x] **14.** Nehir haritadan dağlar arasındaki bir boğazdan çıkıyor.
   - Sorun (2026-12-10): Harita içi ve dışı farklı renk tonunda.
   - Düzeltme (2026-12-10): Harita dışındaki zemin içeriyle aynı yeşillere boyanıyor, kenardan dışarı yumuşak geçiyor; eriyen kar da içeride ve dışarıda benzer görünüyor. Denemeni bekliyor.
+  - Sonuç (2026-12-11): Harita dışı rengi tamam.
 - [x] **15.** Kışın dağlar ve etekler karla kaplanıyor; ilkbaharda kar eriyor.
 - [x] **16.** Telefonda büyük haritada kare hızı (FPS göstergesi) kabul edilebilir.
 
@@ -75,6 +76,7 @@ Yayındaki oyunu (https://ysfplvc.github.io/surgun/) denerken bakılacaklar. Kut
 - [ ] **31.** **Avcı kotası:** Avcılar sürüleri bitirmiyor; uzun oyunda (20+ yıl) ormanda sürüler kalıyor, avcı kartında yakındaki av sıfıra inmiyor. Yarıdan az kalan sürüye avcı yürümüyor.
   - Sorun (2026-12-10): Avlanma görünmüyor, depo kendiliğinden doluyor; avcı eti ve deriyi kulübeye getirmiyor.
   - Düzeltme (2026-12-10): Avcı sürünün yanında çömelip avlanıyor, sonra çuvalla kulübeye dönüyor. Kulübeden depoya taşımayı avcı ya da depocu yapar. Denemeni bekliyor.
+  - Sorun (2026-12-11): Avcı hayvanın yanına gidiyor ama görsel olarak av yok: ok atma, hayvanın ölmesi ve kesip etini çıkarma hareketi eksik. Planlanmadı.
 - [x] **32.** **Orman yenilenmesi:** Kesilen orman ormancısız da 10–15 yılda geri geliyor. İlkbaharda orman kenarındaki boşluklarda kendiliğinden fidan çıkıyor; açık çayır ve patikalar ormana dönmüyor.
 - [ ] **33.** **Okul takvimi:** Okul varken çocuklar kışın her gün, ilkbahar ve sonbaharda günlerin yarısında okula yürüyor ("Okula gidiyor", "Okulda"); yazın okula gitmiyor.
   - Açıklama (2026-12-10): Köyde okul var ama giden çocuk yok; kartta eğitim görünüyor, çocuk başka iş yapıyor. İstenen: okul çağı boyunca okula devam; okul binasında öğrenci listesi.
@@ -84,56 +86,57 @@ Yayındaki oyunu (https://ysfplvc.github.io/surgun/) denerken bakılacaklar. Kut
   - Düzeltme 3 (2026-12-11): Okul dönemi 1 Kasım – 30 Nisan, her gün; Mayıs–Ekim tatil (öğrenci listesinde "okul tatilde" yazar). Denemeni bekliyor.
   - Sorun (2026-12-11): "Okul tatilde" doğru; ama öğrenciler "okula uzak" diye gitmiyor. Uzaklık sınırı olmasın: bir köyde bir okul, bütün çocuklar oraya gider.
   - Düzeltme (2026-12-11): Okulda uzaklık ve sayı sınırı kalktı: öğretmeni olan okul köyün bütün okul çağı çocuklarını alıyor. Denemeni bekliyor.
-- [ ] **34.** **Çocuk yardımı:** Okulda olmayan 5–9 yaş çocuklar inşaata ve taşımaya yardım ediyor (el arabasız, küçük yükle). 10–14 yaş "Genç" olarak mesleğe atanabiliyor; 15 yaşında evlenebiliyor.
+- [x] **34.** **Çocuk yardımı:** Okulda olmayan 5–9 yaş çocuklar inşaata ve taşımaya yardım ediyor (el arabasız, küçük yükle). 10–14 yaş "Genç" olarak mesleğe atanabiliyor; 15 yaşında evlenebiliyor.
   - Not (2026-12-10): Hiçbir çocukta "okula gidiyor" eylemi yok.
   - Düzeltme (2026-12-10): 33. maddedeki okul düzeltmesiyle birlikte. Evi okula uzak olan ya da yer bulamayan çocuk yine işe yardım eder. Denemeni bekliyor.
+  - Sonuç (2026-12-11): Çocuklar okula gidiyor.
 
 ## M11 aşama 2 — Depocular, küçük ambar, uyarılar, dinlenme (aralık 2026)
 - [x] **35.** **Depocu:** Stok alanı, ambar, depo ve meydanın kartında işçi düğmeleri var (depocu). Depocu, 24 karo içindeki atölyelere girdi getiriyor ve ürün yığınlarını depoya taşıyor; kartta "Depocular: …" ya da "Depocu yok" yazıyor.
 - [x] **36.** **Üretici taşıması:** Yakınında depocu olan atölyenin işçisi çoğunlukla iş başında kalıyor; malı yalnızca girdisi bitmek üzereyken ya da yığını dolmak üzereyken kendisi taşıyor. Tarlada çiftçi hasadı yine kendisi taşıyor.
 - [x] **37.** **Küçük tahıl ambarı:** İnşa → Depolama'da 🌾 Küçük tahıl ambarı (2×2). Yalnızca buğday ve arpa alıyor; kartında "yalnızca tahıl" yazıyor. Modeli taş ayaklar üstünde küçük ahşap ambar.
-- [ ] **38.** **Uyarılar:** Bildirim panelinde: "işçi eksik", "girdi malı yok, üretim durdu", "ürün taşınmayı bekliyor", "genel işçi ve depocu yok". Bina adı doğru görünüyor.
+- [x] **38.** **Uyarılar:** Bildirim panelinde: "işçi eksik", "girdi malı yok, üretim durdu", "ürün taşınmayı bekliyor", "genel işçi ve depocu yok". Bina adı doğru görünüyor.
   - Açıklama (2026-12-10): Sorun: bildirimler geliyor ama maddede sayılan uyarılar yok.
   - Not (2026-12-10): Not: bu uyarılar yok.
   - Düzeltme (2026-12-10): "Girdi malı yok" uyarısı girdilerden biri bile bitince çıkıyor. "İşçi eksik" yalnızca atayacak boş köylü kalmayınca, "ürün taşınmayı bekliyor" yığın dolmaya yaklaşınca, "genel işçi ve depocu yok" boş işçi ve depocu hiç yoksa çıkar. Denemek için bir iş yerinin işçisini boştaki sayısından çok yap. Denemeni bekliyor.
 
 ## M11 aşama 3 — Yerleşim (aralık 2026)
-- [ ] **39.** **Modüler tarla:** İnşa → Tarla ile iki köşe seç: boş karolar yeşil görünüyor. Mevcut bir tarlanın yanına boyayınca "Yandaki tarlaya N karo eklenir" yazıyor ve tarla o biçimde büyüyor (L biçimi vb.). Yeni tarla en az 16, bir tarla en çok 144 karo.
+- [x] **39.** **Modüler tarla:** İnşa → Tarla ile iki köşe seç: boş karolar yeşil görünüyor. Mevcut bir tarlanın yanına boyayınca "Yandaki tarlaya N karo eklenir" yazıyor ve tarla o biçimde büyüyor (L biçimi vb.). Yeni tarla en az 16, bir tarla en çok 144 karo.
   - Açıklama (2026-12-10): Talimat: tarlalar en az 2×2 karolarla kurulacak; ilk tıkta tek karo yeşil, ikinci tıkta şekil oluşacak. L biçimli tarla istenmiyor.
   - Sorun (2026-12-10): Karmaşık çalışıyor; düzeltme talimatı verilecek, şimdilik kalsın.
   - Düzeltme (2026-12-10): İnşa → Tarla: ilk dokunuşta tek karo yeşil, ikinci dokunuşta dikdörtgen oluşuyor, ✓ ile kuruluyor (en az 2×2, en çok 144 karo). L biçimi yok: yandaki tarlaya yalnızca birleşim dikdörtgen kalıyorsa ekleniyor; silerken de dikdörtgen kalmalı. Denemeni bekliyor.
 - [x] **40.** **Tarla birleşmesi:** Aynı ürün ve evredeki iki tarlanın arasını boyayınca tek tarla oluyor; işçileri toplanıyor.
   - Not (2026-12-10): Birleşiyor.
-- [ ] **41.** **Tarla karosu sil:** İnşa → 🚫 Tarla karosu sil ile alan seç: o karolar tarladan çıkıyor; bütün karoları silinen tarla yıkılıyor.
+- [x] **41.** **Tarla karosu sil:** İnşa → 🚫 Tarla karosu sil ile alan seç: o karolar tarladan çıkıyor; bütün karoları silinen tarla yıkılıyor.
   - Sorun (2026-12-10): Sil düğmesi inşaat binası gibi durmasın; tarla kurarken çıkan İptal/Onay yanına gelsin.
   - Düzeltme (2026-12-10): Sil, İnşa menüsünden kalktı; İnşa → Tarla açılınca ✕ ve ✓ yanında 🚫 düğmesi. Denemeni bekliyor.
 - [x] **42.** **Taş ocağı ve maden:** Taş ocağı yalnızca kayalığın, maden yalnızca demir damarının üstüne kurulabiliyor (en az 3 kaya / 2 damar karosu). Altındaki kayalar gizleniyor; kazdıkça çevresindeki kayalar küçülüp kayboluyor. Kartta "Yatakta kalan taş/cevher" yazıyor; tükenince bildirim geliyor.
   - Not (2026-12-10): Tükenme bildirimi görülemedi.
-- [ ] **43.** **İşçi mesafesi:** İş yeri kartında her işçinin adının yanında evine uzaklığı (karo) ve ortalama ev–iş yolu yazıyor.
+- [x] **43.** **İşçi mesafesi:** İş yeri kartında her işçinin adının yanında evine uzaklığı (karo) ve ortalama ev–iş yolu yazıyor.
   - Not (2026-12-10): "Eve uzaklığı: 21 karo" gibi yazılsın.
   - Düzeltme (2026-12-10): Adın yanında "Eve uzaklığı: N karo" yazıyor. Denemeni bekliyor.
 - [x] **44.** **Ev yolları:** İş yeri kartında 🏠 Ev yolları düğmesi: işçilerin evden işe yolu haritada sarı noktalarla çiziliyor; tekrar dokununca kalkıyor.
   - Not (2026-12-10): Mobilde iş yeri kartı çok büyük, aşağı kayan çekmece değil.
   - Düzeltme (2026-12-10): Telefonda (dikey) bina kartı alttan açılan alçak bir çekmece: üstteki tutamacı aşağı çekince küçülüyor, bir daha çekince kapanıyor, yukarı çekince açılıyor. Denemeni bekliyor.
 - [x] **45.** **Mesafeye göre atama:** İşçi sayısını artırınca binaya yakın oturan köylü seçiliyor; ay başında iki işçi işlerini değiştirince ikisinin yolu kısalıyorsa yer değiştiriyorlar. Boş ev varsa aile işine yakın eve taşınıyor ("işlerine yakın bir eve taşındı").
-- [ ] **46.** **Depo kapsama alanı:** Stok alanı, ambar, depo ya da küçük ambar yerleştirirken (ve seçiliyken) 24 karoluk hizmet alanı mavi görünüyor; içindeki iş yerleri işaretli.
+- [x] **46.** **Depo kapsama alanı:** Stok alanı, ambar, depo ya da küçük ambar yerleştirirken (ve seçiliyken) 24 karoluk hizmet alanı mavi görünüyor; içindeki iş yerleri işaretli.
   - Not (2026-12-10): Alan kare yerine 24 karo çapında daire olmalı.
   - Düzeltme (2026-12-10): Alan daire, yarıçap 19 karo (senin kararın). Depocular da artık bu daire içine bakıyor. Denemeni bekliyor.
 
 ## M11 aşama 4 — Ticaret (aralık 2026)
 Deneme köyü: Ana menü → "Dosyadan kayıt yükle" → `reports/deneme-koyu-100.surgun` (39. yıl, 106 kişi, kasaba, karakol var, depolar dolu). Yeniden üretmek için: `npx tsx tools/debug/make-test-village.ts 4242 100`.
 - [x] **47.** **Deneme köyü:** Kayıt açılıyor; depolarda gıda (15 ay), kütük, taş, yakacak, alet, giysi, ot ve zanaat malları var.
-- [ ] **48.** **İtibar göstergesi:** Takas panelinde (T) "Ticaret itibarı: N/100" satırı, tüccarın ne kadar fazla mal getirdiği ve fiyatın yüzde kaç iyi olduğu yazıyor; tüccar yokken de görünüyor.
+- [x] **48.** **İtibar göstergesi:** Takas panelinde (T) "Ticaret itibarı: N/100" satırı, tüccarın ne kadar fazla mal getirdiği ve fiyatın yüzde kaç iyi olduğu yazıyor; tüccar yokken de görünüyor.
   - Sorun (2026-12-10): Mobilde takas paneli bulunamadı; ticarethanede de yazmıyor.
   - Düzeltme (2026-12-10): Takas paneline Ekonomi panelindeki "⚖️ Takas ve ticaret itibarı" düğmesinden ve ticaret karakolu kartındaki düğmeden (tüccar yokken de) ulaşılıyor; karakol kartında itibar da yazıyor. Denemeni bekliyor.
-- [ ] **49.** **İtibar artışı:** Takas yaptıkça itibar yükseliyor; uzun süre takas yapmayınca yavaşça düşüyor. Depoda mal biriktikçe de biraz artıyor.
+- [x] **49.** **İtibar artışı:** Takas yaptıkça itibar yükseliyor; uzun süre takas yapmayınca yavaşça düşüyor. Depoda mal biriktikçe de biraz artıyor.
   - Açıklama (2026-12-10): Test edilemedi.
   - Not (2026-12-10): Bilmiyorum.
-- [ ] **50.** **Tüccar sıklığı:** İtibar 20'yi geçince tüccarlar Nisan, Temmuz, Ekim dışında (Mayıs, Ağustos, Kasım) da geliyor.
+- [x] **50.** **Tüccar sıklığı:** İtibar 20'yi geçince tüccarlar Nisan, Temmuz, Ekim dışında (Mayıs, Ağustos, Kasım) da geliyor.
   - Açıklama (2026-12-10): Test edilemedi.
   - Not (2026-12-10): Bilmiyorum.
 - [x] **51.** **Kumaşçı:** Yeni tüccar türü "kumaşçı" giysi, kumaş, yün ve deri getiriyor.
-- [ ] **52.** **Fiyat:** İtibar yüksekken aynı malın alış fiyatı daha düşük, satış fiyatı daha yüksek.
+- [x] **52.** **Fiyat:** İtibar yüksekken aynı malın alış fiyatı daha düşük, satış fiyatı daha yüksek.
   - Açıklama (2026-12-10): Test edilemedi.
   - Not (2026-12-10): Bilmiyorum.
 
@@ -146,11 +149,11 @@ Deneme köyü: Ana menü → "Dosyadan kayıt yükle" → `reports/deneme-koyu-1
   - Not (2026-12-11): L biçimli tarla zaten kaldırıldı (39. madde); bu madde geçersiz.
 
 ## M11 aşama 5 — Köylüler ve aileler (aralık 2026)
-- [ ] **56.** **Türkçe isimler:** Yeni oyunda (ya da yeniden üretilen deneme köyünde) köylülerin adları ve soyadları Türkçe mi (Demirci, Çoban, Kara…)?
+- [x] **56.** **Türkçe isimler:** Yeni oyunda (ya da yeniden üretilen deneme köyünde) köylülerin adları ve soyadları Türkçe mi (Demirci, Çoban, Kara…)?
   - Sorun (2026-12-10): Aynı soyadlı çok aile oluyor; "Mustafa Demirci ve ailesi" biçiminde yazılsın.
   - Düzeltme (2026-12-10): Aile satırı, kilerler ve ev kartı hane reisinin adıyla: "Mustafa Demirci ve ailesi". Denemeni bekliyor.
 - [x] **57.** **Evlilikte soyadı:** Bir düğün haberi gelince gelinin kartına bak; kocasının soyadını almış mı? Doğan bebek babanın soyadını taşıyor mu?
-- [ ] **58.** **Aile listesi:** Köy panelinde köylüler "… ailesi" satırlarıyla gruplanmış mı? Aileye dokununca üyeler açılıyor, tekrar dokununca kapanıyor mu? Başka evde yaşayan çocuklar soluk yazıyla "başka evde" diye görünüyor mu?
+- [x] **58.** **Aile listesi:** Köy panelinde köylüler "… ailesi" satırlarıyla gruplanmış mı? Aileye dokununca üyeler açılıyor, tekrar dokununca kapanıyor mu? Başka evde yaşayan çocuklar soluk yazıyla "başka evde" diye görünüyor mu?
   - Sorun (2026-12-10): Üyeler açılınca liste yukarı kayıyor (soluk görünüm doğru).
   - Düzeltme (2026-12-10): Dokunulan aile satırı yerinde tutuluyor. Kayma bilgisayarda yaşanmadı; yine olursa ne zaman olduğunu söyle. Denemeni bekliyor.
 - [x] **59.** **Arama:** İsim kutusuna bir ad yazınca eşleşen kişiler aileleri açık halde geliyor mu?
@@ -173,13 +176,13 @@ Deneme köyü: Ana menü → "Dosyadan kayıt yükle" → `reports/deneme-koyu-1
 - [x] **70.** **Ayırt etme:** Oyunda yakınlaştır. Erkek (başlıklı), kadın (beyaz başörtülü, önlüklü), çocuk (küçük, iri başlı), yaşlı (gri saç, sakal, öne eğik) birbirinden ayırt ediliyor mu? Uzaktan da kadınlar seçiliyor mu?
 - [x] **71.** **Yüzler:** Yüzler ten renginde mi (saç renginde koyu leke yok)? Kadınların alnındaki ince saç şeridi göz bağı gibi durmuyor mu?
 - [x] **72.** **Yürüyüş:** Köylüler zıplamadan, sakin yürüyor mu? Etek ve el arabası yerden kopmuyor mu?
-- [ ] **73.** **İş hareketleri:** Oduncu baltayı, madenci kazmayı, çiftçi küreği iki elle tutuyor mu? Kürek hareketi (sapla, doldur, savur) doğal görünüyor mu? Aletler insan boyuna göre makul mü?
+- [x] **73.** **İş hareketleri:** Oduncu baltayı, madenci kazmayı, çiftçi küreği iki elle tutuyor mu? Kürek hareketi (sapla, doldur, savur) doğal görünüyor mu? Aletler insan boyuna göre makul mü?
   - Açıklama (2026-12-10): Ayrıntılı talimat verilecek, beklemede.
   - Sorun (2026-12-10): Eylemlerin yeri değişecek; talimat beklenecek.
 - [x] **74.** **Yükler:** Kütük ve sepet omuzda/başta, çuval sırtta, kova elde doğru duruyor mu?
 - [x] **75.** **Telefonda hız:** Kalabalık köyde (deneme köyü) kare hızı eskisine göre belirgin düştü mü?
 - [x] **76.** **Yürüyüş:** Köylülerin ayakları yerde kaymıyor mu? Yaşlılar daha kısa ve sık adımla yürüyor mu?
-- [ ] **77.** **Etek:** Kadın köylü eğilince (kürek, toplama) etek gövdeyle birlikte eğiliyor mu?
+- [x] **77.** **Etek:** Kadın köylü eğilince (kürek, toplama) etek gövdeyle birlikte eğiliyor mu?
   - Açıklama (2026-12-10): Sorun: etek eğilmiyor, dik duruyor.
   - Not (2026-12-10): Etek sabit kalıyor.
   - Düzeltme (2026-12-10): Eğilince etek ucu yerde kalıp bel kısmı öne yatıyor. Denemeni bekliyor.
@@ -198,6 +201,7 @@ Deneme köyü: Ana menü → "Dosyadan kayıt yükle" → `reports/deneme-koyu-1
   - Not (2026-12-11): Tamam.
 - [ ] **83.** **Üst çubuk:** Telefonu yan ve dik tutunca kaynak kutuları hız düğmelerinin üstüne binmiyor, bütün hız düğmeleri görünüyor.
   - Not (2026-12-11): Üst çubuk ve menü düğmeleri baştan tasarlanacak; çizimi kullanıcı verecek (ileriki güncelleme).
+  - Karar (2026-12-11): Üst çubuk yeniden tasarlanacak; kullanıcı karar verecek.
 - [x] **84.** **Yakınlaştırma:** Köye eskisinden çok daha yakından bakılabiliyor.
   - Not (2026-12-11): Tamam.
 - [x] **85.** **İki parmakla döndürme:** Serbest kipte görüntü parmaklarını çevirdiğin yöne dönüyor.
@@ -214,6 +218,7 @@ Deneme köyü: Ana menü → "Dosyadan kayıt yükle" → `reports/deneme-koyu-1
   - Düzeltme (2026-12-11): Tüccar köydeyken takas ekranı açıkken oyun duruyor; + / − basınca liste yerinde kalıyor (bütün panellerde kaydırma korunuyor). Denemeni bekliyor.
 - [ ] **89.** **Ormancı yarıçapı:** Ormancı, depocu gibi belirli bir daire içinde çalışır.
   - Düzeltme (2026-12-11): Ormancı yalnızca kulübesinin 10 karoluk dairesinde (oduncu ile aynı) çalışıyor; ormancı ya da oduncu kulübesini seçince ya da kurarken daire haritada görünüyor. Denemeni bekliyor.
+  - Karar (2026-12-11): 10 karoluk yarıçap yeterli (kullanıcı).
 - [ ] **90.** **Ağaç temizleme:** Seçilen alandaki ağaçlar kesilip toplanır ve orada bir daha büyümez (yerleşim yeri açmak için).
   - Düzeltme (2026-12-11): İnşa → Emirler → 🧹 Temizle: turuncu çerçeveli alanda boştaki işçiler ağaçları kesip kütükleriyle söküyor, bitkileri topluyor; kütük ve ürün depoya gidiyor, yer açık çimen kalıyor ve orada bir daha ağaç ya da bitki çıkmıyor. Denemeni bekliyor.
 - [ ] **91.** **Şehir içi ağaçlanma:** Orman binaların dibine ve köyün içine kendiliğinden yayılmaz.

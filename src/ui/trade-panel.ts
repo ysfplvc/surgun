@@ -1,15 +1,13 @@
 import { TICKS_PER_DAY } from '../data/calendar';
 import { RESOURCE_IDS, type ResourceId } from '../data/resources';
-import { TRADE_VALUE, BUY_RATIO } from '../data/trade';
+import { TRADE_VALUE, BUY_RATIO, REPUTATION } from '../data/trade';
 import { t } from '../i18n';
 import type { GameState } from '../sim/state';
 import { animalBuyPrice, animalBundleValue, bundleBuyValue, bundleSellValue, reputation, tradeProblem, unitSellPrice, type AnimalBundle, type Bundle } from '../sim/trade';
 import { ANIMAL_IDS, ANIMALS, type AnimalId } from '../data/livestock';
 import { animalRoom } from '../sim/systems/livestock';
-import { REPUTATION } from '../data/trade';
-import { MATERIAL_ICONS } from './build-menu';
-import { FOOD_ICONS } from './economy-panel';
 import { button, el } from './dom';
+import { animalSvg, resourceSvg } from './icons';
 import { Panel, section } from './panel';
 
 export interface TradePanelActions {
@@ -17,20 +15,8 @@ export interface TradePanelActions {
   close(): void;
 }
 
-const ANIMAL_ICONS: Record<AnimalId, string> = { sheep: '🐑', cow: '🐄', chicken: '🐔', pig: '🐖' };
-
-/** Bir dokunuşta eklenen miktarlar: kısa dokunuş küçük, uzun liste için büyük adım. */
 const STEPS = [1, 10, 50];
 
-function icon(res: ResourceId): string {
-  return (FOOD_ICONS as Record<string, string>)[res] ?? (MATERIAL_ICONS as Record<string, string>)[res] ?? '•';
-}
-
-/**
- * Takas paneli (GDD 15). Solda köyün verebileceği mallar, sağda tüccarın
- * malları. Her satırda − / + ile miktar seçilir; alt çubuk iki tarafın
- * değerini gösterir. Takas yalnızca verilen değer alınanı karşılarsa yapılır.
- */
 export class TradePanel extends Panel {
   private give: Bundle = {};
   private take: Bundle = {};
@@ -52,7 +38,7 @@ export class TradePanel extends Panel {
 
   protected override key(state: GameState): string {
     const m = state.merchant;
-    return `${super.key(state)}|${m ? m.leavesTick : 0}|${Math.round(reputation(state))}|${JSON.stringify(this.give)}|${JSON.stringify(this.take)}|${JSON.stringify(this.animals)}|${this.step}|${state.buildings.filter((b) => b.herd).map((b) => b.herd!.animals?.length ?? 0).join(",")}`;
+    return `${super.key(state)}|${m ? m.leavesTick : 0}|${Math.round(reputation(state))}|${JSON.stringify(this.give)}|${JSON.stringify(this.take)}|${JSON.stringify(this.animals)}|${this.step}|${state.buildings.filter((b) => b.herd).map((b) => b.herd!.animals?.length ?? 0).join(',')}`;
   }
 
   private adjust(side: 'give' | 'take', res: ResourceId, delta: number, max: number): void {
@@ -67,24 +53,29 @@ export class TradePanel extends Panel {
     const bundle = side === 'give' ? this.give : this.take;
     const amount = bundle[res] ?? 0;
     const box = el('div', 'job-row trade-row');
+    const iconHost = el('span', 'job-icon');
+    iconHost.append(resourceSvg(res));
     const name = el('div', 'job-name');
     name.append(
       el('span', '', t(`res.${res}`)),
       el('span', 'job-sub', `${t(side === 'give' ? 'trade.yourStock' : 'trade.theirStock', { amount: Math.floor(have) })} · ${t('trade.price', { price: price.toFixed(1) })}`),
     );
-    const minus = button('−', () => this.adjust(side, res, -this.step, have), 'btn btn-lg');
-    const plus = button('+', () => this.adjust(side, res, this.step, have), 'btn btn-lg');
+    const controls = el('div', 'job-controls');
+    const minus = button('−', () => this.adjust(side, res, -this.step, have), 'btn btn-round');
+    const plus = button('+', () => this.adjust(side, res, this.step, have), 'btn btn-round');
     minus.disabled = amount <= 0;
     plus.disabled = amount >= Math.floor(have);
-    box.append(el('span', 'job-icon', icon(res)), name, minus, el('span', 'job-count', String(amount)), plus);
+    controls.append(minus, el('span', 'job-count job-count-pill', String(amount)), plus);
+    box.append(iconHost, name, controls);
     return box;
   }
 
-/** Hayvan satırı: tek tek alınır, otlakta yer kadar. */
   private animalRow(state: GameState, kind: AnimalId, have: number): HTMLElement {
     const amount = this.animals[kind] ?? 0;
     const max = Math.min(have, animalRoom(state, kind));
     const box = el('div', 'job-row trade-row');
+    const iconHost = el('span', 'job-icon');
+    iconHost.append(animalSvg(kind));
     const name = el('div', 'job-name');
     name.append(
       el('span', '', t(ANIMALS[kind].nameKey)),
@@ -95,15 +86,16 @@ export class TradePanel extends Panel {
       else delete this.animals[kind];
       this.invalidate();
     };
-    const minus = button('−', () => set(Math.max(0, amount - 1)), 'btn btn-lg');
-    const plus = button('+', () => set(Math.min(max, amount + 1)), 'btn btn-lg');
+    const controls = el('div', 'job-controls');
+    const minus = button('−', () => set(Math.max(0, amount - 1)), 'btn btn-round');
+    const plus = button('+', () => set(Math.min(max, amount + 1)), 'btn btn-round');
     minus.disabled = amount <= 0;
     plus.disabled = amount >= max;
-    box.append(el('span', 'job-icon', ANIMAL_ICONS[kind]), name, minus, el('span', 'job-count', String(amount)), plus);
+    controls.append(minus, el('span', 'job-count job-count-pill', String(amount)), plus);
+    box.append(iconHost, name, controls);
     return box;
   }
 
-  /** Ticaret itibarı ve etkileri (M11 aşama 4). */
   private reputationLine(state: GameState): HTMLElement {
     const rep = reputation(state);
     const k = rep / 100;
@@ -127,7 +119,6 @@ export class TradePanel extends Panel {
     const parts: HTMLElement[] = [head, this.reputationLine(state)];
     if (m.plague) parts.push(el('p', 'panel-hint warn', t('trade.sick')));
 
-    // Adım seçimi
     const steps = el('div', 'segmented');
     for (const s of STEPS) {
       steps.append(button(`×${s}`, () => {
@@ -137,23 +128,28 @@ export class TradePanel extends Panel {
     }
     parts.push(steps);
 
-    parts.push(section(t('trade.take')));
+    const takeList = el('div', 'job-list');
     for (const res of RESOURCE_IDS) {
       const have = m.stock[res] ?? 0;
-      if (have >= 1) parts.push(this.row('take', res, have, TRADE_VALUE[res] * BUY_RATIO));
+      if (have >= 1) takeList.append(this.row('take', res, have, TRADE_VALUE[res] * BUY_RATIO));
     }
+    parts.push(section(t('trade.take')), takeList);
 
-    // Otlak varsa tüccarın hayvanları (ilk sürüler buradan alınır).
     if (state.buildings.some((b) => b.herd && b.complete)) {
       const rows = ANIMAL_IDS.filter((k) => (m.animals?.[k] ?? 0) > 0).map((k) => this.animalRow(state, k, m.animals![k]!));
-      if (rows.length) parts.push(section(t('trade.animals')), ...rows);
+      if (rows.length) {
+        const animalList = el('div', 'job-list');
+        animalList.append(...rows);
+        parts.push(section(t('trade.animals')), animalList);
+      }
     }
 
-    parts.push(section(t('trade.give')));
+    const giveList = el('div', 'job-list');
     for (const res of RESOURCE_IDS) {
       const have = state.resources[res];
-      if (have >= 1) parts.push(this.row('give', res, have, unitSellPrice(state, res)));
+      if (have >= 1) giveList.append(this.row('give', res, have, unitSellPrice(state, res)));
     }
+    parts.push(section(t('trade.give')), giveList);
 
     const giveValue = bundleSellValue(state, this.give);
     const takeValue = bundleBuyValue(this.take, state) + animalBundleValue(this.animals, state);
