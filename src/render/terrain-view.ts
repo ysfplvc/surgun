@@ -24,6 +24,7 @@ import {
   type TreeModel,
 } from './nature-models';
 import { buildHills } from './hills-view';
+import { CellView, CulledInstances } from './culled';
 import { BRIDGE_MATERIAL, bridgeModels, bridgePieces, type BridgePieceId } from './bridge-models';
 import { BED_Y, buildGroundGeometry, buildWaterMesh, depth01, groundMaterial, ShoreDecor, ShoreSurface, waterField, waterMaterial, WATER_Y, type WaterField } from './water-view';
 import { WildView } from './wild-view';
@@ -61,6 +62,8 @@ const ROCK = new THREE.Color(0x8d8a84);
 const RIVERBED_SHALLOW = new THREE.Color(0x6f7a5a);
 const RIVERBED = new THREE.Color(0x2f4c46);
 const ROAD = new THREE.Color(0xa08058);
+const MAX_TUFTS = 9000;
+const MAX_FLOWERS = 3000;
 const SAPLING_TICKS = yearsToTicks(SAPLING_YEARS);
 const SUMMER_GRASS = new THREE.Color(PALETTES.summer.grass);
 const clampTint = (v: number) => Math.min(1.35, Math.max(0.65, v));
@@ -76,13 +79,15 @@ export class TerrainView {
   private readonly waterMat = waterMaterial(PALETTES.spring.water);
   private readonly water: WaterField;
   private readonly shore: ShoreDecor;
-  /** Ağaç çeşitleri: her çeşidin gövde ve taç örnek ağları. */
+  /** Ağaç çeşitleri: her çeşidin gövde ve taç örnekleri (görüş dışı çizilmez). */
   private readonly conifers: TreeSet[];
   private readonly broadleaves: TreeSet[];
-  private readonly stumps: THREE.InstancedMesh[];
-  private readonly bushes: THREE.InstancedMesh[];
-  private readonly tufts: THREE.InstancedMesh;
-  private readonly flowers: THREE.InstancedMesh;
+  private readonly cellView = new CellView();
+  private readonly culled: CulledInstances[] = [];
+  private readonly stumps: CulledInstances[];
+  private readonly bushes: CulledInstances[];
+  private readonly tufts: CulledInstances;
+  private readonly flowers: CulledInstances;
   /** Köprü parçaları (bridge-models.ts), parça başına bir InstancedMesh. */
   private readonly bridges: Record<BridgePieceId, THREE.InstancedMesh>;
   /** Toplanabilir nesneler ve emir alanları (M10 aşama 2). */
@@ -129,22 +134,15 @@ export class TerrainView {
 
     // Ağaçlar: çeşit başına gövde + taç (geometriler nature-models.ts'te).
     const treeSets = (models: TreeModel[], crownMat: THREE.Material): TreeSet[] =>
-      models.map((md) => {
-        const set = { trunk: new THREE.InstancedMesh(md.trunk, NATURE.bark, tileCount()), crown: new THREE.InstancedMesh(md.crown, crownMat, tileCount()) };
-        for (const m of [set.trunk, set.crown]) this.addInstanced(m, true);
-        return set;
-      });
+      models.map((md) => ({ trunk: this.addCulled(md.trunk, NATURE.bark, true, tileCount()), crown: this.addCulled(md.crown, crownMat, true, tileCount()) }));
     this.conifers = treeSets(coniferModels(), NATURE.needles);
     this.broadleaves = treeSets(broadleafModels(), NATURE.leaves);
-    this.stumps = stumpModels().map((g) => this.addInstanced(new THREE.InstancedMesh(g, NATURE.stump, tileCount()), false));
-    this.bushes = bushModels().map((g) => this.addInstanced(new THREE.InstancedMesh(g, NATURE.bush, 2500), true));
+    this.stumps = stumpModels().map((g) => this.addCulled(g, NATURE.stump, false, tileCount()));
+    this.bushes = bushModels().map((g) => this.addCulled(g, NATURE.bush, true, 2500));
 
     // Ot tutamları ve çiçekler.
-    this.tufts = new THREE.InstancedMesh(tuftGeometry(), NATURE.tuft, 9000);
-    this.flowers = new THREE.InstancedMesh(flowerGeometry(), NATURE.flower, 3000);
-    this.tufts.count = this.flowers.count = 0;
-    this.tufts.receiveShadow = true;
-    this.group.add(this.tufts, this.flowers);
+    this.tufts = this.addCulled(tuftGeometry(), NATURE.tuft, false, MAX_TUFTS);
+    this.flowers = this.addCulled(flowerGeometry(), NATURE.flower, false, MAX_FLOWERS);
 
     // Köprüler: su üstündeki yol karolarına döşeme, köşe, köprü başı ve ayak parçaları.
     const bm = bridgeModels();
@@ -162,18 +160,23 @@ export class TerrainView {
     this.setSeason('spring', true);
   }
 
-  private addInstanced(m: THREE.InstancedMesh, shadow: boolean): THREE.InstancedMesh {
-    m.castShadow = shadow;
-    m.receiveShadow = true;
-    m.count = 0;
-    this.group.add(m);
-    return m;
+  private addCulled(geo: THREE.BufferGeometry, mat: THREE.Material, shadow: boolean, capacity: number): CulledInstances {
+    const set = new CulledInstances(geo, mat, shadow, capacity);
+    this.group.add(set.group);
+    this.culled.push(set);
+    return set;
+  }
+
+  /** Kamera yerine oturduktan sonra her karede: yalnızca görünen ağaç ve süsler çizilir. */
+  cull(camera: THREE.Camera): void {
+    const changed = this.cellView.update(camera);
+    for (const set of this.culled) set.apply(this.cellView, changed);
   }
 
   setDecorations(on: boolean): void {
     this.decorations = on;
-    this.tufts.visible = this.flowers.visible = on;
-    for (const b of this.bushes) b.visible = on;
+    this.tufts.group.visible = this.flowers.group.visible = on;
+    for (const b of this.bushes) b.group.visible = on;
     if (this.outerDecor) this.outerDecor.visible = on;
     this.shore.setVisible(on);
   }
@@ -197,8 +200,7 @@ export class TerrainView {
     // Ağaçlar ve kütükler.
     const m = new THREE.Matrix4();
     const treeMeshes = [...this.conifers, ...this.broadleaves].flatMap((t) => [t.trunk, t.crown]);
-    for (const mesh of [...treeMeshes, ...this.stumps]) mesh.count = 0;
-    const put = (mesh: THREE.InstancedMesh) => mesh.setMatrixAt(mesh.count++, m);
+    for (const set of [...treeMeshes, ...this.stumps]) set.reset();
     for (let i = 0; i < tileCount(); i++) {
       const x = i % mapSize();
       const y = (i - x) / mapSize();
@@ -211,27 +213,22 @@ export class TerrainView {
       else {
         if (state.trees.felled[i] !== undefined && grids.occupancy[i] === 0 && !grids.road[i]) {
           this.treeMatrix(i, 1, m);
-          put(pick(this.stumps, x, y));
+          pick(this.stumps, x, y).add(x, y, m);
         }
         continue;
       }
       this.treeMatrix(i, size, m);
       if (isConifer(x, y)) {
         const set = pick(this.conifers, x, y);
-        put(set.trunk);
-        put(set.crown);
+        set.trunk.add(x, y, m);
+        set.crown.add(x, y, m);
       } else {
         const set = pick(this.broadleaves, x, y);
-        put(set.trunk);
-        set.crown.setColorAt(set.crown.count, CROWN_TINTS[Math.floor(tileHash(x, y, 12) * CROWN_TINTS.length)]!);
-        put(set.crown);
+        set.trunk.add(x, y, m);
+        set.crown.add(x, y, m, CROWN_TINTS[Math.floor(tileHash(x, y, 12) * CROWN_TINTS.length)]!);
       }
     }
-    for (const t of this.broadleaves) if (t.crown.instanceColor) t.crown.instanceColor.needsUpdate = true;
-    for (const mesh of [...treeMeshes, ...this.stumps]) {
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.computeBoundingSphere();
-    }
+    for (const set of [...treeMeshes, ...this.stumps]) set.finish();
 
     // Zemin: yollar ve kesilmiş orman.
     this.ground.fill(0);
@@ -292,9 +289,9 @@ export class TerrainView {
     const c = new THREE.Color();
     let nt = 0;
     let nf = 0;
-    const tCap = this.tufts.instanceMatrix.count;
-    const fCap = this.flowers.instanceMatrix.count;
-    for (const b of this.bushes) b.count = 0;
+    const tCap = MAX_TUFTS;
+    const fCap = MAX_FLOWERS;
+    for (const set of [...this.bushes, this.tufts, this.flowers]) set.reset();
     const forestAt = (x: number, y: number) => x >= 0 && y >= 0 && x < mapSize() && y < mapSize() && map.forest[tileIndex(x, y)] === 1;
     for (let i = 0; i < tileCount(); i++) {
       if (map.terrain[i] !== TERRAIN.grass || occupancy[i] !== 0 || road[i] || this.ground[i] === 3) continue;
@@ -309,13 +306,10 @@ export class TerrainView {
         const shore = map.distWater[i]! <= 2;
         const hb = tileHash(x, y, 41);
         if (hb < (edge ? 0.3 : shore ? 0.12 : 0.015)) {
-          const mesh = pick(this.bushes, x + 7, y);
-          if (mesh.count < mesh.instanceMatrix.count) {
-            const sz = 0.75 + tileHash(x, y, 42) * 0.6;
-            p.set(tileToWorldX(x + 0.2 + tileHash(x, y, 43) * 0.6), 0, tileToWorldZ(y + 0.2 + tileHash(x, y, 44) * 0.6));
-            q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, tileHash(x, y, 45) * 6.28);
-            mesh.setMatrixAt(mesh.count++, m.compose(p, q, s.set(sz, sz * (0.8 + tileHash(x, y, 46) * 0.4), sz)));
-          }
+          const sz = 0.75 + tileHash(x, y, 42) * 0.6;
+          p.set(tileToWorldX(x + 0.2 + tileHash(x, y, 43) * 0.6), 0, tileToWorldZ(y + 0.2 + tileHash(x, y, 44) * 0.6));
+          q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, tileHash(x, y, 45) * 6.28);
+          pick(this.bushes, x + 7, y).add(x, y, m.compose(p, q, s.set(sz, sz * (0.8 + tileHash(x, y, 46) * 0.4), sz)));
         }
       }
       if (nt < tCap && h < (forest ? 0.12 : 0.1 + fert * 0.18)) {
@@ -324,7 +318,8 @@ export class TerrainView {
           p.set(tileToWorldX(x + 0.15 + tileHash(x, y, 23 + k) * 0.7), 0, tileToWorldZ(y + 0.15 + tileHash(x, y, 25 + k) * 0.7));
           q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, tileHash(x, y, 27 + k) * 6.28);
           s.set(sz, sz * (0.8 + tileHash(x, y, 28) * 0.5), sz);
-          this.tufts.setMatrixAt(nt++, m.compose(p, q, s));
+          this.tufts.add(x, y, m.compose(p, q, s));
+          nt++;
         }
       }
       const hf = tileHash(x, y, 31);
@@ -332,21 +327,12 @@ export class TerrainView {
         const col = FLOWER_COLORS[Math.floor(tileHash(x, y, 32) * FLOWER_COLORS.length)]!;
         for (let k = 0; k < 3 && nf < fCap; k++) {
           p.set(tileToWorldX(x + 0.2 + tileHash(x, y, 33 + k) * 0.6), 0.05 + tileHash(x, y, 36 + k) * 0.06, tileToWorldZ(y + 0.2 + tileHash(x, y, 39 + k) * 0.6));
-          this.flowers.setMatrixAt(nf, m.compose(p, q, s.set(1, 1, 1)));
-          this.flowers.setColorAt(nf++, c.setHex(col));
+          this.flowers.add(x, y, m.compose(p, q, s.set(1, 1, 1)), c.setHex(col));
+          nf++;
         }
       }
     }
-    this.tufts.count = nt;
-    this.flowers.count = nf;
-    this.tufts.instanceMatrix.needsUpdate = this.flowers.instanceMatrix.needsUpdate = true;
-    if (this.flowers.instanceColor) this.flowers.instanceColor.needsUpdate = true;
-    this.tufts.computeBoundingSphere();
-    this.flowers.computeBoundingSphere();
-    for (const b of this.bushes) {
-      b.instanceMatrix.needsUpdate = true;
-      b.computeBoundingSphere();
-    }
+    for (const set of [...this.bushes, this.tufts, this.flowers]) set.finish();
   }
 
   private treeMatrix(i: number, size: number, out: THREE.Matrix4): void {
@@ -362,7 +348,7 @@ export class TerrainView {
     if (season !== this.target) this.transitioning = true;
     this.target = season;
     // Çiçekler yalnızca ilkbahar ve yazın.
-    this.flowers.visible = this.decorations && (season === 'spring' || season === 'summer');
+    this.flowers.group.visible = this.decorations && (season === 'spring' || season === 'summer');
     if (instant) {
       this.palette = toColors(PALETTES[season]);
       this.transitioning = true;
@@ -528,10 +514,10 @@ function isConifer(x: number, y: number): boolean {
   return valueNoise(x * 0.08, y * 0.08, 61) * 0.7 + tileHash(x, y, 11) * 0.3 > 0.42;
 }
 
-/** Bir ağaç çeşidinin gövde ve taç örnek ağları. */
+/** Bir ağaç çeşidinin gövde ve taç örnekleri. */
 interface TreeSet {
-  trunk: THREE.InstancedMesh;
-  crown: THREE.InstancedMesh;
+  trunk: CulledInstances;
+  crown: CulledInstances;
 }
 
 /** Karo karmasıyla çeşit seçimi (aynı karo hep aynı çeşidi alır). */

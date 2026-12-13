@@ -346,10 +346,21 @@ export function buildHills(map: WorldMap, grassMat: THREE.Material, waterMat: TH
       trees.push(new THREE.Matrix4().compose(p.set(x, h - 0.2, z), q, s.set(kk, kk * (0.9 + tileHash(i, j, 75) * 0.4), kk)));
     }
   }
-  const forest = new THREE.InstancedMesh(hillConiferGeometry(), NATURE.needles, Math.max(1, trees.length));
-  trees.forEach((mt, i) => forest.setMatrixAt(i, mt));
-  forest.count = trees.length;
-  g.add(forest);
+  // Ormanı sekiz dilime böl: ekranda olmayan dilim çizilmez.
+  const slices: THREE.Matrix4[][] = Array.from({ length: 8 }, () => []);
+  for (const mt of trees) {
+    const x = mt.elements[12]!;
+    const z = mt.elements[14]!;
+    slices[(x < 0 ? 1 : 0) + (z < 0 ? 2 : 0) + (Math.abs(x) > Math.abs(z) ? 4 : 0)]!.push(mt);
+  }
+  const conifer = hillConiferGeometry();
+  for (const slice of slices) {
+    if (slice.length === 0) continue;
+    const forest = new THREE.InstancedMesh(conifer, NATURE.needles, slice.length);
+    slice.forEach((mt, i) => forest.setMatrixAt(i, mt));
+    forest.computeBoundingSphere();
+    g.add(forest);
+  }
 
   // Yamaçlarda iri kayalar (eteklerin üstü, kar çizgisinin altı).
   const models = rockModels();

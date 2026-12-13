@@ -215,6 +215,7 @@ export class GameRenderer {
     const hunters = new Set(state.citizens.filter((c) => c.jobBuildingId !== null && hunterHuts.has(c.jobBuildingId)).map((c) => c.id));
     w.animals.update(state, dt, speed, w.citizens.visibleAgents().filter((a) => !hunters.has(a.id)));
     this.isoCamera.update(dt);
+    w.terrain.cull(this.isoCamera.camera);
     const f = this.isoCamera.focus;
     w.effects.update(state, w.buildings.smokeSources(state), w.buildings.version, dt, f, this.isoCamera.zoomHeight);
 
