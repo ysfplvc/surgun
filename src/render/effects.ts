@@ -52,13 +52,19 @@ interface Emitter {
 
 export type Weather = 'clear' | 'snow' | 'rain' | 'leaves';
 
+/** Yağış parçacığı. u ve v ekrandaki yeri (-1…1: soldan sağa, yukarıdan aşağı), y yükseklik. */
 interface Drop {
-  x: number;
+  u: number;
   y: number;
-  z: number;
+  v: number;
   vy: number;
   phase: number;
 }
+
+/** Yağışın tam başlaması ya da dinmesi (gerçek saniye). */
+const WEATHER_FADE_SECONDS = 5;
+/** Parçacık boyu ve düşme kutusu bu görünüm yüksekliğinde 1'dir. */
+const WEATHER_REFERENCE_VIEW = 24;
 
 export class EffectsView {
   readonly group = new THREE.Group();
@@ -72,6 +78,10 @@ export class EffectsView {
   private readonly leafMesh: THREE.InstancedMesh;
   private readonly drops: Drop[] = [];
   weather: Weather = 'clear';
+  /** Şu an ekranda olan yağış ve yoğunluğu (0…1); hava değişince eskisi dinip yenisi başlar. */
+  private falling: Weather = 'clear';
+  private strength = 0;
+  private lastFocus: THREE.Vector3 | null = null;
   /** Parçacık bütçesi çarpanı (kalite ayarı). */
   private budget = 1;
 
@@ -135,7 +145,8 @@ export class EffectsView {
     }
   }
 
-  update(state: GameState, sources: SmokeSource[], version: number, dt: number, focus: THREE.Vector3, viewHeight: number): void {
+  update(state: GameState, sources: SmokeSource[], version: number, dt: number, focus: THREE.Vector3, camera: THREE.OrthographicCamera): void {
+    const viewHeight = camera.top - camera.bottom;
     this.updateEmitters(state, sources, version);
     const wind = shared.wind.value;
     // Duman: oyun durunca da süzülmeye devam eder (canlı görünsün).
@@ -181,62 +192,107 @@ export class EffectsView {
     this.smoke.count = n;
     this.smoke.instanceMatrix.needsUpdate = true;
 
-    this.updateWeather(step, focus, viewHeight);
+    this.updateWeather(step, focus, camera);
   }
 
-  /** Hava: kamera çevresindeki bir kutuda yağan parçacıklar. */
-  private updateWeather(dt: number, focus: THREE.Vector3, viewHeight: number): void {
-    const mesh = this.weather === 'snow' ? this.snowMesh : this.weather === 'rain' ? this.rainMesh : this.weather === 'leaves' ? this.leafMesh : null;
-    for (const x of [this.snowMesh, this.rainMesh, this.leafMesh]) if (x !== mesh) x.count = 0;
-    if (!mesh) {
-      this.drops.length = 0;
-      return;
+  /**
+   * Hava: parçacıklar ekrana göre dağılır, böylece her yakınlıkta aynı sıklıkta görünür
+   * (yakınlaştırırken ortada yığılma ya da boş köşe olmaz).
+   */
+  private updateWeather(dt: number, focus: THREE.Vector3, camera: THREE.OrthographicCamera): void {
+    // Hava değişince önce eskisi diner, sonra yenisi yavaşça başlar.
+    const fade = dt / WEATHER_FADE_SECONDS;
+    if (this.falling === this.weather) this.strength = Math.min(1, this.strength + fade);
+    else {
+      this.strength = Math.max(0, this.strength - fade);
+      if (this.strength === 0) {
+        this.falling = this.weather;
+        this.drops.length = 0;
+      }
     }
-    const cap = Math.floor((this.weather === 'leaves' ? 120 : this.weather === 'rain' ? 900 : 1100) * this.budget);
-    const half = viewHeight * 0.9;
-    const top = 14;
+    const kind = this.falling;
+    const mesh = kind === 'snow' ? this.snowMesh : kind === 'rain' ? this.rainMesh : kind === 'leaves' ? this.leafMesh : null;
+    for (const x of [this.snowMesh, this.rainMesh, this.leafMesh]) if (x !== mesh) x.count = 0;
+
+    // Kameranın yere izdüşen "ekranda sağ" ve "ekranda aşağı" yönleri.
+    const axes = camera.matrixWorld.elements;
+    const rx = axes[0]!;
+    const rz = axes[2]!;
+    const dx = -rz;
+    const dz = rx;
+    const sinEl = Math.max(0.3, axes[9]!);
+    const cosEl = Math.sqrt(1 - Math.min(1, sinEl * sinEl));
+
+    const viewHeight = camera.top - camera.bottom;
+    const zoom = THREE.MathUtils.clamp(viewHeight / WEATHER_REFERENCE_VIEW, 0.2, 2);
+    const top = 9 * Math.min(1.5, zoom);
+    const halfW = (camera.right - camera.left) * 0.55;
+    // Yüksekteki parçacık ekranda yukarıda görünür: alt ve üst kenar boş kalmasın diye pay.
+    const lift = (top / 2) * (cosEl / sinEl);
+    const halfD = (viewHeight * 0.55) / sinEl + lift;
+
+    // Kamera kaydırılınca yağış yerinde kalır (dünyayla birlikte kayar).
+    const last = this.lastFocus;
+    const moveX = last ? focus.x - last.x : 0;
+    const moveZ = last ? focus.z - last.z : 0;
+    if (last) last.copy(focus);
+    else this.lastFocus = focus.clone();
+    if (!mesh) return;
+
+    const cap = Math.floor((kind === 'leaves' ? 120 : kind === 'rain' ? 900 : 1100) * this.budget);
     while (this.drops.length < cap) {
       this.drops.push({
-        x: focus.x + (Math.random() * 2 - 1) * half,
-        y: Math.random() * top,
-        z: focus.z + (Math.random() * 2 - 1) * half,
-        vy: this.weather === 'rain' ? 9 + Math.random() * 3 : this.weather === 'snow' ? 0.7 + Math.random() * 0.5 : 0.5 + Math.random() * 0.4,
+        u: Math.random() * 2 - 1,
+        y: Math.random(),
+        v: Math.random() * 2 - 1,
+        vy: kind === 'rain' ? 9 + Math.random() * 3 : kind === 'snow' ? 0.7 + Math.random() * 0.5 : 0.5 + Math.random() * 0.4,
         phase: Math.random() * 6.28,
       });
     }
     if (this.drops.length > cap) this.drops.length = cap;
+    const count = Math.floor(cap * this.strength);
     const wind = shared.wind.value;
     const time = shared.time.value;
-    let n = 0;
-    for (const d of this.drops) {
-      d.y -= d.vy * dt;
-      if (this.weather === 'rain') {
-        d.x += wind * 1.2 * dt;
-      } else {
-        d.x += (Math.sin(time * 0.8 + d.phase) * 0.35 + wind * 0.4) * dt;
-        d.z += Math.cos(time * 0.6 + d.phase) * 0.25 * dt;
+    const shiftU = (moveX * rx + moveZ * rz) / halfW;
+    const shiftV = (moveX * dx + moveZ * dz) / halfD;
+    const size = THREE.MathUtils.clamp(Math.pow(zoom, 0.7), 0.3, 1.6);
+    // Yakınken düşüş yavaşlatılır ki ekranda uçup gitmesin.
+    const speed = THREE.MathUtils.clamp(Math.sqrt(zoom), 0.45, 1);
+    for (let i = 0; i < this.drops.length; i++) {
+      const d = this.drops[i]!;
+      let driftX = 0;
+      let driftZ = 0;
+      if (kind === 'rain') driftX = wind * 1.2;
+      else {
+        driftX = Math.sin(time * 0.8 + d.phase) * 0.35 + wind * 0.4;
+        driftZ = Math.cos(time * 0.6 + d.phase) * 0.25;
       }
-      // Kutudan çıkan parçacık karşı kenardan yeniden girer.
+      // y 0…1 arası tutulur; gerçek yükseklik kutu boyuyla çarpılır.
+      d.y -= (d.vy * speed * dt) / top;
+      d.u += ((driftX * rx + driftZ * rz) * speed * dt) / halfW - shiftU;
+      d.v += ((driftX * dx + driftZ * dz) * speed * dt) / halfD - shiftV;
       if (d.y < 0) {
-        d.y += top;
-        d.x = focus.x + (Math.random() * 2 - 1) * half;
-        d.z = focus.z + (Math.random() * 2 - 1) * half;
+        d.y += 1;
+        d.u = Math.random() * 2 - 1;
+        d.v = Math.random() * 2 - 1;
       }
-      if (d.x - focus.x > half) d.x -= half * 2;
-      else if (focus.x - d.x > half) d.x += half * 2;
-      if (d.z - focus.z > half) d.z -= half * 2;
-      else if (focus.z - d.z > half) d.z += half * 2;
-      this.p.set(d.x, d.y, d.z);
-      if (this.weather === 'leaves') {
+      // Ekrandan çıkan parçacık karşı kenardan yeniden girer.
+      d.u = ((((d.u + 1) % 2) + 2) % 2) - 1;
+      d.v = ((((d.v + 1) % 2) + 2) % 2) - 1;
+      if (i >= count) continue;
+      const right = d.u * halfW;
+      const down = d.v * halfD + lift;
+      this.p.set(focus.x + rx * right + dx * down, d.y * top, focus.z + rz * right + dz * down);
+      if (kind === 'leaves') {
         this.e.set(time * 2 + d.phase, time * 1.3 + d.phase, time + d.phase);
         this.q.setFromEuler(this.e);
-      } else if (this.weather === 'rain') {
+      } else if (kind === 'rain') {
         this.e.set(0, 0, -wind * 0.12);
         this.q.setFromEuler(this.e);
       } else this.q.identity();
-      mesh.setMatrixAt(n++, this.m.compose(this.p, this.q, this.s.set(1, 1, 1)));
+      mesh.setMatrixAt(i, this.m.compose(this.p, this.q, this.s.set(size, size, size)));
     }
-    mesh.count = n;
+    mesh.count = count;
     mesh.instanceMatrix.needsUpdate = true;
   }
 }
@@ -249,8 +305,8 @@ export function weatherFor(state: GameState, snow: number): Weather {
   const date = dateFromTick(state.tick);
   const day = Math.floor(state.tick / TICKS_PER_DAY);
   const roll = tileHash(day, state.seed & 0xffff, 71);
-  // Yağış birkaç gün sürsün: 3 günlük bloklar.
-  const block = tileHash(Math.floor(day / 3), state.seed & 0xffff, 72);
+  // Yağış bir süre sürsün: 10 günlük bloklar (1x hızda ~20 sn).
+  const block = tileHash(Math.floor(day / 10), state.seed & 0xffff, 72);
   const wet = state.weather.yearType === 'wet';
   const dry = state.weather.yearType === 'dry';
   if (date.season === 'winter' || snow > 0.6) return block < (state.weather.harshWinter ? 0.6 : 0.42) ? 'snow' : 'clear';

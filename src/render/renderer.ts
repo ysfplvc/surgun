@@ -217,7 +217,7 @@ export class GameRenderer {
     this.isoCamera.update(dt);
     w.terrain.cull(this.isoCamera.camera);
     const f = this.isoCamera.focus;
-    w.effects.update(state, w.buildings.smokeSources(state), w.buildings.version, dt, f, this.isoCamera.zoomHeight);
+    w.effects.update(state, w.buildings.smokeSources(state), w.buildings.version, dt, f, this.isoCamera.camera);
 
     // Güneş ve gölge kutusu kamerayla birlikte gezer; kutu yakınlaştırmaya göre büyür.
     this.sun.position.set(f.x + 34, 46, f.z + 22);
